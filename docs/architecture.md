@@ -72,7 +72,7 @@ Messages from the device are validated in the dashboard's main process with Zod 
 
 | Application | Runs on | Built with |
 | --- | --- | --- |
-| Device | Raspberry Pi (64-bit Raspberry Pi OS Trixie or later), or macOS on Apple silicon in simulation mode | `make` and `g++`, SDL3, SDL3_ttf, vendored IXWebSocket, spdlog, nlohmann/json |
+| Device | Raspberry Pi 5 (64-bit Raspberry Pi OS Trixie or later), or macOS on Apple silicon in simulation mode | `make` and `g++`, SDL3, SDL3_ttf, libgpiod 2 (Pi only), vendored IXWebSocket, spdlog, nlohmann/json |
 | Dashboard | macOS (arm64, x64), Windows (x64) | Node.js, Yarn, Vite, electron-builder |
 
 Release builds for every platform are produced by a GitHub Actions workflow when a release is published. Details are in [Build and Release](build-and-release.md).
@@ -83,7 +83,9 @@ These are properties of the current code.
 
 ### 5.1 Hardware and Task Coverage
 
-* `PiGpio` does not read or drive any pins. On the Pi, inputs always read inactive, so lever and nose poke tests fail and stage 1 trials never leave the `response` state. See [Device](device.md#hardware).
+* `PiGpio` has not been tested against a behavior box. The input and output polarity in `hardware/pins.h` is assumed from typical wiring. Only the Raspberry Pi 5 is supported. See [Device](device.md#hardware).
+* There is no input debouncing. A bouncing lever switch that changes between frames is counted as several presses.
+* If the device process is killed or crashes, outputs keep their last value, which can leave the water valve open.
 * Only training stage 1 and intervals are implemented on the device. The dashboard allows stages 1–6 in protocols, and the device rejects stages 2–6 when a session starts.
 * Six of the nine protocol parameters are not used by any implemented trial. Stage 1 has no response time limit. See [Sessions and Trials](sessions.md#implemented-trials).
 * Reward volume is not calculated, so `rewardVolume`, `reward_amount`, and `TOTAL_WATER_DELIVERED` are always empty.

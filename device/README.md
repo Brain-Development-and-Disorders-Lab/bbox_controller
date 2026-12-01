@@ -6,7 +6,7 @@ The device application runs on the behavior box. It reads the levers and nose po
 
 Version 1.4.0. Current limitations:
 
-* On the Raspberry Pi, `PiGpio` does not read or drive the GPIO pins. Inputs always read as inactive, so the lever and nose poke tests fail and stage 1 trials wait indefinitely for a press. Outputs are tracked in memory only.
+* GPIO on the Raspberry Pi has not yet been tested against a behavior box. The input and output polarity in [src/hardware/pins.h](src/hardware/pins.h) may need changing to match the box's wiring.
 * Only training stage 1 and intervals are implemented. A protocol using stages 2 to 6 is rejected when the session starts.
 * Stage 1 uses only the ITI and valve parameters. The other protocol parameters are not used yet.
 * The WebSocket server has no authentication or encryption, and accepts commands from any client that connects.
@@ -16,6 +16,7 @@ Version 1.4.0. Current limitations:
 * A C++17 compiler (`g++` or `clang++`)
 * `make` and `pkg-config`
 * SDL3 and SDL3_ttf
+* libgpiod 2 (Raspberry Pi only)
 
 On macOS, install SDL with Homebrew:
 
@@ -23,17 +24,19 @@ On macOS, install SDL with Homebrew:
 brew install sdl3 sdl3_ttf pkg-config
 ```
 
-On Raspberry Pi OS Trixie or later, install SDL from the package manager:
+On Raspberry Pi OS Trixie or later, install SDL and libgpiod from the package manager:
 
 ```bash
-sudo apt install libsdl3-0 libsdl3-ttf0
+sudo apt install libsdl3-0 libsdl3-ttf0 libgpiod3
 ```
 
 To build the device on the Pi, install the development packages and build tools instead:
 
 ```bash
-sudo apt install build-essential pkg-config libsdl3-dev libsdl3-ttf-dev
+sudo apt install build-essential pkg-config libsdl3-dev libsdl3-ttf-dev libgpiod-dev
 ```
+
+Raspberry Pi OS Bookworm packages libgpiod 1, which the device does not support. Build libgpiod 2 from source with its C++ bindings (`--enable-bindings-cxx`).
 
 Raspberry Pi OS Bookworm does not package SDL3, so build SDL3 and SDL3_ttf from source. Install the build tools and display libraries first:
 
@@ -88,7 +91,7 @@ Every `.cpp` file under `src/` is compiled automatically, so new source files do
 | `--name <name>` | `bbox_device_<ID>` | Device name. Must be 8 to 32 characters of letters, digits, `_`, or `-`. |
 | `port` | `8765` | Port the device listens on for dashboard connections, 1 to 65535 |
 
-The device exits with code 1 if an option is invalid or it cannot start its displays or server. Log messages are printed to the terminal and sent to connected dashboards.
+The device exits with code 1 if an option is invalid or it cannot claim the GPIO pins, start its displays, or start its server. Log messages are printed to the terminal and sent to connected dashboards.
 
 Without `--name`, the device names itself `bbox_device_<ID>` on each start, where `<ID>` is 8 random uppercase letters and digits, so the name changes every time. On the Raspberry Pi the name is also the Wi-Fi network's name and password (see [Wi-Fi Access Point](#wi-fi-access-point)), so use `--name` to keep it fixed.
 
@@ -115,7 +118,7 @@ The water valve has no key. It is shown in the panel when a trial or test opens 
 
 ### Raspberry Pi
 
-Each [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases) includes `bbox-device-<version>-pi-arm64.tar.gz`, built for 64-bit Raspberry Pi OS Trixie or later. Install SDL3 and SDL3_ttf as described in [Requirements](#requirements), then extract and run it:
+Each [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases) includes `bbox-device-<version>-pi-arm64.tar.gz`, built for a Raspberry Pi 5 running 64-bit Raspberry Pi OS Trixie or later. Install SDL3 and SDL3_ttf as described in [Requirements](#requirements), then extract and run it:
 
 ```bash
 tar -xzf bbox-device-<version>-pi-arm64.tar.gz
@@ -123,19 +126,28 @@ cd bbox-device-<version>-pi-arm64
 ./behavior_box_device
 ```
 
-To build on the Pi instead, run `make pi` after installing SDL3 and SDL3_ttf, then run `./dist/pi/behavior_box_device`.
+To build on the Pi instead, run `make pi` after installing the development packages, then run `./dist/pi/behavior_box_device`.
 
-`PiGpio` in [src/hardware/pi_gpio.h](src/hardware/pi_gpio.h) does not read the inputs or drive the pins yet. The pin assignments are defined in [src/hardware/pins.h](src/hardware/pins.h) (BCM numbering):
+#### GPIO
 
-| Pin | Channel |
-| --- | --- |
-| 17 | Nose poke IR beam (input) |
-| 22 | Left lever light (output) |
-| 23 | Right lever (input) |
-| 24 | Left lever (input) |
-| 25 | Water valve (output) |
-| 26 | Right lever light (output) |
-| 27 | Nose light (output) |
+`PiGpio` in [src/hardware/pi_gpio.cpp](src/hardware/pi_gpio.cpp) uses libgpiod to claim the pins on the Raspberry Pi 5's 40-pin header (`/dev/gpiochip0`, the RP1 chip). Other Pi models are not supported. If the pins can't be claimed, the error is logged and the device exits. The usual causes are:
+
+* The user isn't in the `gpio` group. The default Raspberry Pi OS user is. Add another user with `sudo usermod -aG gpio <user>`, then log in again.
+* Another program is using one of the pins. `gpioinfo` (from `sudo apt install gpiod`) lists each pin's consumer.
+
+Each channel's pin (BCM numbering) and polarity are set in `kInputs` and `kOutputs` in [src/hardware/pins.h](src/hardware/pins.h). Every input has the Pi's internal pull-up enabled.
+
+| Pin | Channel | Active when |
+| --- | --- | --- |
+| 17 | Nose poke IR beam (input) | High: the IR receiver pulls the pin low while the beam is intact |
+| 22 | Left lever light (output) | High |
+| 23 | Right lever (input) | Low: a pressed lever connects the pin to ground |
+| 24 | Left lever (input) | Low |
+| 25 | Water valve (output) | High |
+| 26 | Right lever light (output) | High |
+| 27 | Nose light (output) | High |
+
+If an input shows as active in the dashboard's *Input Status* while nothing is touching it, or an output is on while idle, flip its `activeLow` and rebuild. Inputs are read once per frame and outputs are switched off when the application quits. If the application is killed (`kill -9`) or crashes, outputs keep their last value, including an open water valve.
 
 On the Pi, each connected display gets a fullscreen window, up to two.
 
@@ -172,6 +184,8 @@ These messages appear in the terminal and in the dashboard's *Console*.
 | `[Display] Failed to load font` | `assets/fonts/` is not next to the executable. Run the executable from the build or release folder, which contains `assets/`. |
 | `[Display] Failed to initialize SDL` | SDL3 or SDL3_ttf is missing or cannot open a display. Check the installation in [Requirements](#requirements). |
 | `[Networking] Unable to run nmcli` or `nmcli failed to start the access point` | NetworkManager is not available, or the user lacks permission to manage connections. The device keeps running on its existing network. |
+| `[GPIO] /dev/gpiochip0 is "...", not "pinctrl-rp1"` | The device is not running on a Raspberry Pi 5, or the kernel numbers the header chip differently. `gpiodetect` lists the chips. |
+| `[GPIO] Unable to claim the GPIO pins` | The user is not in the `gpio` group, or another process holds a pin. See [GPIO](#gpio). |
 | `Invalid name` | The `--name` value is not 8 to 32 characters of letters, digits, `_`, or `-`. |
 | `[Session] A subject is required to start a session` | The `session_start` command had an empty subject. |
 | `[Session] Timeline item "..." (training stage N) is not implemented on the device` | The protocol uses a training stage with no implementation. See [Trials](src/session/trials/README.md). |
@@ -223,7 +237,7 @@ Use `server_.broadcast()` with a JSON object containing a `type` field. The dash
 Inputs and outputs are listed in [src/hardware/gpio.h](src/hardware/gpio.h). To add a channel:
 
 1. Add it to the `Input` or `Output` enum, increase `kInputCount` or `kOutputCount`, and add its message name to `kInputNames` or `kOutputNames`.
-2. Add a pin number to [src/hardware/pins.h](src/hardware/pins.h).
+2. Add its pin and polarity to `kInputs` or `kOutputs` in [src/hardware/pins.h](src/hardware/pins.h), at the same position as in the enum.
 3. Add a row to `kControls` in [src/simulation/controls.h](src/simulation/controls.h) so it appears in the simulation panel, with a key if it should be controllable.
 4. Add the name to `InputChannel` and `INPUT_CHANNELS` in the dashboard so it appears in *Input Status*.
 

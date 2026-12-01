@@ -42,9 +42,13 @@ Rendering uses VSync on the first display, so the loop runs once per display ref
 | Backend | Used when | Behavior |
 | --- | --- | --- |
 | `MockGpio` | macOS build | Inputs and outputs held in memory. Inputs are set from the keyboard. |
-| `PiGpio` | Pi build (`TARGET_PI`) | **Stub.** `read()` always returns false. `write()` stores the value in memory and does not drive any pin. |
+| `PiGpio` | Pi build (`TARGET_PI`) | Pins claimed with libgpiod 2 (C++ bindings). Inputs are sampled by `poll()`, outputs are written immediately. |
 
-Pin numbers (BCM) are defined in `hardware/pins.h` but are not used by any code yet:
+`Application::run()` calls `Gpio::open()` before opening the displays, and exits with code 1 if it fails. It calls `Gpio::poll()` once per frame, before commands, tests, and the session run, so every reader sees the same input values within a frame.
+
+`PiGpio` supports only the Raspberry Pi 5. `open()` opens `/dev/gpiochip0`, checks its label is `pinctrl-rp1` (the RP1 chip behind the 40-pin header, whose line offsets equal BCM numbers), and requests all seven pins in one line request with the consumer name `behavior_box_device`. Inputs use the internal pull-up, and outputs start inactive. Each channel's pin and polarity (`activeLow`) come from `kInputs` and `kOutputs` in `hardware/pins.h`, ordered like the `Input` and `Output` enums. A failed read keeps the previous input values and is logged once until reads succeed again. A failed write is logged and leaves the output's recorded state unchanged. The destructor switches every output off before releasing the pins, since the pins otherwise keep their last value.
+
+Pin numbers (BCM):
 
 | Pin | Channel |
 | --- | --- |

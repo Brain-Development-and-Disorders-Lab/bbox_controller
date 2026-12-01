@@ -8,7 +8,7 @@ Software for running behavioral training sessions on a behavior box. A Raspberry
 
 Version 1.4.0, pre-deployment. The current limitations are:
 
-* On the Raspberry Pi, the device does not yet read or drive the GPIO pins. Inputs always read as inactive, and outputs do not change any pins.
+* GPIO on the Raspberry Pi has not yet been tested against a behavior box, so the input and output polarity may need adjusting. See [device/README.md](device/README.md#gpio).
 * Only training stage 1 and intervals are implemented on the device. The dashboard lists stages 1 to 6, and a session using stages 2 to 6 is rejected when it starts.
 * The connection between the dashboard and devices has no authentication or encryption.
 
@@ -32,7 +32,7 @@ Ready-to-use builds are attached to each [release](https://github.com/Brain-Deve
 | `bbox-dashboard-<version>-mac-arm64.dmg` | Dashboard on Macs with Apple silicon (M1 or later) |
 | `bbox-dashboard-<version>-mac-x64.dmg` | Dashboard on Macs with Intel processors |
 | `bbox-dashboard-<version>-win-x64.exe` | Dashboard on Windows |
-| `bbox-device-<version>-pi-arm64.tar.gz` | Device on a behavior box's Raspberry Pi, running 64-bit Raspberry Pi OS Trixie or later |
+| `bbox-device-<version>-pi-arm64.tar.gz` | Device on a behavior box's Raspberry Pi 5, running 64-bit Raspberry Pi OS Trixie or later |
 | `bbox-device-<version>-mac-arm64.tar.gz` | Device in simulation mode on Macs with Apple silicon |
 
 `SHA256SUMS.txt` in each release lists the checksum of every file.
@@ -41,10 +41,10 @@ Ready-to-use builds are attached to each [release](https://github.com/Brain-Deve
 
 **Dashboard on Windows:** run the `.exe` installer. If Windows shows *Windows protected your PC*, click *More info*, then *Run anyway*.
 
-**Device on the Raspberry Pi:** install the SDL libraries, then extract and run the device:
+**Device on the Raspberry Pi:** install the SDL and libgpiod libraries, then extract and run the device:
 
 ```bash
-sudo apt install libsdl3-0 libsdl3-ttf0
+sudo apt install libsdl3-0 libsdl3-ttf0 libgpiod3
 tar -xzf bbox-device-<version>-pi-arm64.tar.gz
 cd bbox-device-<version>-pi-arm64
 ./behavior_box_device
@@ -61,7 +61,7 @@ On startup the Pi switches its Wi-Fi to an access point named after the device, 
 3. Enter a subject, choose or create a protocol, and click *Start Session*.
 4. When the session ends, click *Sync Data* to copy the session files to the dashboard computer.
 
-Details are in [dashboard/README.md](dashboard/README.md#using-the-dashboard).
+The full setup for a behavior box is in [docs/deployment.md](docs/deployment.md). Dashboard details are in [dashboard/README.md](dashboard/README.md#using-the-dashboard).
 
 ## Development
 
@@ -69,7 +69,7 @@ Details are in [dashboard/README.md](dashboard/README.md#using-the-dashboard).
 
 | Application | Requirements |
 | --- | --- |
-| Device | A C++17 compiler, `make`, `pkg-config`, SDL3, and SDL3_ttf. Other libraries are included in `device/third_party/`. |
+| Device | A C++17 compiler, `make`, `pkg-config`, SDL3, SDL3_ttf, and on the Pi libgpiod 2. Other libraries are included in `device/third_party/`. |
 | Dashboard | Node.js and Yarn |
 
 ### Running Locally
@@ -115,6 +115,7 @@ bbox_controller/
 
 | Document | Contents |
 | --- | --- |
+| [docs/deployment.md](docs/deployment.md) | Setting up and operating a behavior box: Pi setup, installation, hardware checks, sessions, data |
 | [docs/](docs/README.md) | Reference documentation: architecture, device, dashboard, sessions, protocols, data, build and release |
 | [device/README.md](device/README.md) | Building, running, and extending the device |
 | [dashboard/README.md](dashboard/README.md) | Running, using, and extending the dashboard |

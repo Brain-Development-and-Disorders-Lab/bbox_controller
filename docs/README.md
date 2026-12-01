@@ -1,9 +1,10 @@
 # Documentation
 
-Reference documentation for the Behavior Box Controller. It describes what the software currently does, as implemented in the source. Usage and setup instructions are in the component READMEs.
+Reference documentation for the Behavior Box Controller. It describes what the software currently does, as implemented in the source. Setting up and operating a behavior box is covered in [Deployment](deployment.md). Development setup is in the component READMEs.
 
 | Page | Contents |
 | --- | --- |
+| [Deployment](deployment.md) | Setting up a Raspberry Pi 5 and dashboard computer, checking the hardware, running sessions, copying data, updating |
 | [Architecture](architecture.md) | Purpose, system context, data flow between the applications, and current constraints |
 | [Device](device.md) | Device application: startup, main loop, hardware, displays, networking, commands, hardware tests, simulation |
 | [Dashboard](dashboard.md) | Dashboard application: process structure, interface, device management, stored files |

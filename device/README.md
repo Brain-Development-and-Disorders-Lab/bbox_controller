@@ -2,11 +2,20 @@
 
 The device application runs on the behavior box. It reads the levers and nose poke, drives the lights, water valve, and stimulus displays, runs sessions sent from the dashboard, and records session data. On macOS it runs in simulation mode, with the keyboard standing in for the box's inputs.
 
+## Status
+
+Version 1.4.0. Current limitations:
+
+* On the Raspberry Pi, `PiGpio` does not read or drive the GPIO pins. Inputs always read as inactive, so the lever and nose poke tests fail and stage 1 trials wait indefinitely for a press. Outputs are tracked in memory only.
+* Only training stage 1 and intervals are implemented. A protocol using stages 2 to 6 is rejected when the session starts.
+* Stage 1 uses only the ITI and valve parameters. The other protocol parameters are not used yet.
+* The WebSocket server has no authentication or encryption, and accepts commands from any client that connects.
+
 ## Requirements
 
-- A C++17 compiler (`g++` or `clang++`)
-- `make` and `pkg-config`
-- SDL3 and SDL3_ttf
+* A C++17 compiler (`g++` or `clang++`)
+* `make` and `pkg-config`
+* SDL3 and SDL3_ttf
 
 On macOS, install SDL with Homebrew:
 
@@ -74,9 +83,14 @@ Every `.cpp` file under `src/` is compiled automatically, so new source files do
 ./dist/mac/behavior_box_device [--name <name>] [port]
 ```
 
-The device listens for dashboard connections on port `8765`, or on `port` if one is given. Log messages are printed to the terminal and sent to connected dashboards.
+| Option | Default | Description |
+| --- | --- | --- |
+| `--name <name>` | `bbox_device_<ID>` | Device name. Must be 8 to 32 characters of letters, digits, `_`, or `-`. |
+| `port` | `8765` | Port the device listens on for dashboard connections, 1 to 65535 |
 
-The device names itself `bbox_device_<ID>` on each start, where `<ID>` is 8 random uppercase letters and digits. Use `--name` to give it a fixed name instead. On the Raspberry Pi the name is also the Wi-Fi network's name and password (see [Wi-Fi Access Point](#wi-fi-access-point)), so it must be 8 to 32 characters of letters, digits, `_`, or `-`.
+The device exits with code 1 if an option is invalid or it cannot start its displays or server. Log messages are printed to the terminal and sent to connected dashboards.
+
+Without `--name`, the device names itself `bbox_device_<ID>` on each start, where `<ID>` is 8 random uppercase letters and digits, so the name changes every time. On the Raspberry Pi the name is also the Wi-Fi network's name and password (see [Wi-Fi Access Point](#wi-fi-access-point)), so use `--name` to keep it fixed.
 
 When no session is running, each display shows whether a dashboard is connected, the device's name, and its network address. Press `Esc` at any time to quit. A running session is stopped and its data saved first.
 
@@ -127,7 +141,7 @@ On the Pi, each connected display gets a fullscreen window, up to two.
 
 #### Wi-Fi Access Point
 
-On startup the Pi switches its Wi-Fi (`wlan0`) to an access point, so the dashboard computer can join the device's own network. The network's name (SSID) and WPA2 password are both the device's name. This replaces any Wi-Fi network the Pi was connected to, and the access point is left running after the application quits. Dashboards connect to the address shown on the displays, `10.42.0.1:8765` by default.
+On startup the Pi switches its Wi-Fi (`wlan0`) to an access point, so the dashboard computer can join the device's own network. The network's name (SSID) and WPA2 password are both the device's name. This replaces any Wi-Fi network the Pi was connected to, and the access point is left running after the application quits. Dashboards connect to the address shown on the displays. With NetworkManager's default hotspot settings this is `10.42.0.1:8765`.
 
 The access point is started with NetworkManager's `nmcli`, the default on Raspberry Pi OS Bookworm and later, using a connection named `bbox-hotspot`. The user running the application needs permission to manage network connections, as the default desktop user has. If the access point cannot be started, the error is logged and the device keeps running on its existing network.
 
@@ -137,7 +151,7 @@ Session data is stored under `~/bbox_data`. A session is saved to `Subjects/<sub
 
 | File | Contents |
 | --- | --- |
-| `raw_task_data_00/_bbox_taskData.raw.jsonable` | One JSON object per line, one line per trial. Each includes the trial's parameters, choice, feedback, and a `behavior_data` object with `"States timestamps"`, `"Events timestamps"`, and `"Stimuli"`, in seconds from the trial start. |
+| `raw_task_data_00/_bbox_taskData.raw.jsonable` | One JSON object per line, one line per trial. Each includes the trial's parameters, choice, feedback, and a `behavior_data` object. Its `"Trial start timestamp"` and `"Trial end timestamp"` are seconds from the session start, and its `"States timestamps"`, `"Events timestamps"`, and `"Stimuli"` are seconds from the trial start. |
 | `raw_task_data_00/_bbox_taskSettings.raw.json` | Subject, date, session number, start and end times, end state (`completed` or `stopped`), protocol parameters, and session totals. |
 | `raw_task_data_00/_bbox_taskProtocol.raw.json` | The protocol file exactly as the dashboard sent it. |
 | `alf/_ibl_trials.table.csv` | One row per trial. The first ten columns are IBL's trials columns (`intervals_0`, `intervals_1`, `stimOn_times`, `stimOff_times`, `goCue_times`, `response_times`, `choice`, `feedback_times`, `feedbackType`, `rewardVolume`), followed by device-specific columns. Times are seconds from the session start, and `NaN` marks values that do not apply. |
@@ -145,6 +159,25 @@ Session data is stored under `~/bbox_data`. A session is saved to `Subjects/<sub
 Each trial is written to disk when it finishes, so a crash loses only the trial in progress. Intervals are recorded as rows like any other trial, with `NaN` for choice and stage. Intervals are not counted in the session's trial totals.
 
 Inputs, outputs, and stimuli changed during a trial are recorded as events automatically, including changes made from the keyboard in simulation mode or by hardware tests.
+
+Every field and column is described in [docs/data.md](../docs/data.md).
+
+## Troubleshooting
+
+These messages appear in the terminal and in the dashboard's *Console*.
+
+| Message | Cause |
+| --- | --- |
+| `[Networking] Failed to listen` | The port is already in use, for example by another running copy of the device. Stop it or choose another port. |
+| `[Display] Failed to load font` | `assets/fonts/` is not next to the executable. Run the executable from the build or release folder, which contains `assets/`. |
+| `[Display] Failed to initialize SDL` | SDL3 or SDL3_ttf is missing or cannot open a display. Check the installation in [Requirements](#requirements). |
+| `[Networking] Unable to run nmcli` or `nmcli failed to start the access point` | NetworkManager is not available, or the user lacks permission to manage connections. The device keeps running on its existing network. |
+| `Invalid name` | The `--name` value is not 8 to 32 characters of letters, digits, `_`, or `-`. |
+| `[Session] A subject is required to start a session` | The `session_start` command had an empty subject. |
+| `[Session] Timeline item "..." (training stage N) is not implemented on the device` | The protocol uses a training stage with no implementation. See [Trials](src/session/trials/README.md). |
+| `[Session] Invalid protocol` | The protocol sent by the dashboard is missing a required field or has the wrong format or version. |
+| `[Storage] Unable to create` or `Unable to write session files` | The data folder `~/bbox_data` cannot be written. Check permissions and free space. |
+| `[Storage] Skipping ... until its session ends` | Data sync skipped the session that is currently recording. Sync again after it ends. |
 
 ## Source Layout
 
@@ -200,4 +233,18 @@ Trials show images by file name. Images are loaded from `assets/stimuli/` next t
 
 ### Version
 
-Update `kDeviceVersion` in [src/version.h](src/version.h) for each release. The version is printed at startup and sent to the dashboard when it connects.
+Update `kDeviceVersion` in [src/version.h](src/version.h) for each release. The version is printed at startup and sent to the dashboard when it connects, and must match the release tag and the dashboard version.
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [docs/device.md](../docs/device.md) | Main loop, threads, hardware, displays, network, commands, hardware tests |
+| [docs/sessions.md](../docs/sessions.md) | Session lifecycle, the trial interface, statistics, implemented trials |
+| [docs/data.md](../docs/data.md) | Session data files and data sync |
+| [src/session/trials/README.md](src/session/trials/README.md) | Implementing new trials |
+| [shared/README.md](../shared/README.md) | WebSocket messages and the protocol file format |
+
+## License
+
+Licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](http://creativecommons.org/licenses/by-nc-sa/4.0/), as described in the [top-level README](../README.md#license). IXWebSocket, spdlog, and nlohmann/json in `third_party/` and the IBM Plex fonts in `assets/fonts/` are distributed under their own licenses, included alongside them. Release packages include the third-party licenses in `licenses/`.

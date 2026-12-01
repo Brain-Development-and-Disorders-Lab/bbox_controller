@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
-import { mkdir, readdir, readFile, rename, writeFile } from "fs/promises";
+import { constants } from "fs";
+import { copyFile, mkdir, readdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import consola from "consola";
 import { WebSocket } from "ws";
@@ -185,7 +186,7 @@ ipcMain.on("device-command", (event, device, command) => {
 
 // ----- Data sync -----
 // Device files are named relative to its data root, e.g. `Subjects/<subject>/<date>/<number>/...`,
-// and are written to the same paths under the sync folder. The dashboard lists the files it
+// and are written to the same paths under the data directory setting, the "sync folder". The dashboard lists the files it
 // already has under `Subjects`, and the device sends each missing file followed by
 // `data_sync_complete`. The device keeps its own copies.
 
@@ -199,16 +200,7 @@ ipcMain.handle("device-data-sync", async (event, device) => {
     return { status: "error", message: "A sync is already in progress for this device" };
   }
 
-  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
-    title: `Sync Data from ${device.name}`,
-    buttonLabel: "Sync Here",
-    properties: ["openDirectory", "createDirectory"],
-  });
-  if (canceled || filePaths.length === 0) {
-    return { status: "canceled" };
-  }
-  const directory = filePaths[0];
-
+  const directory = (await loadSettings()).settings.dataDirectory;
   let existing;
   try {
     existing = await listFiles(directory);
@@ -216,7 +208,6 @@ ipcMain.handle("device-data-sync", async (event, device) => {
     return { status: "error", message: `Could not read ${directory}: ${error.message}` };
   }
 
-  // The device may have disconnected while the folder picker was open
   if (!sendCommandToDevice(device.id, { command: "data_sync", exclude: existing })) {
     return { status: "error", message: "Device is not connected" };
   }
@@ -311,10 +302,32 @@ const finishDataSync = (id, result) => {
 
 // ----- Protocol files -----
 
+// Shows an open dialog starting in the protocol directory setting
+ipcMain.handle("protocol-open", async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title: "Open Task Protocol",
+    defaultPath: await prepareDirectory((await loadSettings()).settings.protocolDirectory),
+    filters: [{ name: "Protocol", extensions: ["json"] }],
+    properties: ["openFile"],
+  });
+  if (canceled || filePaths.length === 0) {
+    return { status: "canceled" };
+  }
+
+  const filePath = filePaths[0];
+  try {
+    return { status: "opened", filePath, contents: await readFile(filePath, "utf8") };
+  } catch (error) {
+    consola.error(`Failed to open protocol: ${filePath}`, error);
+    return { status: "error", filePath, message: error.message };
+  }
+});
+
+// A file name alone starts in the protocol directory setting
 ipcMain.handle("protocol-save", async (event, defaultPath, contents) => {
   const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
     title: "Save Task Protocol",
-    defaultPath: path.isAbsolute(defaultPath) ? defaultPath : path.join(app.getPath("documents"), defaultPath),
+    defaultPath: path.isAbsolute(defaultPath) ? defaultPath : path.join(await prepareDirectory((await loadSettings()).settings.protocolDirectory), defaultPath),
     filters: [{ name: "Protocol", extensions: ["json"] }],
   });
   if (canceled || !filePath) {
@@ -331,10 +344,132 @@ ipcMain.handle("protocol-save", async (event, defaultPath, contents) => {
   }
 });
 
+// ----- Stored files -----
+
+// Write then rename, so a failed write can't corrupt the existing file
+const writeFileAtomic = async (filePath, contents) => {
+  const tempPath = `${filePath}.tmp`;
+  await writeFile(tempPath, contents, "utf8");
+  await rename(tempPath, filePath);
+};
+
+// Reads a JSON file and checks it against `schema`. An invalid file is moved
+// aside, so the next save doesn't overwrite it and it can be recovered by hand.
+const readJsonFile = async (filePath, schema) => {
+  let contents;
+  try {
+    contents = await readFile(filePath, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return { status: "missing" };
+    consola.error(`Failed to read: ${filePath}`, error);
+    return { status: "error", message: error.message };
+  }
+
+  let parsed;
+  try {
+    parsed = schema.safeParse(JSON.parse(contents));
+  } catch (error) {
+    parsed = { success: false, error };
+  }
+  if (!parsed.success) {
+    const backupPath = `${filePath}.invalid-${Date.now()}`;
+    await rename(filePath, backupPath).catch(() => {});
+    consola.error(`Invalid file, moved to: ${backupPath}`, parsed.error);
+    return { status: "error", message: `${path.basename(filePath)} was invalid and has been moved to ${backupPath}` };
+  }
+  return { status: "loaded", data: parsed.data };
+};
+
+// Creates a directory before a dialog opens in it. On failure the dialog falls
+// back to its own default location, so the error is only logged.
+const prepareDirectory = async (directory) => {
+  await mkdir(directory, { recursive: true }).catch((error) => consola.warn(`Could not create directory: ${directory}`, error));
+  return directory;
+};
+
+// ----- Settings -----
+// Stored in a fixed location, since it holds the locations of the other files
+
+const settingsFilePath = () => path.join(app.getPath("userData"), "settings.json");
+
+const defaultSettings = () => ({
+  dataDirectory: path.join(app.getPath("documents"), "Behavior Box", "Data"),
+  protocolDirectory: path.join(app.getPath("documents"), "Behavior Box", "Protocols"),
+  // Where `devices.json` was stored before it was configurable
+  devicesDirectory: app.getPath("userData"),
+});
+
+const absolutePath = z.string().refine((value) => path.isAbsolute(value), "Must be an absolute path");
+const SettingsSchema = z.object({
+  dataDirectory: absolutePath,
+  protocolDirectory: absolutePath,
+  devicesDirectory: absolutePath,
+});
+
+// Read on each use rather than cached, so there is no copy to fall out of date.
+// Missing settings use their defaults, so files from older versions still load.
+const loadSettings = async () => {
+  const defaults = defaultSettings();
+  const result = await readJsonFile(settingsFilePath(), SettingsSchema.partial());
+  const loaded = { settings: { ...defaults, ...result.data }, defaults };
+  return result.status === "error" ? { status: "error", message: result.message, ...loaded } : { status: "loaded", ...loaded };
+};
+
+ipcMain.handle("settings-load", () => loadSettings());
+
+ipcMain.handle("settings-save", async (event, updated) => {
+  const parsed = SettingsSchema.safeParse(updated);
+  if (!parsed.success) {
+    consola.error("Refusing to save invalid settings", parsed.error);
+    return { status: "error", message: z.prettifyError(parsed.error) };
+  }
+
+  const previous = (await loadSettings()).settings;
+  if (parsed.data.devicesDirectory !== previous.devicesDirectory) {
+    // The renderer reloads the device list after the move, which would drop live connections
+    if (connectedDevices.size > 0) {
+      return { status: "error", message: "Disconnect all devices before changing the devices directory" };
+    }
+
+    // Copy, rather than move, so the old directory is left intact. A devices file
+    // already in the new directory is used as is, so a directory can be shared.
+    try {
+      await mkdir(parsed.data.devicesDirectory, { recursive: true });
+      await copyFile(devicesFilePath(previous), devicesFilePath(parsed.data), constants.COPYFILE_EXCL);
+    } catch (error) {
+      // Nothing to copy, or the new directory already has a devices file
+      if (error.code !== "ENOENT" && error.code !== "EEXIST") {
+        consola.error(`Failed to copy devices to: ${parsed.data.devicesDirectory}`, error);
+        return { status: "error", message: `Could not copy devices: ${error.message}` };
+      }
+    }
+  }
+
+  const filePath = settingsFilePath();
+  try {
+    await writeFileAtomic(filePath, JSON.stringify(parsed.data, null, 2));
+    consola.success(`Saved settings: ${filePath}`);
+    return { status: "saved" };
+  } catch (error) {
+    consola.error(`Failed to save settings: ${filePath}`, error);
+    return { status: "error", message: error.message };
+  }
+});
+
+// Shows a folder picker, resolving to `undefined` if it is canceled
+ipcMain.handle("directory-choose", async (event, title, defaultPath) => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title,
+    defaultPath,
+    properties: ["openDirectory", "createDirectory"],
+  });
+  return canceled || filePaths.length === 0 ? undefined : filePaths[0];
+});
+
 // ----- Stored devices -----
 // Only configuration is stored, connection status and version are runtime state
 
-const devicesFilePath = () => path.join(app.getPath("userData"), "devices.json");
+const devicesFilePath = (settings) => path.join(settings.devicesDirectory, "devices.json");
 
 const DevicesFileSchema = z.object({
   devices: z.array(
@@ -350,47 +485,24 @@ const DevicesFileSchema = z.object({
 });
 
 ipcMain.handle("devices-load", async () => {
-  const filePath = devicesFilePath();
-  let contents;
-  try {
-    contents = await readFile(filePath, "utf8");
-  } catch (error) {
-    // No devices have been added yet
-    if (error.code === "ENOENT") return { status: "loaded", devices: [] };
-    consola.error(`Failed to read devices: ${filePath}`, error);
-    return { status: "error", message: error.message, devices: [] };
-  }
-
-  let parsed;
-  try {
-    parsed = DevicesFileSchema.safeParse(JSON.parse(contents));
-  } catch (error) {
-    parsed = { success: false, error };
-  }
-  if (!parsed.success) {
-    // Move the unreadable file aside so the next save doesn't overwrite it
-    const backupPath = `${filePath}.invalid-${Date.now()}`;
-    await rename(filePath, backupPath).catch(() => {});
-    consola.error(`Invalid devices file, moved to: ${backupPath}`, parsed.error);
-    return { status: "error", message: `Devices file was invalid and has been moved to ${backupPath}`, devices: [] };
-  }
-
-  return { status: "loaded", devices: parsed.data.devices };
+  const result = await readJsonFile(devicesFilePath((await loadSettings()).settings), DevicesFileSchema);
+  if (result.status === "error") return { status: "error", message: result.message, devices: [] };
+  // No devices have been added yet
+  if (result.status === "missing") return { status: "loaded", devices: [] };
+  return { status: "loaded", devices: result.data.devices };
 });
 
 ipcMain.handle("devices-save", async (event, devices) => {
-  const filePath = devicesFilePath();
+  const filePath = devicesFilePath((await loadSettings()).settings);
   const parsed = DevicesFileSchema.safeParse({ devices });
   if (!parsed.success) {
     consola.error("Refusing to save invalid devices", parsed.error);
     return { status: "error", message: z.prettifyError(parsed.error) };
   }
 
-  // Write then rename, so a failed write can't corrupt the existing file
-  const tempPath = `${filePath}.tmp`;
   try {
-    await writeFile(tempPath, JSON.stringify(parsed.data, null, 2), "utf8");
-    await rename(tempPath, filePath);
+    await mkdir(path.dirname(filePath), { recursive: true });
+    await writeFileAtomic(filePath, JSON.stringify(parsed.data, null, 2));
     return { status: "saved" };
   } catch (error) {
     consola.error(`Failed to save devices: ${filePath}`, error);

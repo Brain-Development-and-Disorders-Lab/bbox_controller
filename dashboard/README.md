@@ -2,10 +2,23 @@
 
 The dashboard is an Electron desktop application for running behavior box devices. It connects to devices over the network to run sessions, test hardware, create and edit task protocols, view device logs, and copy session data.
 
+## Status
+
+Version 1.4.0. Current limitations:
+
+* The protocol editor offers training stages 1 to 6, but the device only implements stage 1. A session using any other stage is rejected by the device when it starts.
+* The editor does not edit per-item parameter overrides, or the protocol's description and author. These can be set by editing the JSON file, and the editor keeps them when saving.
+* Connections to devices are unencrypted and unauthenticated (`ws://`).
+* The subject, loaded protocol, and console of each device tab are not saved between launches.
+
+## Installation
+
+Installers for macOS and Windows are attached to each [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases). They are not code-signed. See the [top-level README](../README.md#installation) for how to open them on each platform.
+
 ## Requirements
 
-- Node.js
-- Yarn
+* Node.js
+* Yarn
 
 Install the dependencies from this folder:
 
@@ -34,13 +47,15 @@ The interface reloads when files in `src/` change. Changes to `main.js` or `prel
 | `yarn vite:build` | Builds the interface into `dist/` |
 | `yarn electron:build` | Builds the interface and packages the application with electron-builder into `release/` |
 
+Release builds are produced by the GitHub Actions workflow described in [docs/build-and-release.md](../docs/build-and-release.md).
+
 ## Using the Dashboard
 
 The left side of the window lists devices and shows information about the selected device. The right side has a tab for each device.
 
 ### Devices
 
-Click *Add Device* and enter a name, IP address, and port. The device's address is shown on its displays. A device running on the same computer uses `localhost` and port `8765`. Two devices cannot have the same address and port. Devices are saved in `devices.json` in the application's user data folder and are loaded at startup.
+Click *Add Device* and enter a name, IP address, and port. The device's address is shown on its displays. A device running on the same computer uses `localhost` and port `8765`. Two devices cannot have the same address and port. Devices are saved in `devices.json` in the devices directory (see [Settings](#settings)) and are loaded at startup.
 
 Click *Select* on a device in the list to show its information and tab. Click *Edit* to change or remove a device. A device must be disconnected to edit it.
 
@@ -70,7 +85,7 @@ While connected, *Device Information* shows the device's software version, platf
 ### Running a Session
 
 1. Enter the subject.
-2. Click *Choose a protocol file...*, select a protocol, review it, and click *Confirm*.
+2. Click *Choose a protocol file...*, select a protocol, review it, and click *Confirm*. The file picker starts in the protocol directory.
 3. Click *Start Session*.
 
 The session runs until the protocol's timeline finishes or *Stop Session* is clicked. If the timeline is set to loop, it runs until stopped. The device records the session to its own storage as it runs.
@@ -79,22 +94,48 @@ The session runs until the protocol's timeline finishes or *Stop Session* is cli
 
 Click *New Protocol* to create a protocol, or *Edit Protocol* to change the loaded one. In the editor:
 
-- Click *Add Trial* to add an interval or a training stage after the selected item.
-- Select an item to change its repeat count, interval duration, or parameter overrides, move it up or down, or remove it.
-- Set the protocol's default parameters.
-- Check *Loop Protocol Timeline* to restart the timeline when it ends.
+* Click *Add Trial* to add an interval or a training stage after the selected item.
+* Select an item to change its description, repeat count, or interval duration, move it up or down, or remove it.
+* Set the protocol's default parameters. Per-item parameter overrides are not editable here, but overrides already in the file are kept and shown in the item's tooltip.
+* Check *Loop Protocol Timeline* to restart the timeline when it ends.
 
-Click *Save* to write the protocol to a JSON file. The protocol is checked before saving, and any problems are listed in the editor. The file format is described in [shared/README.md](../shared/README.md#protocol-files).
+Click *Save* to write the protocol to a JSON file. A new protocol is saved in the protocol directory by default. The protocol is checked before saving, and any problems are listed in the editor. The file format is described in [shared/README.md](../shared/README.md#protocol-files).
 
 ### Syncing Data
 
-Click *Sync Data* while connected and choose a folder. The device sends every file in its data folder that is not already in the chosen folder, and the files are written to the same paths under it, for example `<folder>/Subjects/<subject>/<date>/<NNN>/`. Existing files are never overwritten, and the device keeps its own copies. Files from a session that is still running are skipped until it ends.
+Click *Sync Data* while connected. The device sends every file in its data folder that is not already in the data directory, and the files are written to the same paths under it, for example `<data directory>/Subjects/<subject>/<date>/<NNN>/`. Existing files are never overwritten, and the device keeps its own copies. Files from a session that is still running are skipped until it ends.
+
+### Settings
+
+Click *Settings*, next to *Add Device*, to choose where the dashboard stores files. Click *Choose...* to pick a folder, then *Save*. *Reset to Defaults* restores the default folders.
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| Data Directory | Where *Sync Data* writes device data | `Documents/Behavior Box/Data` |
+| Protocol Directory | Where protocol files are opened from and saved to | `Documents/Behavior Box/Protocols` |
+| Devices Directory | Where `devices.json` is stored | The application's user data folder |
+
+When the devices directory changes, the current `devices.json` is copied to the new directory and the old copy is left in place. If the new directory already has a `devices.json`, that device list is loaded instead, so several computers can share one device list. The devices directory can only be changed while every device is disconnected.
+
+Settings are saved in `settings.json` in the application's user data folder. A setting missing from the file uses its default. A `settings.json` or `devices.json` that cannot be read is renamed with an `.invalid-<timestamp>` suffix, and the defaults are used.
+
+## Troubleshooting
+
+| Symptom | Cause |
+| --- | --- |
+| *Connection Failed* notification | The device is not running, or is not reachable at the address and port entered. On the Pi, the dashboard computer must be on the device's Wi-Fi network. |
+| *Start Session* is disabled | The device is not connected, no protocol is loaded, the subject is empty, or a session is already running. |
+| A session does not start | The device rejected it. The reason is in the *Console*, for example a training stage that is not implemented on the device. |
+| *Edit* is disabled for a device | The device is connected. Disconnect it first. |
+| The devices directory cannot be changed | A device is connected. Disconnect every device first. |
+| *Sync Data* reports *Device stopped responding during sync* | No file arrived from the device for 30 seconds. Files already written are kept, and running *Sync Data* again copies the rest. |
+| *Could not load settings* or *Could not load devices* at startup | The file was invalid. It has been renamed with an `.invalid-<timestamp>` suffix in the same folder and can be recovered by hand. |
 
 ## Source Layout
 
 ```text
 dashboard/
-├── main.js                  Electron main process: device connections, data sync, file access
+├── main.js                  Electron main process: device connections, data sync, settings, file access
 ├── preload.js               The `window.dashboardAPI` bridge between the main process and the interface
 ├── types/index.d.ts         Shared TypeScript types, including `DashboardAPI`
 └── src/
@@ -137,4 +178,17 @@ Protocol defaults, labels, and schemas are in `src/lib/protocol.ts`, and the mat
 
 ### Version
 
-Update `version` in `package.json` for each release. It is saved as `dashboard_version` in each protocol file the dashboard writes.
+Update `version` in `package.json` for each release. It is saved as `dashboard_version` in each protocol file the dashboard writes, and must match the release tag and the device version.
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [docs/dashboard.md](../docs/dashboard.md) | Process structure, IPC channels, interface components, stored files |
+| [docs/protocols.md](../docs/protocols.md) | Protocol loading, validation, editing, and saving |
+| [docs/data.md](../docs/data.md) | Session data files and data sync |
+| [shared/README.md](../shared/README.md) | WebSocket messages and the protocol file format |
+
+## License
+
+Licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](http://creativecommons.org/licenses/by-nc-sa/4.0/), as described in the [top-level README](../README.md#license).

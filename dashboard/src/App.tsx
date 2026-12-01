@@ -9,9 +9,10 @@ import { Cell, Column, SelectionModes, Table } from "@blueprintjs/table";
 import DeviceEditDialog from "./components/DeviceEditDialog";
 import DeviceTab from "./components/DeviceTab";
 import EmptyState from "./components/EmptyState";
+import SettingsDialog from "./components/SettingsDialog";
 
 // Custom types
-import { Device, DeviceUpdate, StoredDevice } from "../types";
+import { Device, DeviceUpdate, Settings, StoredDevice } from "../types";
 
 // Utility functions
 import { DEVICE_ICON, formatBytes } from "./lib/util";
@@ -39,6 +40,7 @@ const App = () => {
 
   // UI state
   const [deviceDialog, setDeviceDialog] = useState({ isOpen: false, isEditing: false });
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const toasterRef = useRef<OverlayToaster>(null);
 
   // Devices with a file sync in progress
@@ -57,18 +59,32 @@ const App = () => {
     });
   }, []);
 
-  // Load the stored devices once on mount
+  // Replaces every device, so only call this while all devices are disconnected
+  const loadDevices = async () => {
+    const result = await window.dashboardAPI.devicesLoad();
+    setDevices(result.devices.map(fromStoredDevice));
+    if (result.status === "error") {
+      toasterRef.current?.show({
+        message: `Could not load devices: ${result.message}`,
+        intent: Intent.DANGER,
+        icon: "error",
+        timeout: 6000
+      });
+    }
+  };
+
+  // Load once on mount. Settings come first, since they say where the devices are stored.
   useEffect(() => {
-    window.dashboardAPI.devicesLoad().then((result) => {
-      setDevices(result.devices.map(fromStoredDevice));
+    window.dashboardAPI.settingsLoad().then((result) => {
       if (result.status === "error") {
         toasterRef.current?.show({
-          message: `Could not load devices: ${result.message}`,
+          message: `Could not load settings, using defaults: ${result.message}`,
           intent: Intent.DANGER,
           icon: "error",
           timeout: 6000
         });
       }
+      loadDevices();
     });
   }, []);
 
@@ -184,6 +200,12 @@ const App = () => {
     setDevices(remove);
     storeDevices(remove(devices));
   };
+
+  // The new devices directory may hold a different device list. Settings can only
+  // change it while every device is disconnected, so reloading drops no connections.
+  const onSettingsSave = (saved: Settings, previous: Settings) => {
+    if (saved.devicesDirectory !== previous.devicesDirectory) loadDevices();
+  };
   
   // Device table column widths
   const containerRef = useRef<HTMLDivElement>(null);
@@ -255,7 +277,10 @@ const App = () => {
 
           <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
             <p style={{ marginBottom: "0px", fontWeight: "bold", fontSize: "16px" }}>Devices</p>
-            <Button size={"small"} intent={"primary"} icon={"add"} text={"Add Device"} onClick={handleDeviceAddClick} />
+            <div style={{ display: "flex", flexDirection: "row", gap: "8px" }}>
+              <Button size={"small"} intent={"primary"} icon={"add"} text={"Add Device"} onClick={handleDeviceAddClick} />
+              <Button size={"small"} intent={"none"} icon={"cog"} text={"Settings"} onClick={() => setIsSettingsOpen(true)} />
+            </div>
           </div>
 
           {/* Devices table */}
@@ -329,6 +354,13 @@ const App = () => {
             onClose={() => setDeviceDialog((current) => ({ ...current, isOpen: false }))}
             onSave={onDeviceSave}
             onRemove={onDeviceRemove}
+          />
+
+          <SettingsDialog
+            isOpen={isSettingsOpen}
+            isDevicesDirectoryLocked={devices.some((device) => device.status !== "disconnected")}
+            onClose={() => setIsSettingsOpen(false)}
+            onSave={onSettingsSave}
           />
         </div>
       </div>

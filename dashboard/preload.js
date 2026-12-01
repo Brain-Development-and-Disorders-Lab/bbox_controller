@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer, webUtils } = require("electron");
+const { contextBridge, ipcRenderer } = require("electron");
 
 // Returns an unsubscribe function, so components can listen to a channel independently
 const subscribe = (channel, callback) => {
@@ -14,8 +14,11 @@ contextBridge.exposeInMainWorld("dashboardAPI", {
   deviceDataSync: (device) => ipcRenderer.invoke("device-data-sync", device),
   devicesLoad: () => ipcRenderer.invoke("devices-load"),
   devicesSave: (devices) => ipcRenderer.invoke("devices-save", devices),
+  protocolOpen: () => ipcRenderer.invoke("protocol-open"),
   protocolSave: (defaultPath, contents) => ipcRenderer.invoke("protocol-save", defaultPath, contents),
-  getFilePath: (file) => webUtils.getPathForFile(file),
+  settingsLoad: () => ipcRenderer.invoke("settings-load"),
+  settingsSave: (settings) => ipcRenderer.invoke("settings-save", settings),
+  directoryChoose: (title, defaultPath) => ipcRenderer.invoke("directory-choose", title, defaultPath),
   onDeviceUpdate: (callback) => subscribe("device-update", callback),
   onDeviceInfo: (callback) => subscribe("device-info", callback),
   onDeviceLog: (callback) => subscribe("device-log", callback),

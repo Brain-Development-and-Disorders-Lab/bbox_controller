@@ -106,7 +106,6 @@ export type DeviceCommand =
 // `failed` names files that could not be written
 export type DataSyncResult =
   | { status: "synced"; directory: string; written: number; failed: string[] }
-  | { status: "canceled" }
   | { status: "error"; message: string };
 
 // ----- Protocols -----
@@ -177,9 +176,35 @@ export type PendingProtocolFile = {
   result: ProtocolParseResult;
 };
 
+export type ProtocolOpenResult =
+  | { status: "opened"; filePath: string; contents: string }
+  | { status: "canceled" }
+  | { status: "error"; filePath: string; message: string };
+
 export type ProtocolSaveResult =
   | { status: "saved"; filePath: string }
   | { status: "canceled" }
+  | { status: "error"; message: string };
+
+// ----- Settings -----
+
+// Absolute paths, stored in `settings.json` in the application's user data folder
+export type Settings = {
+  // Synced device data is written here
+  dataDirectory: string;
+  // Protocol files are opened from and saved to here
+  protocolDirectory: string;
+  // Holds `devices.json`
+  devicesDirectory: string;
+};
+
+// `settings` falls back to `defaults` for anything missing or unreadable
+export type SettingsLoadResult =
+  | { status: "loaded"; settings: Settings; defaults: Settings }
+  | { status: "error"; message: string; settings: Settings; defaults: Settings };
+
+export type SettingsSaveResult =
+  | { status: "saved" }
   | { status: "error"; message: string };
 
 // ----- Component props -----
@@ -225,6 +250,15 @@ export type DeviceEditDialogProps = {
   onRemove: (device: Device) => void;
 };
 
+export type SettingsDialogProps = {
+  isOpen: boolean;
+  // The devices directory can only change while every device is disconnected
+  isDevicesDirectoryLocked: boolean;
+  onClose: () => void;
+  // Called once the settings have been written
+  onSave: (saved: Settings, previous: Settings) => void;
+};
+
 // Creates a new protocol unless `loaded` is given
 export type ProtocolEditDialogProps = {
   isOpen: boolean;
@@ -248,15 +282,20 @@ export type DashboardAPI = {
   deviceConnect: (device: Device) => void;
   deviceDisconnect: (device: Device) => void;
   deviceCommand: (device: Device, command: DeviceCommand) => void;
-  // Shows a folder picker, then copies the device's data files that aren't already there
+  // Copies the device's data files that aren't already in the data directory setting
   deviceDataSync: (device: Device) => Promise<DataSyncResult>;
   // Devices persisted between launches
   devicesLoad: () => Promise<DevicesLoadResult>;
   devicesSave: (devices: StoredDevice[]) => Promise<DevicesSaveResult>;
-  // Shows a save dialog starting at `defaultPath`
+  // Shows an open dialog starting in the protocol directory setting
+  protocolOpen: () => Promise<ProtocolOpenResult>;
+  // Shows a save dialog starting at `defaultPath`, or in the protocol directory setting if it is only a file name
   protocolSave: (defaultPath: string, contents: string) => Promise<ProtocolSaveResult>;
-  // Full path of a file picked in a file input
-  getFilePath: (file: File) => string;
+  settingsLoad: () => Promise<SettingsLoadResult>;
+  // Copies `devices.json` when the devices directory changes, unless the new directory already has one
+  settingsSave: (settings: Settings) => Promise<SettingsSaveResult>;
+  // Shows a folder picker, resolving to `undefined` if it is canceled
+  directoryChoose: (title: string, defaultPath: string) => Promise<string | undefined>;
   // Subscriptions return an unsubscribe function
   onDeviceUpdate: (callback: (update: DeviceUpdate) => void) => () => void;
   onDeviceInfo: (callback: (update: { id: Device["id"]; info: DeviceInfo }) => void) => () => void;

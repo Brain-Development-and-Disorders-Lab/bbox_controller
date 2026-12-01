@@ -20,6 +20,10 @@ CXXFLAGS := -std=c++17 -pthread -MMD -MP
 SDL_CFLAGS := $(shell pkg-config --cflags sdl3 sdl3-ttf)
 SDL_LIBS := $(shell pkg-config --libs sdl3 sdl3-ttf)
 
+# libgpiod C++ bindings, Pi only. Recursively expanded, so pkg-config runs only for Pi builds.
+GPIO_CFLAGS = $(shell pkg-config --cflags libgpiodcxx)
+GPIO_LIBS = $(shell pkg-config --libs libgpiodcxx)
+
 # Runtime assets (fonts) are copied next to the executable
 ASSETS_DIR := assets
 ASSETS := $(shell find $(ASSETS_DIR) -type f)
@@ -60,7 +64,7 @@ pi: $(PI_DIR)/$(TARGET) $(ASSETS:%=$(PI_DIR)/%)
 	@echo "Raspberry Pi Build Complete: $(PI_DIR)/$(TARGET)"
 
 $(PI_DIR)/$(TARGET): $(PI_OBJS)
-	$(HOST_CXX) -pthread $^ $(SDL_LIBS) -o $@
+	$(HOST_CXX) -pthread $^ $(SDL_LIBS) $(GPIO_LIBS) -o $@
 
 $(PI_DIR)/$(ASSETS_DIR)/%: $(ASSETS_DIR)/%
 	@mkdir -p $(dir $@)
@@ -68,7 +72,7 @@ $(PI_DIR)/$(ASSETS_DIR)/%: $(ASSETS_DIR)/%
 
 $(PI_DIR)/obj/%.o: %.cpp
 	@mkdir -p $(dir $@)
-	$(HOST_CXX) $(CXXFLAGS) -DTARGET_PI $(INCLUDES) $(SDL_CFLAGS) -c $< -o $@
+	$(HOST_CXX) $(CXXFLAGS) -DTARGET_PI $(INCLUDES) $(SDL_CFLAGS) $(GPIO_CFLAGS) -c $< -o $@
 
 # Clean up
 .PHONY: clean

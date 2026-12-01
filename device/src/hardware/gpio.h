@@ -21,6 +21,12 @@ class Gpio {
 public:
     virtual ~Gpio() = default;
 
+    /// Claims the hardware, called once before the main loop starts
+    /// @return False if the hardware can't be used, the reason is logged
+    virtual bool open() { return true; }
+    /// Samples every input, called once per frame so everything reading an input that frame sees the same value
+    virtual void poll() {}
+
     /// True while the input is active, e.g. a lever is pressed
     virtual bool read(Input input) const = 0;
     /// True while the output is switched on

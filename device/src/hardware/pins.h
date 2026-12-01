@@ -1,12 +1,39 @@
 #pragma once
 
-// BCM pin numbers on the Raspberry Pi header, carried over from the Python version
+#include <array>
+
+#include "hardware/gpio.h"
+
+// Raspberry Pi 5 wiring of the box's inputs and outputs
 namespace pins {
-    constexpr int kLeftLever = 24;
-    constexpr int kRightLever = 23;
-    constexpr int kNosePoke = 17;
-    constexpr int kLeftLeverLight = 22;
-    constexpr int kRightLeverLight = 26;
-    constexpr int kNoseLight = 27;
-    constexpr int kWaterValve = 25;
+    /// The 40-pin header's GPIO chip, RP1, and the label it reports
+    constexpr const char* kChipPath = "/dev/gpiochip0";
+    constexpr const char* kChipLabel = "pinctrl-rp1";
+
+    struct Pin {
+        /// BCM GPIO number, which is also the line's offset on RP1
+        unsigned int gpio;
+        /// True if the channel is active (pressed, or switched on) when the pin is low
+        bool activeLow;
+    };
+
+    // Inputs use the Pi's internal pull-up, and an open input reads high.
+    // Levers: switch to ground, low when pressed.
+    // Nose poke: IR receiver output, low while the beam is unbroken and high during a poke.
+    // Outputs: high is on.
+
+    /// In the order of the `Input` enum
+    constexpr std::array<Pin, kInputCount> kInputs = {{
+        {24, true},   // Left lever
+        {23, true},   // Right lever
+        {17, false},  // Nose poke
+    }};
+
+    /// In the order of the `Output` enum
+    constexpr std::array<Pin, kOutputCount> kOutputs = {{
+        {22, false},  // Left lever light
+        {26, false},  // Right lever light
+        {27, false},  // Nose light
+        {25, false},  // Water valve
+    }};
 }

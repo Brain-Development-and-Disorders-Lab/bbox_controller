@@ -10,19 +10,24 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include <spdlog/spdlog.h>
 
-#include "hardware/pi_gpio.h"
 #include "network/network_info.h"
 #include "simulation/banner.h"
 #include "simulation/controls.h"
 #include "simulation/status_view.h"
 #include "version.h"
 
+#ifdef TARGET_PI
+    #include "hardware/pi_gpio.h"
+#endif
+
 namespace {
     std::unique_ptr<Gpio> createGpio(bool simulate) {
-        if (simulate) {
-            return std::make_unique<MockGpio>();
-        }
-        return std::make_unique<PiGpio>();
+        #ifdef TARGET_PI
+            if (!simulate) {
+                return std::make_unique<PiGpio>();
+            }
+        #endif
+        return std::make_unique<MockGpio>();
     }
 }
 
@@ -50,7 +55,8 @@ int Application::run() {
         return 1;
     }
 
-    if (!displays_.open(simulate_) || !server_.start()) {
+    // Startup fails if the GPIO pins cannot be claimed
+    if (!gpio_->open() || !displays_.open(simulate_) || !server_.start()) {
         displays_.close();
         TTF_Quit();
         SDL_Quit();
@@ -62,6 +68,8 @@ int Application::run() {
         while (SDL_PollEvent(&event)) {
             handleEvent(event);
         }
+
+        gpio_->poll();
 
         for (const auto& message : server_.takeMessages()) {
             handleMessage(message);

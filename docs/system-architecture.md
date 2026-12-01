@@ -62,10 +62,10 @@ Messages from the device are validated in the dashboard's main process with Zod 
 
 | Component | Responsibility | Reference |
 | --- | --- | --- |
-| Device application | Main loop, hardware access, displays, WebSocket server, Wi-Fi access point, command handling, hardware tests, simulation | [Device](device.md) |
-| Session runner and trials | Running a protocol's timeline, the trial interface, statistics, implemented trials | [Sessions and Trials](sessions.md) |
+| Device application | Main loop, hardware access, displays, WebSocket server, Wi-Fi access point, command handling, hardware tests, simulation | [Device Architecture](device-architecture.md) |
+| Session runner and trials | Running a protocol's timeline, the trial interface, statistics, implemented trials | [Sessions and Trials](sessions-and-trials.md) |
 | Session storage and data sync | Session data files on the device, copying them to the dashboard | [Data](data.md) |
-| Dashboard application | Electron processes, interface, device list, settings, stored files | [Dashboard](dashboard.md) |
+| Dashboard application | Electron processes, interface, device list, settings, stored files | [Dashboard Architecture](dashboard-architecture.md) |
 | Protocol handling | Parsing and validation on both applications, the protocol editor | [Protocols](protocols.md) |
 
 ## 4. Infrastructure & Compute Profile
@@ -75,7 +75,7 @@ Messages from the device are validated in the dashboard's main process with Zod 
 | Device | Raspberry Pi 5 (64-bit Raspberry Pi OS Trixie or later), or macOS on Apple silicon in simulation mode | `make` and `g++`, SDL3, SDL3_ttf, libgpiod 2 (Pi only), vendored IXWebSocket, spdlog, nlohmann/json |
 | Dashboard | macOS (arm64, x64), Windows (x64) | Node.js, Yarn, Vite, electron-builder |
 
-Release builds for every platform are produced by a GitHub Actions workflow when a release is published. Details are in [Build and Release](build-and-release.md).
+Release builds for every platform are produced by a GitHub Actions workflow when a release is published. Details are in [Building and Releasing](building-and-releasing.md).
 
 ## 5. Trade-Offs & Constraints
 
@@ -83,11 +83,11 @@ These are properties of the current code.
 
 ### 5.1 Hardware and Task Coverage
 
-* `PiGpio` has not been tested against a behavior box. The input and output polarity in `hardware/pins.h` is assumed from typical wiring. Only the Raspberry Pi 5 is supported. See [Device](device.md#hardware).
+* `PiGpio` has not been tested against a behavior box. The input and output polarity in `hardware/pins.h` is assumed from typical wiring. Only the Raspberry Pi 5 is supported. See [Device Architecture](device-architecture.md#hardware).
 * There is no input debouncing. A bouncing lever switch that changes between frames is counted as several presses.
 * If the device process is killed or crashes, outputs keep their last value, which can leave the water valve open.
 * Only training stage 1 and intervals are implemented on the device. The dashboard allows stages 1–6 in protocols, and the device rejects stages 2–6 when a session starts.
-* Six of the nine protocol parameters are not used by any implemented trial. Stage 1 has no response time limit. See [Sessions and Trials](sessions.md#implemented-trials).
+* Six of the nine protocol parameters are not used by any implemented trial. Stage 1 has no response time limit. See [Sessions and Trials](sessions-and-trials.md#implemented-trials).
 * Reward volume is not calculated, so `rewardVolume`, `reward_amount`, and `TOTAL_WATER_DELIVERED` are always empty.
 
 ### 5.2 Timing

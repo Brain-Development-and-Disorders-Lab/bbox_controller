@@ -13,41 +13,17 @@ Version 1.4.0. Current limitations:
 
 ## Installation
 
-Installers for macOS and Windows are attached to each [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases). They are not code-signed. See the [top-level README](../README.md#installation) for how to open them on each platform.
+Installers for macOS and Windows are attached to each [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases). They are not code-signed. See [docs/setup-and-operation.md](../docs/setup-and-operation.md#4-install-the-dashboard) for how to open them on each platform.
 
-## Requirements
-
-* Node.js
-* Yarn
-
-Install the dependencies from this folder:
+## Development
 
 ```bash
 yarn install
+yarn vite:dev       # terminal 1: interface development server
+yarn electron:dev   # terminal 2: dashboard window
 ```
 
-## Running
-
-The dashboard runs in two parts during development: the Vite server for the interface, and Electron for the window. Start each in its own terminal:
-
-```bash
-yarn vite:dev
-```
-
-```bash
-yarn electron:dev
-```
-
-The interface reloads when files in `src/` change. Changes to `main.js` or `preload.js` require restarting `yarn electron:dev`.
-
-| Script | Description |
-| --- | --- |
-| `yarn vite:dev` | Starts the Vite development server on port 5173 |
-| `yarn electron:dev` | Opens the dashboard window using the development server, with developer tools open |
-| `yarn vite:build` | Builds the interface into `dist/` |
-| `yarn electron:build` | Builds the interface and packages the application with electron-builder into `release/` |
-
-Release builds are produced by the GitHub Actions workflow described in [docs/build-and-release.md](../docs/build-and-release.md).
+The interface reloads when files in `src/` change. Changes to `main.js` or `preload.js` require restarting `yarn electron:dev`. All scripts and packaging are described in [docs/building-and-releasing.md](../docs/building-and-releasing.md#dashboard).
 
 ## Using the Dashboard
 
@@ -184,7 +160,9 @@ Update `version` in `package.json` for each release. It is saved as `dashboard_v
 
 | Document | Contents |
 | --- | --- |
-| [docs/dashboard.md](../docs/dashboard.md) | Process structure, IPC channels, interface components, stored files |
+| [docs/setup-and-operation.md](../docs/setup-and-operation.md) | Setting up a behavior box and connecting the dashboard |
+| [docs/building-and-releasing.md](../docs/building-and-releasing.md) | Building and packaging the dashboard |
+| [docs/dashboard-architecture.md](../docs/dashboard-architecture.md) | Process structure, IPC channels, interface components, stored files |
 | [docs/protocols.md](../docs/protocols.md) | Protocol loading, validation, editing, and saving |
 | [docs/data.md](../docs/data.md) | Session data files and data sync |
 | [shared/README.md](../shared/README.md) | WebSocket messages and the protocol file format |

@@ -11,80 +11,22 @@ Version 1.4.0. Current limitations:
 * Stage 1 uses only the ITI and valve parameters. The other protocol parameters are not used yet.
 * The WebSocket server has no authentication or encryption, and accepts commands from any client that connects.
 
-## Requirements
-
-* A C++17 compiler (`g++` or `clang++`)
-* `make` and `pkg-config`
-* SDL3 and SDL3_ttf
-* libgpiod 2 (Raspberry Pi only)
-
-On macOS, install SDL with Homebrew:
-
-```bash
-brew install sdl3 sdl3_ttf pkg-config
-```
-
-On Raspberry Pi OS Trixie or later, install SDL and libgpiod from the package manager:
-
-```bash
-sudo apt install libsdl3-0 libsdl3-ttf0 libgpiod3
-```
-
-To build the device on the Pi, install the development packages and build tools instead:
-
-```bash
-sudo apt install build-essential pkg-config libsdl3-dev libsdl3-ttf-dev libgpiod-dev
-```
-
-Raspberry Pi OS Bookworm packages libgpiod 1, which the device does not support. Build libgpiod 2 from source with its C++ bindings (`--enable-bindings-cxx`).
-
-Raspberry Pi OS Bookworm does not package SDL3, so build SDL3 and SDL3_ttf from source. Install the build tools and display libraries first:
-
-```bash
-sudo apt install build-essential cmake git pkg-config \
-  libdrm-dev libgbm-dev libegl-dev libgles-dev \
-  libwayland-dev libxkbcommon-dev wayland-protocols libx11-dev libxext-dev
-```
-
-Then build and install SDL3:
-
-```bash
-git clone --depth 1 --branch release-3.2.0 https://github.com/libsdl-org/SDL.git
-cmake -S SDL -B SDL/build -DCMAKE_BUILD_TYPE=Release
-cmake --build SDL/build -j4
-sudo cmake --install SDL/build
-```
-
-Then SDL3_ttf, which builds its own copies of FreeType and HarfBuzz:
-
-```bash
-git clone --depth 1 --branch release-3.2.2 https://github.com/libsdl-org/SDL_ttf.git
-(cd SDL_ttf && ./external/download.sh)
-cmake -S SDL_ttf -B SDL_ttf/build -DCMAKE_BUILD_TYPE=Release -DSDLTTF_VENDORED=ON
-cmake --build SDL_ttf/build -j4
-sudo cmake --install SDL_ttf/build
-sudo ldconfig
-```
-
-Newer `release-3.x` tags can be used in place of the versions above. `pkg-config --modversion sdl3 sdl3-ttf` prints both versions when the installation has worked.
-
-The WebSocket, logging, and JSON libraries (IXWebSocket, spdlog, nlohmann/json) are included in `third_party/` and are compiled with the application.
-
 ## Building
 
-| Command | Result |
-| --- | --- |
-| `make mac` | Builds `dist/mac/behavior_box_device` for macOS, in simulation mode |
-| `make pi` | Builds `dist/pi/behavior_box_device` for the Raspberry Pi |
-| `make clean` | Deletes `dist/` |
+```bash
+make mac   # macOS, simulation mode
+make pi    # Raspberry Pi 5
+```
 
-Every `.cpp` file under `src/` is compiled automatically, so new source files do not need to be added to the makefile. Files in `assets/` are copied next to the executable.
+Dependencies and step-by-step instructions for macOS, Raspberry Pi OS Trixie, and Raspberry Pi OS Bookworm are in [docs/building-and-releasing.md](../docs/building-and-releasing.md#device).
 
 ## Running
 
 ```bash
-./dist/mac/behavior_box_device [--name <name>] [port]
+./behavior_box_device [--name <name>] [port]
 ```
+
+Run it from the folder containing the executable and `assets/`: `dist/mac/` or `dist/pi/` after building, or the extracted release folder.
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -93,7 +35,7 @@ Every `.cpp` file under `src/` is compiled automatically, so new source files do
 
 The device exits with code 1 if an option is invalid or it cannot claim the GPIO pins, start its displays, or start its server. Log messages are printed to the terminal and sent to connected dashboards.
 
-Without `--name`, the device names itself `bbox_device_<ID>` on each start, where `<ID>` is 8 random uppercase letters and digits, so the name changes every time. On the Raspberry Pi the name is also the Wi-Fi network's name and password (see [Wi-Fi Access Point](#wi-fi-access-point)), so use `--name` to keep it fixed.
+Without `--name`, the device names itself `bbox_device_<ID>` on each start, where `<ID>` is 8 random uppercase letters and digits, so the name changes every time. On the Raspberry Pi the name is also the Wi-Fi network's name and password (see [Raspberry Pi](#raspberry-pi)), so use `--name` to keep it fixed.
 
 When no session is running, each display shows whether a dashboard is connected, the device's name, and its network address. Press `Esc` at any time to quit. A running session is stopped and its data saved first.
 
@@ -116,63 +58,19 @@ Hold a key to activate the matching input or output:
 
 The water valve has no key. It is shown in the panel when a trial or test opens it.
 
+To run a macOS release build instead of building, install SDL with `brew install sdl3 sdl3_ttf`, extract `bbox-device-<version>-mac-arm64.tar.gz`, and run `./behavior_box_device` from the extracted folder.
+
 ### Raspberry Pi
 
-Each [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases) includes `bbox-device-<version>-pi-arm64.tar.gz`, built for a Raspberry Pi 5 running 64-bit Raspberry Pi OS Trixie or later. Install SDL3 and SDL3_ttf as described in [Requirements](#requirements), then extract and run it:
+Installing the device on a Raspberry Pi 5, wiring the box, and checking the hardware are covered in [docs/setup-and-operation.md](../docs/setup-and-operation.md). On the Pi, the device:
 
-```bash
-tar -xzf bbox-device-<version>-pi-arm64.tar.gz
-cd bbox-device-<version>-pi-arm64
-./behavior_box_device
-```
-
-To build on the Pi instead, run `make pi` after installing the development packages, then run `./dist/pi/behavior_box_device`.
-
-#### GPIO
-
-`PiGpio` in [src/hardware/pi_gpio.cpp](src/hardware/pi_gpio.cpp) uses libgpiod to claim the pins on the Raspberry Pi 5's 40-pin header (`/dev/gpiochip0`, the RP1 chip). Other Pi models are not supported. If the pins can't be claimed, the error is logged and the device exits. The usual causes are:
-
-* The user isn't in the `gpio` group. The default Raspberry Pi OS user is. Add another user with `sudo usermod -aG gpio <user>`, then log in again.
-* Another program is using one of the pins. `gpioinfo` (from `sudo apt install gpiod`) lists each pin's consumer.
-
-Each channel's pin (BCM numbering) and polarity are set in `kInputs` and `kOutputs` in [src/hardware/pins.h](src/hardware/pins.h). Every input has the Pi's internal pull-up enabled.
-
-| Pin | Channel | Active when |
-| --- | --- | --- |
-| 17 | Nose poke IR beam (input) | High: the IR receiver pulls the pin low while the beam is intact |
-| 22 | Left lever light (output) | High |
-| 23 | Right lever (input) | Low: a pressed lever connects the pin to ground |
-| 24 | Left lever (input) | Low |
-| 25 | Water valve (output) | High |
-| 26 | Right lever light (output) | High |
-| 27 | Nose light (output) | High |
-
-If an input shows as active in the dashboard's *Input Status* while nothing is touching it, or an output is on while idle, flip its `activeLow` and rebuild. Inputs are read once per frame and outputs are switched off when the application quits. If the application is killed (`kill -9`) or crashes, outputs keep their last value, including an open water valve.
-
-On the Pi, each connected display gets a fullscreen window, up to two.
-
-#### Wi-Fi Access Point
-
-On startup the Pi switches its Wi-Fi (`wlan0`) to an access point, so the dashboard computer can join the device's own network. The network's name (SSID) and WPA2 password are both the device's name. This replaces any Wi-Fi network the Pi was connected to, and the access point is left running after the application quits. Dashboards connect to the address shown on the displays. With NetworkManager's default hotspot settings this is `10.42.0.1:8765`.
-
-The access point is started with NetworkManager's `nmcli`, the default on Raspberry Pi OS Bookworm and later, using a connection named `bbox-hotspot`. The user running the application needs permission to manage network connections, as the default desktop user has. If the access point cannot be started, the error is logged and the device keeps running on its existing network.
+* Switches the Pi's Wi-Fi to an access point named after the device, with the device name as its password. See [Network](../docs/setup-and-operation.md#network).
+* Claims the GPIO pins listed in [Wiring](../docs/setup-and-operation.md#wiring), and exits if it cannot.
+* Opens a fullscreen window on each connected display, up to two.
 
 ## Session Data
 
-Session data is stored under `~/bbox_data`. A session is saved to `Subjects/<subject>/<yyyy-mm-dd>/<NNN>/`, where `<NNN>` is the next free session number for that subject and day. Characters that are not allowed in folder names are replaced with `_` in the subject name.
-
-| File | Contents |
-| --- | --- |
-| `raw_task_data_00/_bbox_taskData.raw.jsonable` | One JSON object per line, one line per trial. Each includes the trial's parameters, choice, feedback, and a `behavior_data` object. Its `"Trial start timestamp"` and `"Trial end timestamp"` are seconds from the session start, and its `"States timestamps"`, `"Events timestamps"`, and `"Stimuli"` are seconds from the trial start. |
-| `raw_task_data_00/_bbox_taskSettings.raw.json` | Subject, date, session number, start and end times, end state (`completed` or `stopped`), protocol parameters, and session totals. |
-| `raw_task_data_00/_bbox_taskProtocol.raw.json` | The protocol file exactly as the dashboard sent it. |
-| `alf/_ibl_trials.table.csv` | One row per trial. The first ten columns are IBL's trials columns (`intervals_0`, `intervals_1`, `stimOn_times`, `stimOff_times`, `goCue_times`, `response_times`, `choice`, `feedback_times`, `feedbackType`, `rewardVolume`), followed by device-specific columns. Times are seconds from the session start, and `NaN` marks values that do not apply. |
-
-Each trial is written to disk when it finishes, so a crash loses only the trial in progress. Intervals are recorded as rows like any other trial, with `NaN` for choice and stage. Intervals are not counted in the session's trial totals.
-
-Inputs, outputs, and stimuli changed during a trial are recorded as events automatically, including changes made from the keyboard in simulation mode or by hardware tests.
-
-Every field and column is described in [docs/data.md](../docs/data.md).
+Sessions are saved under `~/bbox_data/Subjects/<subject>/<yyyy-mm-dd>/<NNN>/`, one trial at a time as each finishes. The files and their fields are described in [docs/data.md](../docs/data.md).
 
 ## Troubleshooting
 
@@ -182,10 +80,10 @@ These messages appear in the terminal and in the dashboard's *Console*.
 | --- | --- |
 | `[Networking] Failed to listen` | The port is already in use, for example by another running copy of the device. Stop it or choose another port. |
 | `[Display] Failed to load font` | `assets/fonts/` is not next to the executable. Run the executable from the build or release folder, which contains `assets/`. |
-| `[Display] Failed to initialize SDL` | SDL3 or SDL3_ttf is missing or cannot open a display. Check the installation in [Requirements](#requirements). |
+| `[Display] Failed to initialize SDL` | SDL3 or SDL3_ttf is missing or cannot open a display. See [docs/building-and-releasing.md](../docs/building-and-releasing.md#dependencies). |
 | `[Networking] Unable to run nmcli` or `nmcli failed to start the access point` | NetworkManager is not available, or the user lacks permission to manage connections. The device keeps running on its existing network. |
 | `[GPIO] /dev/gpiochip0 is "...", not "pinctrl-rp1"` | The device is not running on a Raspberry Pi 5, or the kernel numbers the header chip differently. `gpiodetect` lists the chips. |
-| `[GPIO] Unable to claim the GPIO pins` | The user is not in the `gpio` group, or another process holds a pin. See [GPIO](#gpio). |
+| `[GPIO] Unable to claim the GPIO pins` | The user is not in the `gpio` group, or another process holds a pin. See [docs/setup-and-operation.md](../docs/setup-and-operation.md#problems). |
 | `Invalid name` | The `--name` value is not 8 to 32 characters of letters, digits, `_`, or `-`. |
 | `[Session] A subject is required to start a session` | The `session_start` command had an empty subject. |
 | `[Session] Timeline item "..." (training stage N) is not implemented on the device` | The protocol uses a training stage with no implementation. See [Trials](src/session/trials/README.md). |
@@ -253,8 +151,10 @@ Update `kDeviceVersion` in [src/version.h](src/version.h) for each release. The 
 
 | Document | Contents |
 | --- | --- |
-| [docs/device.md](../docs/device.md) | Main loop, threads, hardware, displays, network, commands, hardware tests |
-| [docs/sessions.md](../docs/sessions.md) | Session lifecycle, the trial interface, statistics, implemented trials |
+| [docs/setup-and-operation.md](../docs/setup-and-operation.md) | Setting up a behavior box, wiring, hardware checks |
+| [docs/building-and-releasing.md](../docs/building-and-releasing.md) | Build dependencies and instructions for each platform |
+| [docs/device-architecture.md](../docs/device-architecture.md) | Main loop, threads, GPIO, displays, network, commands, hardware tests |
+| [docs/sessions-and-trials.md](../docs/sessions-and-trials.md) | Session lifecycle, the trial interface, statistics, implemented trials |
 | [docs/data.md](../docs/data.md) | Session data files and data sync |
 | [src/session/trials/README.md](src/session/trials/README.md) | Implementing new trials |
 | [shared/README.md](../shared/README.md) | WebSocket messages and the protocol file format |

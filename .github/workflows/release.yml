@@ -112,7 +112,7 @@ jobs:
     name: Device (Raspberry Pi)
     needs: verify-version
     # Built natively on 64-bit ARM in Debian Trixie, which packages SDL3, so the binary runs on Raspberry Pi OS Trixie
-    # and later. SDL and libgpiod are not included, see device/README.md.
+    # and later. SDL and libgpiod are not included, see docs/setup-and-operation.md.
     runs-on: ubuntu-24.04-arm
     container: debian:trixie
     steps:

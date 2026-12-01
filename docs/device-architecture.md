@@ -1,9 +1,9 @@
-# Device
+# Device Architecture
 
 * **Last Updated:** December 1, 2026
 * **Versions Covered:** Device 1.4.0
 
-The device application in `device/src/`. Session running is covered in [Sessions and Trials](sessions.md) and storage in [Data](data.md). Build and run instructions are in [device/README.md](../device/README.md).
+The device application in `device/src/`. Session running is covered in [Sessions and Trials](sessions-and-trials.md) and storage in [Data](data.md). Build instructions are in [Building and Releasing](building-and-releasing.md), and running the device in [device/README.md](../device/README.md).
 
 ## Startup
 
@@ -48,17 +48,7 @@ Rendering uses VSync on the first display, so the loop runs once per display ref
 
 `PiGpio` supports only the Raspberry Pi 5. `open()` opens `/dev/gpiochip0`, checks its label is `pinctrl-rp1` (the RP1 chip behind the 40-pin header, whose line offsets equal BCM numbers), and requests all seven pins in one line request with the consumer name `behavior_box_device`. Inputs use the internal pull-up, and outputs start inactive. Each channel's pin and polarity (`activeLow`) come from `kInputs` and `kOutputs` in `hardware/pins.h`, ordered like the `Input` and `Output` enums. A failed read keeps the previous input values and is logged once until reads succeed again. A failed write is logged and leaves the output's recorded state unchanged. The destructor switches every output off before releasing the pins, since the pins otherwise keep their last value.
 
-Pin numbers (BCM):
-
-| Pin | Channel |
-| --- | --- |
-| 17 | Nose poke (input) |
-| 22 | Left lever light (output) |
-| 23 | Right lever (input) |
-| 24 | Left lever (input) |
-| 25 | Water valve (output) |
-| 26 | Right lever light (output) |
-| 27 | Nose light (output) |
+The pin numbers and polarity are listed in [Setup and Operation](setup-and-operation.md#wiring).
 
 ## Displays
 

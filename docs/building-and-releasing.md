@@ -1,0 +1,196 @@
+# Building and Releasing
+
+* **Last Updated:** December 1, 2026
+* **Versions Covered:** Dashboard 1.4.0, Device 1.4.0
+
+How to build the device and the dashboard from source, run them together for development, and publish a release. Installing release builds on a behavior box is covered in [Setup and Operation](setup-and-operation.md).
+
+## Supported Platforms
+
+| Application | Platform | Release build | Build from source |
+| --- | --- | --- | --- |
+| Device | Raspberry Pi 5, Raspberry Pi OS Trixie (64-bit) or later | Yes | [Raspberry Pi OS Trixie](#raspberry-pi-os-trixie) |
+| Device | Raspberry Pi 5, Raspberry Pi OS Bookworm (64-bit) | No | [Raspberry Pi OS Bookworm](#raspberry-pi-os-bookworm), untested |
+| Device | macOS on Apple silicon, simulation mode only | Yes | [macOS](#macos) |
+| Dashboard | macOS (Apple silicon and Intel), Windows (x64) | Yes | [Dashboard](#dashboard) |
+
+Other Raspberry Pi models are not supported. The device opens the Raspberry Pi 5's GPIO chip directly.
+
+## Getting the Source
+
+Clone the repository, or download *Source code* from a [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases) and extract it:
+
+```bash
+git clone https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller.git
+cd bbox_controller
+```
+
+## Device
+
+### Dependencies
+
+| Dependency | macOS | Pi, Trixie | Pi, Bookworm |
+| --- | --- | --- | --- |
+| C++17 compiler, `make`, `pkg-config` | Xcode Command Line Tools, Homebrew `pkg-config` | `build-essential pkg-config` | `build-essential pkg-config` |
+| SDL3, SDL3_ttf | Homebrew `sdl3 sdl3_ttf` | `libsdl3-dev libsdl3-ttf-dev` | Build from source |
+| libgpiod 2 with C++ bindings | Not used | `libgpiod-dev` | Build from source. Bookworm packages libgpiod 1, which is not compatible. |
+| IXWebSocket, spdlog, nlohmann/json | Included in `device/third_party/` | Included | Included |
+
+### macOS
+
+```bash
+xcode-select --install
+brew install sdl3 sdl3_ttf pkg-config
+cd device
+make mac
+./dist/mac/behavior_box_device
+```
+
+The macOS build always runs in simulation mode. See [device/README.md](../device/README.md#simulation-mode).
+
+### Raspberry Pi OS Trixie
+
+These steps apply to Raspberry Pi OS Trixie and later only. Build on the Pi itself:
+
+```bash
+sudo apt update
+sudo apt install build-essential pkg-config libsdl3-dev libsdl3-ttf-dev libgpiod-dev
+cd device
+make pi
+./dist/pi/behavior_box_device --name <name>
+```
+
+The Pi must be prepared as in [Setup and Operation](setup-and-operation.md#1-prepare-the-pi) before the device runs.
+
+### Raspberry Pi OS Bookworm
+
+These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SDL3 or libgpiod 2, so all three libraries are built from source and installed to `/usr/local`. These steps have not been tested on a behavior box. Release builds do not run on Bookworm.
+
+1. Install the build tools and display libraries:
+
+   ```bash
+   sudo apt install build-essential cmake git pkg-config curl \
+     libdrm-dev libgbm-dev libegl-dev libgles-dev \
+     libwayland-dev libxkbcommon-dev wayland-protocols libx11-dev libxext-dev
+   ```
+
+2. Build and install SDL3:
+
+   ```bash
+   git clone --depth 1 --branch release-3.2.0 https://github.com/libsdl-org/SDL.git
+   cmake -S SDL -B SDL/build -DCMAKE_BUILD_TYPE=Release
+   cmake --build SDL/build -j4
+   sudo cmake --install SDL/build
+   ```
+
+3. Build and install SDL3_ttf, which builds its own copies of FreeType and HarfBuzz:
+
+   ```bash
+   git clone --depth 1 --branch release-3.2.2 https://github.com/libsdl-org/SDL_ttf.git
+   (cd SDL_ttf && ./external/download.sh)
+   cmake -S SDL_ttf -B SDL_ttf/build -DCMAKE_BUILD_TYPE=Release -DSDLTTF_VENDORED=ON
+   cmake --build SDL_ttf/build -j4
+   sudo cmake --install SDL_ttf/build
+   ```
+
+4. Build and install libgpiod 2 with its C++ bindings:
+
+   ```bash
+   curl -LO https://mirrors.edge.kernel.org/pub/software/libs/libgpiod/libgpiod-2.2.1.tar.xz
+   tar -xf libgpiod-2.2.1.tar.xz
+   cd libgpiod-2.2.1
+   ./configure --enable-bindings-cxx
+   make -j4
+   sudo make install
+   cd ..
+   ```
+
+5. Refresh the library cache and check the versions:
+
+   ```bash
+   sudo ldconfig
+   pkg-config --modversion sdl3 sdl3-ttf libgpiodcxx
+   ```
+
+   This prints three versions, the last starting with `2.`.
+
+6. Build the device:
+
+   ```bash
+   cd device
+   make pi
+   ```
+
+Newer `release-3.x` tags of SDL and SDL_ttf, and newer 2.x releases of libgpiod, can be used in place of the versions above.
+
+### Make Targets
+
+Run from `device/`.
+
+| Command | Result |
+| --- | --- |
+| `make mac` | Builds `dist/mac/behavior_box_device`, simulation mode |
+| `make pi` | Builds `dist/pi/behavior_box_device`, for the Raspberry Pi 5 |
+| `make clean` | Deletes `dist/` |
+
+* Every `.cpp` file under `src/` and IXWebSocket's sources are compiled with `g++ -std=c++17 -pthread`. New source files do not need adding to the makefile.
+* Object files are kept per target, so a rebuild only compiles changed files.
+* `assets/` is copied next to the executable. The device must be run from a folder containing `assets/`.
+* `make pi` defines `TARGET_PI`, which selects `PiGpio`, fullscreen displays, and the Wi-Fi access point, and links libgpiod's C++ bindings (`pkg-config libgpiodcxx`). `src/hardware/pi_gpio.cpp` compiles to nothing without `TARGET_PI`.
+
+## Dashboard
+
+Requires Node.js and Yarn. Run from `dashboard/`:
+
+```bash
+yarn install
+```
+
+| Command | Description |
+| --- | --- |
+| `yarn vite:dev` | Starts the Vite development server for the interface on port 5173 |
+| `yarn electron:dev` | Opens the dashboard window using the development server, with developer tools open |
+| `yarn vite:build` | Builds the interface into `dist/` |
+| `yarn electron:build` | Builds the interface and packages the application with electron-builder into `release/` |
+
+During development, run `yarn vite:dev` and `yarn electron:dev` in separate terminals. The interface reloads when files in `src/` change. Changes to `main.js` or `preload.js` require restarting `yarn electron:dev`.
+
+Runtime dependencies: Electron, React 19, Blueprint 6 (`core`, `select`, `table`), Zod 4, `ws`, lodash, consola.
+
+## Running Both Locally
+
+The device and dashboard can run on one Mac, with the device in simulation mode.
+
+1. Build and start the device: `cd device && make mac && ./dist/mac/behavior_box_device`.
+2. In a second terminal: `cd dashboard && yarn install && yarn vite:dev`.
+3. In a third terminal: `cd dashboard && yarn electron:dev`.
+4. In the dashboard, click *Add Device*, keep the address `localhost` and port `8765`, and click *Add*, then *Connect*.
+
+## Versions
+
+| Application | Set in | Used |
+| --- | --- | --- |
+| Device | `kDeviceVersion` in `device/src/version.h` | Logged at startup, sent in `device_info` |
+| Dashboard | `version` in `dashboard/package.json` | Window title, saved as `dashboard_version` in protocol files |
+
+Both versions must match the release tag, for example `v1.4.0`.
+
+## Publishing a Release
+
+1. Set the same version in `device/src/version.h` and `dashboard/package.json`, and merge to `main`.
+2. Publish a GitHub release with the tag `v<version>`.
+
+Publishing runs `.github/workflows/release.yml`:
+
+1. Fails unless the release tag (without the leading `v`) equals both the dashboard and device versions.
+2. Builds the dashboard on `macos-latest` (DMG, arm64 and x64) and `windows-latest` (NSIS installer, x64), with Node 22 and without code signing.
+3. Builds the device on `macos-latest` (`make mac`) and in a `debian:trixie` container on `ubuntu-24.04-arm` (`make pi`, with `libgpiod-dev` installed). Each is packaged as a `.tar.gz` containing the executable, `assets/`, the device README, and the third-party licenses. SDL and libgpiod are not included.
+4. Generates `SHA256SUMS.txt` and attaches all files to the release.
+
+| Artifact | Platform |
+| --- | --- |
+| `bbox-dashboard-<version>-mac-arm64.dmg` | Dashboard, macOS Apple silicon |
+| `bbox-dashboard-<version>-mac-x64.dmg` | Dashboard, macOS Intel |
+| `bbox-dashboard-<version>-win-x64.exe` | Dashboard, Windows |
+| `bbox-device-<version>-pi-arm64.tar.gz` | Device, Raspberry Pi 5 with Raspberry Pi OS Trixie or later |
+| `bbox-device-<version>-mac-arm64.tar.gz` | Device, macOS simulation |

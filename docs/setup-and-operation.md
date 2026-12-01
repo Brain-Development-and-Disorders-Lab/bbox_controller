@@ -1,9 +1,9 @@
-# Deployment
+# Setup and Operation
 
 * **Last Updated:** December 1, 2026
 * **Versions Covered:** Dashboard 1.4.0, Device 1.4.0
 
-Setting up a behavior box and a dashboard computer, checking the hardware, and running sessions. The device is started by hand from a terminal on the Pi. It does not start on boot.
+Setting up a behavior box and a dashboard computer, checking the hardware, and running sessions. These steps use release builds on Raspberry Pi OS Trixie or later. Building from source is covered in [Building and Releasing](building-and-releasing.md). The device is started by hand from a terminal on the Pi. It does not start on boot.
 
 ## What You Need
 
@@ -52,7 +52,10 @@ Always pass the same name with `--name`. Without it the device picks a random na
 
 ## 4. Install the Dashboard
 
-Download the installer for the dashboard computer from the [releases page](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases) and install it. The builds are not signed. The [top-level README](../README.md#installation) describes how to open them on macOS and Windows.
+Download the installer for the dashboard computer from the [releases page](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases): `bbox-dashboard-<version>-mac-arm64.dmg` for Macs with Apple silicon, `-mac-x64.dmg` for Intel Macs, or `-win-x64.exe` for Windows. The builds are not signed.
+
+* **macOS:** open the `.dmg` and drag *Behavior Box Dashboard* into *Applications*. macOS blocks the app the first time it is opened. Open *System Settings*, go to *Privacy & Security*, and click *Open Anyway*. If macOS instead says the app is damaged, run `xattr -cr "/Applications/Behavior Box Dashboard.app"` in Terminal, then open it again.
+* **Windows:** run the `.exe` installer. If Windows shows *Windows protected your PC*, click *More info*, then *Run anyway*.
 
 ## 5. Start the Device
 
@@ -144,7 +147,7 @@ Pins use BCM numbering. Every input has the Pi's internal pull-up resistor enabl
 | 27 | Nose light (output) | High |
 | 25 | Water valve (output) | High |
 
-The pins and polarity are set in [device/src/hardware/pins.h](../device/src/hardware/pins.h). Release builds use the values above. To change a polarity, flip that channel's `activeLow`, then build the device on the Pi as described in [device/README.md](../device/README.md#building).
+The pins and polarity are set in [device/src/hardware/pins.h](../device/src/hardware/pins.h). Release builds use the values above. To change a polarity, flip that channel's `activeLow`, then build the device on the Pi as described in [Building and Releasing](building-and-releasing.md#raspberry-pi-os-trixie).
 
 ## Problems
 

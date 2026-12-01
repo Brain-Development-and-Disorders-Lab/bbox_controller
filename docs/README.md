@@ -1,24 +1,34 @@
 # Documentation
 
-Reference documentation for the Behavior Box Controller. It describes what the software currently does, as implemented in the source. Setting up and operating a behavior box is covered in [Deployment](deployment.md). Development setup is in the component READMEs.
+Documentation for the Behavior Box Controller, grouped by task.
+
+## Setting Up and Running a Behavior Box
 
 | Page | Contents |
 | --- | --- |
-| [Deployment](deployment.md) | Setting up a Raspberry Pi 5 and dashboard computer, checking the hardware, running sessions, copying data, updating |
-| [Architecture](architecture.md) | Purpose, system context, data flow between the applications, and current constraints |
-| [Device](device.md) | Device application: startup, main loop, hardware, displays, networking, commands, hardware tests, simulation |
-| [Dashboard](dashboard.md) | Dashboard application: process structure, interface, device management, stored files |
-| [Sessions and Trials](sessions.md) | How sessions run on the device, the trial interface, statistics, and the implemented trials |
-| [Protocols](protocols.md) | Protocol file handling on both applications: parsing, validation, editing, saving |
-| [Data](data.md) | Session data files on the device and data sync to the dashboard |
-| [Build and Release](build-and-release.md) | Platforms, build systems, dependencies, and the release pipeline |
+| [Setup and Operation](setup-and-operation.md) | Preparing a Raspberry Pi 5, installing the device and dashboard, wiring, checking the hardware, running sessions, copying data, updating, common problems |
+| [dashboard/README.md](../dashboard/README.md) | Using the dashboard: devices, connecting, sessions, protocols, data sync, settings |
+| [device/README.md](../device/README.md) | Device command-line options, simulation mode, log messages |
 
-## Related
+## Building and Developing
 
-| Document | Contents |
+| Page | Contents |
 | --- | --- |
-| [README.md](../README.md) | Project overview, getting started, release downloads |
+| [Building and Releasing](building-and-releasing.md) | Building the device on macOS, Raspberry Pi OS Trixie, and Raspberry Pi OS Bookworm. Building the dashboard, running both locally, versions, publishing a release. |
+| [device/README.md](../device/README.md#extending-the-device) | Device source layout and extending the device |
+| [dashboard/README.md](../dashboard/README.md#extending-the-dashboard) | Dashboard source layout and extending the dashboard |
+| [device/src/session/trials/README.md](../device/src/session/trials/README.md) | Implementing new training stages and trial types |
+
+## Reference
+
+These pages describe what the software currently does, as implemented in the source.
+
+| Page | Contents |
+| --- | --- |
+| [System Architecture](system-architecture.md) | Purpose, system context, data flow between the applications, current constraints |
+| [Device Architecture](device-architecture.md) | Device startup, main loop, threads, GPIO, displays, networking, commands, hardware tests, simulation |
+| [Dashboard Architecture](dashboard-architecture.md) | Dashboard processes, IPC, interface, device management, stored files |
+| [Sessions and Trials](sessions-and-trials.md) | How sessions run on the device, the trial interface, statistics, implemented trials |
+| [Protocols](protocols.md) | Protocol parsing, validation, editing, and saving on both applications |
+| [Data](data.md) | Session data files on the device, and data sync to the dashboard |
 | [shared/README.md](../shared/README.md) | WebSocket message reference and protocol file format |
-| [dashboard/README.md](../dashboard/README.md) | Running and extending the dashboard |
-| [device/README.md](../device/README.md) | Building, running, and extending the device |
-| [device/src/session/trials/README.md](../device/src/session/trials/README.md) | Implementing new trials |

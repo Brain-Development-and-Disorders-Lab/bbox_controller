@@ -18,12 +18,14 @@ Other Raspberry Pi models are not supported. The device opens the Raspberry Pi 5
 
 ## Getting the Source
 
-Clone the repository, or download *Source code* from a [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases) and extract it:
+Clone the repository into the home folder. The commands below assume it is at `~/bbox_controller`.
 
 ```bash
+cd ~
 git clone https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller.git
-cd bbox_controller
 ```
+
+Alternatively, download *Source code (tar.gz)* from a [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases), extract it to the home folder, and rename the extracted folder to `bbox_controller`.
 
 ## Device
 
@@ -32,16 +34,17 @@ cd bbox_controller
 | Dependency | macOS | Pi, Trixie | Pi, Bookworm |
 | --- | --- | --- | --- |
 | C++17 compiler, `make`, `pkg-config` | Xcode Command Line Tools, Homebrew `pkg-config` | `build-essential pkg-config` | `build-essential pkg-config` |
-| SDL3, SDL3_ttf | Homebrew `sdl3 sdl3_ttf` | `libsdl3-dev libsdl3-ttf-dev` | Build from source |
+| SDL3, SDL3_ttf, SDL3_image | Homebrew `sdl3 sdl3_ttf sdl3_image` | `libsdl3-dev libsdl3-ttf-dev libsdl3-image-dev` | Build from source |
 | libgpiod 2 with C++ bindings | Not used | `libgpiod-dev` | Build from source. Bookworm packages libgpiod 1, which is not compatible. |
 | IXWebSocket, spdlog, nlohmann/json | Included in `device/third_party/` | Included | Included |
 
 ### macOS
 
+Install the Xcode Command Line Tools with `xcode-select --install` if they are not already installed, then:
+
 ```bash
-xcode-select --install
-brew install sdl3 sdl3_ttf pkg-config
-cd device
+brew install sdl3 sdl3_ttf sdl3_image pkg-config
+cd ~/bbox_controller/device
 make mac
 ./dist/mac/behavior_box_device
 ```
@@ -54,8 +57,8 @@ These steps apply to Raspberry Pi OS Trixie and later only. Build on the Pi itse
 
 ```bash
 sudo apt update
-sudo apt install build-essential pkg-config libsdl3-dev libsdl3-ttf-dev libgpiod-dev
-cd device
+sudo apt install build-essential pkg-config libsdl3-dev libsdl3-ttf-dev libsdl3-image-dev libgpiod-dev
+cd ~/bbox_controller/device
 make pi
 ./dist/pi/behavior_box_device --name <name>
 ```
@@ -64,20 +67,22 @@ The Pi must be prepared as in [Setup and Operation](setup-and-operation.md#1-pre
 
 ### Raspberry Pi OS Bookworm
 
-These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SDL3 or libgpiod 2, so all three libraries are built from source and installed to `/usr/local`. These steps have not been tested on a behavior box. Release builds do not run on Bookworm.
+These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SDL3 or libgpiod 2, so SDL3, SDL3_ttf, SDL3_image, and libgpiod are built from source and installed to `/usr/local`. Steps 2 to 5 download and build in `~/build-deps`, which can be deleted afterwards. These steps have not been tested on a behavior box. Release builds do not run on Bookworm.
 
 1. Install the build tools and display libraries:
 
    ```bash
+   sudo apt update
    sudo apt install build-essential cmake git pkg-config curl \
      libdrm-dev libgbm-dev libegl-dev libgles-dev \
      libwayland-dev libxkbcommon-dev wayland-protocols libx11-dev libxext-dev
    ```
 
-2. Build and install SDL3:
+2. Build and install SDL3. SDL_ttf and SDL_image require SDL 3.2.6 or later.
 
    ```bash
-   git clone --depth 1 --branch release-3.2.0 https://github.com/libsdl-org/SDL.git
+   mkdir -p ~/build-deps && cd ~/build-deps
+   git clone --depth 1 --branch release-3.2.30 https://github.com/libsdl-org/SDL.git
    cmake -S SDL -B SDL/build -DCMAKE_BUILD_TYPE=Release
    cmake --build SDL/build -j4
    sudo cmake --install SDL/build
@@ -86,6 +91,7 @@ These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SD
 3. Build and install SDL3_ttf, which builds its own copies of FreeType and HarfBuzz:
 
    ```bash
+   cd ~/build-deps
    git clone --depth 1 --branch release-3.2.2 https://github.com/libsdl-org/SDL_ttf.git
    (cd SDL_ttf && ./external/download.sh)
    cmake -S SDL_ttf -B SDL_ttf/build -DCMAKE_BUILD_TYPE=Release -DSDLTTF_VENDORED=ON
@@ -93,35 +99,45 @@ These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SD
    sudo cmake --install SDL_ttf/build
    ```
 
-4. Build and install libgpiod 2 with its C++ bindings:
+4. Build and install SDL3_image, which loads PNG and JPEG images with its built-in decoder:
 
    ```bash
+   cd ~/build-deps
+   git clone --depth 1 --branch release-3.2.6 https://github.com/libsdl-org/SDL_image.git
+   cmake -S SDL_image -B SDL_image/build -DCMAKE_BUILD_TYPE=Release
+   cmake --build SDL_image/build -j4
+   sudo cmake --install SDL_image/build
+   ```
+
+5. Build and install libgpiod 2 with its C++ bindings:
+
+   ```bash
+   cd ~/build-deps
    curl -LO https://mirrors.edge.kernel.org/pub/software/libs/libgpiod/libgpiod-2.2.1.tar.xz
    tar -xf libgpiod-2.2.1.tar.xz
    cd libgpiod-2.2.1
    ./configure --enable-bindings-cxx
    make -j4
    sudo make install
-   cd ..
    ```
 
-5. Refresh the library cache and check the versions:
+6. Refresh the library cache and check the versions:
 
    ```bash
    sudo ldconfig
-   pkg-config --modversion sdl3 sdl3-ttf libgpiodcxx
+   pkg-config --modversion sdl3 sdl3-ttf sdl3-image libgpiodcxx
    ```
 
-   This prints three versions, the last starting with `2.`.
+   This prints four versions, the last starting with `2.`.
 
-6. Build the device:
+7. Build the device:
 
    ```bash
-   cd device
+   cd ~/bbox_controller/device
    make pi
    ```
 
-Newer `release-3.x` tags of SDL and SDL_ttf, and newer 2.x releases of libgpiod, can be used in place of the versions above.
+Newer `release-3.x` tags of SDL, SDL_ttf, and SDL_image, and newer 2.x releases of libgpiod, can be used in place of the versions above. Each SDL_ttf and SDL_image release sets a minimum SDL version (`SDL_REQUIRED_VERSION` in its `CMakeLists.txt`), and the SDL tag must meet it.
 
 ### Make Targets
 
@@ -161,9 +177,9 @@ Runtime dependencies: Electron, React 19, Blueprint 6 (`core`, `select`, `table`
 
 The device and dashboard can run on one Mac, with the device in simulation mode.
 
-1. Build and start the device: `cd device && make mac && ./dist/mac/behavior_box_device`.
-2. In a second terminal: `cd dashboard && yarn install && yarn vite:dev`.
-3. In a third terminal: `cd dashboard && yarn electron:dev`.
+1. Build and start the device: `cd ~/bbox_controller/device && make mac && ./dist/mac/behavior_box_device`.
+2. In a second terminal: `cd ~/bbox_controller/dashboard && yarn install && yarn vite:dev`.
+3. In a third terminal: `cd ~/bbox_controller/dashboard && yarn electron:dev`.
 4. In the dashboard, click *Add Device*, keep the address `localhost` and port `8765`, and click *Add*, then *Connect*.
 
 ## Versions

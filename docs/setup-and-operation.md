@@ -25,7 +25,7 @@ Setting up a behavior box and a dashboard computer, checking the hardware, and r
 
    ```bash
    sudo apt update && sudo apt full-upgrade
-   sudo apt install libsdl3-0 libsdl3-ttf0 libgpiod3
+   sudo apt install libsdl3-0 libsdl3-ttf0 libsdl3-image0 libgpiod3
    ```
 
 4. Confirm the user can access the GPIO pins. `groups` must list `gpio`. The user created during setup is in this group. For any other user, run `sudo usermod -aG gpio <user>` and log in again.

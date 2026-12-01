@@ -72,7 +72,7 @@ Messages from the device are validated in the dashboard's main process with Zod 
 
 | Application | Runs on | Built with |
 | --- | --- | --- |
-| Device | Raspberry Pi 5 (64-bit Raspberry Pi OS Trixie or later), or macOS on Apple silicon in simulation mode | `make` and `g++`, SDL3, SDL3_ttf, libgpiod 2 (Pi only), vendored IXWebSocket, spdlog, nlohmann/json |
+| Device | Raspberry Pi 5 (64-bit Raspberry Pi OS Trixie or later), or macOS on Apple silicon in simulation mode | `make` and `g++`, SDL3, SDL3_ttf, SDL3_image, libgpiod 2 (Pi only), vendored IXWebSocket, spdlog, nlohmann/json |
 | Dashboard | macOS (arm64, x64), Windows (x64) | Node.js, Yarn, Vite, electron-builder |
 
 Release builds for every platform are produced by a GitHub Actions workflow when a release is published. Details are in [Building and Releasing](building-and-releasing.md).

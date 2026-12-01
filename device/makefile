@@ -16,9 +16,9 @@ SRCS := $(shell find $(SRC_DIR) -name '*.cpp') $(wildcard $(IXWEBSOCKET_DIR)/ixw
 INCLUDES := -I$(SRC_DIR) -I$(IXWEBSOCKET_DIR) -I$(SPDLOG_DIR) -I$(JSON_DIR)
 CXXFLAGS := -std=c++17 -pthread -MMD -MP
 
-# System dependencies (SDL3 and SDL3_ttf from Homebrew on macOS, or installed from source on the Pi)
-SDL_CFLAGS := $(shell pkg-config --cflags sdl3 sdl3-ttf)
-SDL_LIBS := $(shell pkg-config --libs sdl3 sdl3-ttf)
+# System dependencies: SDL3, SDL3_ttf, and SDL3_image, from Homebrew on macOS or apt on the Pi
+SDL_CFLAGS := $(shell pkg-config --cflags sdl3 sdl3-ttf sdl3-image)
+SDL_LIBS := $(shell pkg-config --libs sdl3 sdl3-ttf sdl3-image)
 
 # libgpiod C++ bindings, Pi only. Recursively expanded, so pkg-config runs only for Pi builds.
 GPIO_CFLAGS = $(shell pkg-config --cflags libgpiodcxx)

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include <SDL3_image/SDL_image.h>
 #include <spdlog/spdlog.h>
 
 namespace {
@@ -211,7 +212,7 @@ void DisplayManager::drawImage(Display& display) {
     if (it == display.textures.end()) {
         const std::string path = std::string(SDL_GetBasePath()) + kStimuliDirectory + display.image;
         SDL_Texture* texture = nullptr;
-        if (SDL_Surface* surface = SDL_LoadSurface(path.c_str())) {
+        if (SDL_Surface* surface = IMG_Load(path.c_str())) {
             texture = SDL_CreateTextureFromSurface(display.renderer, surface);
             SDL_DestroySurface(surface);
         }

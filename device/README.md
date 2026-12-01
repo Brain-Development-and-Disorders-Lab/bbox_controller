@@ -58,7 +58,7 @@ Hold a key to activate the matching input or output:
 
 The water valve has no key. It is shown in the panel when a trial or test opens it.
 
-To run a macOS release build instead of building, install SDL with `brew install sdl3 sdl3_ttf`, extract `bbox-device-<version>-mac-arm64.tar.gz`, and run `./behavior_box_device` from the extracted folder.
+To run a macOS release build instead of building, install SDL with `brew install sdl3 sdl3_ttf sdl3_image`, extract `bbox-device-<version>-mac-arm64.tar.gz`, and run `./behavior_box_device` from the extracted folder.
 
 ### Raspberry Pi
 
@@ -80,7 +80,7 @@ These messages appear in the terminal and in the dashboard's *Console*.
 | --- | --- |
 | `[Networking] Failed to listen` | The port is already in use, for example by another running copy of the device. Stop it or choose another port. |
 | `[Display] Failed to load font` | `assets/fonts/` is not next to the executable. Run the executable from the build or release folder, which contains `assets/`. |
-| `[Display] Failed to initialize SDL` | SDL3 or SDL3_ttf is missing or cannot open a display. See [docs/building-and-releasing.md](../docs/building-and-releasing.md#dependencies). |
+| `[Display] Failed to initialize SDL` | SDL3, SDL3_ttf, or SDL3_image is missing, or SDL cannot open a display. See [docs/building-and-releasing.md](../docs/building-and-releasing.md#dependencies). |
 | `[Networking] Unable to run nmcli` or `nmcli failed to start the access point` | NetworkManager is not available, or the user lacks permission to manage connections. The device keeps running on its existing network. |
 | `[GPIO] /dev/gpiochip0 is "...", not "pinctrl-rp1"` | The device is not running on a Raspberry Pi 5, or the kernel numbers the header chip differently. `gpiodetect` lists the chips. |
 | `[GPIO] Unable to claim the GPIO pins` | The user is not in the `gpio` group, or another process holds a pin. See [docs/setup-and-operation.md](../docs/setup-and-operation.md#problems). |

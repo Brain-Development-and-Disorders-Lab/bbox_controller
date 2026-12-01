@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 
 // Blueprint components
-import { Button, Card, Colors, FileInput, Tag, TextArea } from "@blueprintjs/core";
+import { Button, Card, Colors, Tag, TextArea } from "@blueprintjs/core";
 
 // Custom components
 import StatusIndicator from "../StatusIndicator";
@@ -115,19 +115,14 @@ const DeviceTab = (props: DeviceTabProps) => {
   // `isEditing` is kept after closing for the same reason
   const [protocolDialog, setProtocolDialog] = useState({ isOpen: false, isEditing: false });
 
-  const onProtocolFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    // Clear the input so selecting the same file again still fires a change
-    input.value = "";
-    if (!file) return;
+  const handleProtocolOpenClick = async () => {
+    const opened = await window.dashboardAPI.protocolOpen();
+    if (opened.status === "canceled") return;
 
-    const filePath = window.dashboardAPI.getFilePath(file) || file.name;
-    try {
-      setPendingFile({ filePath, result: parseProtocol(await file.text()) });
-    } catch (error) {
-      setPendingFile({ filePath, result: { success: false, errors: [`Could not read file: ${(error as Error).message}`] } });
-    }
+    const result = opened.status === "opened"
+      ? parseProtocol(opened.contents)
+      : { success: false as const, errors: [`Could not read file: ${opened.message}`] };
+    setPendingFile({ filePath: opened.filePath, result });
     setIsReviewOpen(true);
   };
 
@@ -261,7 +256,7 @@ const DeviceTab = (props: DeviceTabProps) => {
               {fileNameFromPath(loadedProtocol.filePath)}
             </Tag>
           ) : (
-            <FileInput text={"Choose a protocol file..."} inputProps={{ accept: ".json,application/json" }} onInputChange={onProtocolFileChange} style={{ minWidth: "320px" }} />
+            <Button text={"Choose a protocol file..."} icon={"folder-open"} alignText={"start"} style={{ minWidth: "320px" }} onClick={handleProtocolOpenClick} />
           )}
         </div>
         <div style={{ display: "flex", flexDirection: "row", gap: "8px" }}>

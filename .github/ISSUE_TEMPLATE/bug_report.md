@@ -1,32 +1,43 @@
 ---
 name: Bug report
-about: Report a bug with the code or data
+about: Report a bug in the dashboard, the device, or session data
 title: "[BUG]"
 labels: ''
 assignees: ''
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+### Describe the bug
 
-**To Reproduce**
-Steps to reproduce unexpected behavior:
+What happened, and what you expected to happen instead.
 
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+### To reproduce
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+Steps to reproduce the behavior:
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+1. For example: connect the dashboard to the device
+2. For example: load a protocol and start a session
+3. Describe what went wrong
 
-**Desktop (please complete the following information):**
+### Environment
 
-* OS: [e.g. iOS]
-* Library or Package: [e.g. R v4.1.2, NumPy v1.21.0]
+* Component: [Dashboard, Device, or both]
+* Dashboard version: [shown in the window title, e.g. 1.4.0]
+* Device version: [shown in *Device Information* while connected, e.g. 1.4.0]
+* Dashboard platform: [e.g. macOS 15 on Apple silicon, Windows 11]
+* Device platform: [Raspberry Pi with Raspberry Pi OS version, or macOS simulation]
 
-**Additional context**
-Add any other context about the problem here.
+### Logs
+
+Paste the relevant lines from the device tab's *Console* or the device's terminal output.
+
+### Protocol and data
+
+If the bug involves a session, attach the protocol file and, if relevant, the session folder (`Subjects/<subject>/<date>/<NNN>/`) or the file showing the problem.
+
+### Screenshots
+
+If applicable, add screenshots of the dashboard or the device displays.
+
+### Additional context
+
+Anything else about the problem.

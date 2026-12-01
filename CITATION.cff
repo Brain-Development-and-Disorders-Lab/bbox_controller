@@ -4,7 +4,8 @@ authors:
 - family-names: "Burgess"
   given-names: "Henry"
   orcid: "https://orcid.org/0000-0002-3481-952X"
-title: "Mouse Behavior Box Controller"
+title: "Behavior Box Controller"
 version: 1.4.0
-date-released: 2025-02-25
+license: CC-BY-NC-SA-4.0
 url: "https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller"
+repository-code: "https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller"

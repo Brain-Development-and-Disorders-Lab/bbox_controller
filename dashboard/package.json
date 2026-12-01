@@ -4,7 +4,7 @@
   "version": "1.4.0",
   "description": "Dashboard for managing behavior box devices",
   "author": "Henry Burgess",
-  "license": "MIT",
+  "license": "CC-BY-NC-SA-4.0",
   "main": "main.js",
   "type": "module",
   "scripts": {

@@ -14,7 +14,7 @@ Documentation for the Behavior Box Controller, grouped by task.
 
 | Page | Contents |
 | --- | --- |
-| [Building and Releasing](building-and-releasing.md) | Building the device on macOS, Raspberry Pi OS Trixie, and Raspberry Pi OS Bookworm. Building the dashboard, running both locally, versions, publishing a release. |
+| [Building and Releasing](building-and-releasing.md) | Building the device on macOS, Raspberry Pi OS Trixie, and Raspberry Pi OS Bookworm, or for the Pi in Docker. Building the dashboard, running both locally, versions, publishing a release. |
 | [device/README.md](../device/README.md#extending-the-device) | Device source layout and extending the device |
 | [dashboard/README.md](../dashboard/README.md#extending-the-dashboard) | Dashboard source layout and extending the dashboard |
 | [device/src/session/trials/README.md](../device/src/session/trials/README.md) | Implementing new training stages and trial types |

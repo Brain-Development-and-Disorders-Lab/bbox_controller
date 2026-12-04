@@ -9,8 +9,8 @@ How to build the device and the dashboard from source, run them together for dev
 
 | Application | Platform | Release build | Build from source |
 | --- | --- | --- | --- |
-| Device | Raspberry Pi 5, Raspberry Pi OS Trixie (64-bit) or later | Yes | [Raspberry Pi OS Trixie](#raspberry-pi-os-trixie) |
-| Device | Raspberry Pi 5, Raspberry Pi OS Bookworm (64-bit) | No | [Raspberry Pi OS Bookworm](#raspberry-pi-os-bookworm), untested |
+| Device | Raspberry Pi 5, Raspberry Pi OS Trixie (64-bit) or later | Yes | [Raspberry Pi OS Trixie](#raspberry-pi-os-trixie), or [in Docker](#building-for-the-pi-in-docker) |
+| Device | Raspberry Pi 5, Raspberry Pi OS Bookworm (64-bit) | No | [Raspberry Pi OS Bookworm](#raspberry-pi-os-bookworm), or [in Docker](#building-for-the-pi-in-docker). Not tested on a Pi. |
 | Device | macOS on Apple silicon, simulation mode only | Yes | [macOS](#macos) |
 | Dashboard | macOS (Apple silicon and Intel), Windows (x64) | Yes | [Dashboard](#dashboard) |
 
@@ -139,6 +139,23 @@ These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SD
 
 Newer `release-3.x` tags of SDL, SDL_ttf, and SDL_image, and newer 2.x releases of libgpiod, can be used in place of the versions above. Each SDL_ttf and SDL_image release sets a minimum SDL version (`SDL_REQUIRED_VERSION` in its `CMakeLists.txt`), and the SDL tag must meet it.
 
+### Building for the Pi in Docker
+
+The Pi build can be made on another computer with Docker, without installing the libraries. A Mac with Apple silicon builds natively, since it has the same 64-bit ARM architecture as the Pi 5. Other computers emulate ARM, which is much slower.
+
+With Docker running, from `device/`:
+
+```bash
+make pi-trixie     # output in dist/pi-trixie/
+make pi-bookworm   # output in dist/pi-bookworm/
+```
+
+* Each target builds a Docker image from `device/docker/<os>.Dockerfile` with the toolchain and libraries for that OS, then runs `make pi` in it on the mounted `device/` folder. The output is in `device/dist/`, owned by the current user.
+* The first run builds the image: about a minute for Trixie, and several minutes for Bookworm, which builds SDL and libgpiod from source. Later runs reuse the image and compile only changed files.
+* The Trixie build runs on a Pi with the runtime packages from [Setup and Operation](setup-and-operation.md#1-prepare-the-pi). The Bookworm build needs the libraries from steps 1 to 6 of [Raspberry Pi OS Bookworm](#raspberry-pi-os-bookworm) installed on the Pi.
+* Copy the executable and `assets/` to the Pi together, for example over Ethernet, or over the box's Wi-Fi with `scp -r dist/pi-trixie/behavior_box_device dist/pi-trixie/assets <user>@10.42.0.1:~/bbox-device/` once SSH is enabled on the Pi.
+* `bookworm.Dockerfile` follows the Bookworm steps above. Library versions are set by the `ARG` lines at its top.
+
 ### Make Targets
 
 Run from `device/`.
@@ -146,7 +163,9 @@ Run from `device/`.
 | Command | Result |
 | --- | --- |
 | `make mac` | Builds `dist/mac/behavior_box_device`, simulation mode |
-| `make pi` | Builds `dist/pi/behavior_box_device`, for the Raspberry Pi 5 |
+| `make pi` | Builds `dist/pi/behavior_box_device`, for the Raspberry Pi 5. Run on the Pi. |
+| `make pi-trixie` | Builds `dist/pi-trixie/behavior_box_device` in Docker, for Raspberry Pi OS Trixie |
+| `make pi-bookworm` | Builds `dist/pi-bookworm/behavior_box_device` in Docker, for Raspberry Pi OS Bookworm |
 | `make clean` | Deletes `dist/` |
 
 * Every `.cpp` file under `src/` and IXWebSocket's sources are compiled with `g++ -std=c++17 -pthread`. New source files do not need adding to the makefile.

@@ -14,11 +14,13 @@ Version 1.4.0. Current limitations:
 ## Building
 
 ```bash
-make mac   # macOS, simulation mode
-make pi    # Raspberry Pi 5
+make mac           # macOS, simulation mode
+make pi            # Raspberry Pi 5, run on the Pi
+make pi-trixie     # Raspberry Pi OS Trixie, in Docker on another computer
+make pi-bookworm   # Raspberry Pi OS Bookworm, in Docker on another computer
 ```
 
-Dependencies and step-by-step instructions for macOS, Raspberry Pi OS Trixie, and Raspberry Pi OS Bookworm are in [docs/building-and-releasing.md](../docs/building-and-releasing.md#device).
+Dependencies and step-by-step instructions for macOS, Raspberry Pi OS Trixie, Raspberry Pi OS Bookworm, and Docker are in [docs/building-and-releasing.md](../docs/building-and-releasing.md#device). The Docker build environments are in [docker/](docker/).
 
 ## Running
 

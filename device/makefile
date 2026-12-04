@@ -20,7 +20,7 @@ CXXFLAGS := -std=c++17 -pthread -MMD -MP
 SDL_CFLAGS := $(shell pkg-config --cflags sdl3 sdl3-ttf sdl3-image)
 SDL_LIBS := $(shell pkg-config --libs sdl3 sdl3-ttf sdl3-image)
 
-# libgpiod C++ bindings, Pi only. Recursively expanded, so pkg-config runs only for Pi builds.
+# libgpiod C++ bindings, Pi only. Recursively expanded: pkg-config runs only when a Pi rule uses these.
 GPIO_CFLAGS = $(shell pkg-config --cflags libgpiodcxx)
 GPIO_LIBS = $(shell pkg-config --libs libgpiodcxx)
 
@@ -65,8 +65,27 @@ $(MAC_DIR)/obj/%.o: %.cpp
 pi: $(PI_DIR)/$(TARGET) $(ASSETS:%=$(PI_DIR)/%)
 	@echo "Raspberry Pi Build Complete: $(PI_DIR)/$(TARGET)"
 
-$(PI_DIR)/$(TARGET): $(PI_OBJS)
-	$(HOST_CXX) -pthread $^ $(SDL_LIBS) $(GPIO_LIBS) -o $@
+# BUNDLE_LOCAL_LIBS=1 copies the executable's shared libraries from /usr/local/lib into $(PI_DIR)/lib, and sets the
+# rpath to $ORIGIN/lib.
+# - PI_RPATH precedes SDL_LIBS, whose rpath is /usr/local/lib: the bundled copies are searched first.
+# - PI_DTAGS follows SDL_LIBS, which contains --enable-new-dtags: the last of the two options applies.
+# - DT_RPATH (--disable-new-dtags) applies to the dependencies of bundled libraries, e.g. libgpiod for libgpiodcxx.
+#   DT_RUNPATH does not.
+# The makefile is a prerequisite of the executable: changing these flags relinks it.
+BUNDLE_LOCAL_LIBS ?= 0
+ifeq ($(BUNDLE_LOCAL_LIBS),1)
+    PI_RPATH := -Wl,-rpath,'$$ORIGIN/lib'
+    PI_DTAGS := -Wl,--disable-new-dtags
+endif
+
+$(PI_DIR)/$(TARGET): $(PI_OBJS) makefile
+	$(HOST_CXX) -pthread $(PI_OBJS) $(PI_RPATH) $(SDL_LIBS) $(GPIO_LIBS) $(PI_DTAGS) -o $@
+ifeq ($(BUNDLE_LOCAL_LIBS),1)
+	@mkdir -p $(PI_DIR)/lib
+	for lib in $$(ldd $@ | awk '{print $$1}'); do \
+		if [ -e /usr/local/lib/$$lib ]; then cp -L /usr/local/lib/$$lib $(PI_DIR)/lib/; fi; \
+	done
+endif
 
 $(PI_DIR)/$(ASSETS_DIR)/%: $(ASSETS_DIR)/%
 	@mkdir -p $(dir $@)
@@ -76,16 +95,17 @@ $(PI_DIR)/obj/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(HOST_CXX) $(CXXFLAGS) -DTARGET_PI $(INCLUDES) $(SDL_CFLAGS) $(GPIO_CFLAGS) -c $< -o $@
 
-# Build for Raspberry Pi in Docker, on any machine that runs Docker. The image in docker/<os>.dockerfile holds the
-# toolchain and libraries, and runs `make pi` on the mounted source with output in dist/pi-<os>.
+# Build for Raspberry Pi in Docker. Builds the image from docker/<os>.dockerfile, then runs `make pi` in it on the
+# mounted source, with output in dist/pi-<os>. pi-bookworm sets BUNDLE_LOCAL_LIBS=1.
 DOCKER ?= docker
 DOCKER_PLATFORM := linux/arm64
 
 .PHONY: pi-trixie pi-bookworm
+pi-bookworm: DOCKER_MAKE_ARGS := BUNDLE_LOCAL_LIBS=1
 pi-trixie pi-bookworm: pi-%:
 	$(DOCKER) build --platform $(DOCKER_PLATFORM) -t bbox-device-build:$* -f docker/$*.dockerfile docker
 	$(DOCKER) run --rm --platform $(DOCKER_PLATFORM) --user "$$(id -u):$$(id -g)" -v "$(CURDIR)":/device \
-		bbox-device-build:$* make pi PI_DIR=$(BUILD_DIR)/pi-$*
+		bbox-device-build:$* make pi PI_DIR=$(BUILD_DIR)/pi-$* $(DOCKER_MAKE_ARGS)
 
 # Clean up
 .PHONY: clean

@@ -6,7 +6,6 @@ The device application runs on the behavior box. It reads the levers and nose po
 
 Version 1.4.0. Current limitations:
 
-* GPIO on the Raspberry Pi has not yet been tested against a behavior box. The input and output polarity in [src/hardware/pins.h](src/hardware/pins.h) may need changing to match the box's wiring.
 * Only training stage 1 and intervals are implemented. A protocol using stages 2 to 6 is rejected when the session starts.
 * Stage 1 uses only the ITI and valve parameters. The other protocol parameters are not used yet.
 * The WebSocket server has no authentication or encryption, and accepts commands from any client that connects.

@@ -10,7 +10,7 @@ How to build the device and the dashboard from source, run them together for dev
 | Application | Platform | Release build | Build from source |
 | --- | --- | --- | --- |
 | Device | Raspberry Pi 5, Raspberry Pi OS Trixie (64-bit) or later | Yes | [Raspberry Pi OS Trixie](#raspberry-pi-os-trixie), or [in Docker](#building-for-the-pi-in-docker) |
-| Device | Raspberry Pi 5, Raspberry Pi OS Bookworm (64-bit) | No | [Raspberry Pi OS Bookworm](#raspberry-pi-os-bookworm), or [in Docker](#building-for-the-pi-in-docker). Not tested on a Pi. |
+| Device | Raspberry Pi 5, Raspberry Pi OS Bookworm (64-bit) | No | [Raspberry Pi OS Bookworm](#raspberry-pi-os-bookworm), or [in Docker](#building-for-the-pi-in-docker) |
 | Device | macOS on Apple silicon, simulation mode only | Yes | [macOS](#macos) |
 | Dashboard | macOS (Apple silicon and Intel), Windows (x64) | Yes | [Dashboard](#dashboard) |
 
@@ -67,7 +67,7 @@ The Pi must be prepared as in [Setup and Operation](setup-and-operation.md#1-pre
 
 ### Raspberry Pi OS Bookworm
 
-These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SDL3 or libgpiod 2, so SDL3, SDL3_ttf, SDL3_image, and libgpiod are built from source and installed to `/usr/local`. Steps 2 to 5 download and build in `~/build-deps`, which can be deleted afterwards. These steps have not been tested on a behavior box. Release builds do not run on Bookworm.
+These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SDL3 or libgpiod 2. These steps build SDL3, SDL3_ttf, SDL3_image, and libgpiod from source and install them to `/usr/local`. Steps 2 to 5 download and build in `~/build-deps`, which can be deleted afterwards. Release builds do not run on Bookworm.
 
 1. Install the build tools and display libraries:
 
@@ -99,7 +99,7 @@ These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SD
    sudo cmake --install SDL_ttf/build
    ```
 
-4. Build and install SDL3_image, which loads PNG and JPEG images with its built-in decoder:
+4. Build and install SDL3_image:
 
    ```bash
    cd ~/build-deps
@@ -141,20 +141,24 @@ Newer `release-3.x` tags of SDL, SDL_ttf, and SDL_image, and newer 2.x releases 
 
 ### Building for the Pi in Docker
 
-The Pi build can be made on another computer with Docker, without installing the libraries. A Mac with Apple silicon builds natively, since it has the same 64-bit ARM architecture as the Pi 5. Other computers emulate ARM, which is much slower.
+Builds the Pi version on another computer with Docker. Run from `device/` with Docker running.
 
-With Docker running, from `device/`:
+| Command | Image | Output | Requirements on the Pi |
+| --- | --- | --- | --- |
+| `make pi-trixie` | `docker/trixie.dockerfile`: Debian Trixie packages | `dist/pi-trixie/` | Runtime packages from [Setup and Operation](setup-and-operation.md#1-prepare-the-pi) |
+| `make pi-bookworm` | `docker/bookworm.dockerfile`: SDL3, SDL3_ttf, SDL3_image, and libgpiod built from source | `dist/pi-bookworm/`, with those libraries in `lib/` | None. The executable loads the libraries from `lib/` next to it. |
+
+* Each target builds the image, then runs `make pi` in it on the mounted `device/` folder. Output files are owned by the current user.
+* The first run builds the image, which takes about a minute for Trixie and several minutes for Bookworm. Later runs reuse the image and compile only changed files.
+* A Mac with Apple silicon builds natively. Other computers emulate 64-bit ARM, which is slower.
+* Library versions in `bookworm.dockerfile` are set by the `ARG` lines at its top.
+
+Copy the executable, `assets/`, and for Bookworm `lib/`, to one folder on the Pi. `obj/` is not needed. For example, over the box's Wi-Fi with SSH enabled on the Pi:
 
 ```bash
-make pi-trixie     # output in dist/pi-trixie/
-make pi-bookworm   # output in dist/pi-bookworm/
+scp -r dist/pi-trixie/behavior_box_device dist/pi-trixie/assets <user>@10.42.0.1:~/bbox-device/
+scp -r dist/pi-bookworm/behavior_box_device dist/pi-bookworm/assets dist/pi-bookworm/lib <user>@10.42.0.1:~/bbox-device/
 ```
-
-* Each target builds a Docker image from `device/docker/<os>.Dockerfile` with the toolchain and libraries for that OS, then runs `make pi` in it on the mounted `device/` folder. The output is in `device/dist/`, owned by the current user.
-* The first run builds the image: about a minute for Trixie, and several minutes for Bookworm, which builds SDL and libgpiod from source. Later runs reuse the image and compile only changed files.
-* The Trixie build runs on a Pi with the runtime packages from [Setup and Operation](setup-and-operation.md#1-prepare-the-pi). The Bookworm build needs the libraries from steps 1 to 6 of [Raspberry Pi OS Bookworm](#raspberry-pi-os-bookworm) installed on the Pi.
-* Copy the executable and `assets/` to the Pi together, for example over Ethernet, or over the box's Wi-Fi with `scp -r dist/pi-trixie/behavior_box_device dist/pi-trixie/assets <user>@10.42.0.1:~/bbox-device/` once SSH is enabled on the Pi.
-* `bookworm.Dockerfile` follows the Bookworm steps above. Library versions are set by the `ARG` lines at its top.
 
 ### Make Targets
 
@@ -165,12 +169,13 @@ Run from `device/`.
 | `make mac` | Builds `dist/mac/behavior_box_device`, simulation mode |
 | `make pi` | Builds `dist/pi/behavior_box_device`, for the Raspberry Pi 5. Run on the Pi. |
 | `make pi-trixie` | Builds `dist/pi-trixie/behavior_box_device` in Docker, for Raspberry Pi OS Trixie |
-| `make pi-bookworm` | Builds `dist/pi-bookworm/behavior_box_device` in Docker, for Raspberry Pi OS Bookworm |
+| `make pi-bookworm` | Builds `dist/pi-bookworm/behavior_box_device` in Docker, for Raspberry Pi OS Bookworm, with its libraries in `dist/pi-bookworm/lib/` |
 | `make clean` | Deletes `dist/` |
 
 * Every `.cpp` file under `src/` and IXWebSocket's sources are compiled with `g++ -std=c++17 -pthread`. New source files do not need adding to the makefile.
-* Object files are kept per target, so a rebuild only compiles changed files.
+* Object files are kept per target. A rebuild compiles only changed files.
 * `assets/` is copied next to the executable. The device must be run from a folder containing `assets/`.
+* `BUNDLE_LOCAL_LIBS=1`, set by `make pi-bookworm`, copies the executable's libraries from `/usr/local/lib` into `lib/` next to it, and sets its rpath to `$ORIGIN/lib`.
 * `make pi` defines `TARGET_PI`, which selects `PiGpio`, fullscreen displays, and the Wi-Fi access point, and links libgpiod's C++ bindings (`pkg-config libgpiodcxx`). `src/hardware/pi_gpio.cpp` compiles to nothing without `TARGET_PI`.
 
 ## Dashboard

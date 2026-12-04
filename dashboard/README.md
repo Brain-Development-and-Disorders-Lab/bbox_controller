@@ -93,7 +93,7 @@ Click *Settings*, next to *Add Device*, to choose where the dashboard stores fil
 
 When the devices directory changes, the current `devices.json` is copied to the new directory and the old copy is left in place. If the new directory already has a `devices.json`, that device list is loaded instead, so several computers can share one device list. The devices directory can only be changed while every device is disconnected.
 
-Settings are saved in `settings.json` in the application's user data folder. A setting missing from the file uses its default. A `settings.json` or `devices.json` that cannot be read is renamed with an `.invalid-<timestamp>` suffix, and the defaults are used.
+Settings are saved in `settings.json` in the application's user data folder. A setting missing from the file uses its default. A `settings.json` or `devices.json` that is not valid JSON or fails validation is renamed with an `.invalid-<timestamp>` suffix, and the defaults are used.
 
 ## Troubleshooting
 

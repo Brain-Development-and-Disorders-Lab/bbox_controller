@@ -24,7 +24,7 @@ public:
     /// Claims the hardware, called once before the main loop starts
     /// @return False if the hardware can't be used, the reason is logged
     virtual bool open() { return true; }
-    /// Samples every input, called once per frame so everything reading an input that frame sees the same value
+    /// Samples every input. Called once per frame, before anything reads an input.
     virtual void poll() {}
 
     /// True while the input is active, e.g. a lever is pressed

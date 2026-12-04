@@ -18,14 +18,14 @@ namespace pins {
     };
 
     // Inputs use the Pi's internal pull-up, and an open input reads high.
-    // Levers: switch to ground, low when pressed.
+    // Levers: high when pressed, low when released.
     // Nose poke: IR receiver output, low while the beam is unbroken and high during a poke.
     // Outputs: high is on.
 
     /// In the order of the `Input` enum
     constexpr std::array<Pin, kInputCount> kInputs = {{
-        {24, true},   // Left lever
-        {23, true},   // Right lever
+        {24, false},  // Left lever
+        {23, false},  // Right lever
         {17, false},  // Nose poke
     }};
 

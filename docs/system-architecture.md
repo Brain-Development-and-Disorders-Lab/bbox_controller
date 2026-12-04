@@ -83,7 +83,7 @@ These are properties of the current code.
 
 ### 5.1 Hardware and Task Coverage
 
-* `PiGpio` has not been tested against a behavior box. The input and output polarity in `hardware/pins.h` is assumed from typical wiring. Only the Raspberry Pi 5 is supported. See [Device Architecture](device-architecture.md#hardware).
+* `PiGpio` supports only the Raspberry Pi 5. See [Device Architecture](device-architecture.md#hardware).
 * There is no input debouncing. A bouncing lever switch that changes between frames is counted as several presses.
 * If the device process is killed or crashes, outputs keep their last value, which can leave the water valve open.
 * Only training stage 1 and intervals are implemented on the device. The dashboard allows stages 1–6 in protocols, and the device rejects stages 2–6 when a session starts.

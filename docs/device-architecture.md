@@ -18,12 +18,13 @@ The device application in `device/src/`. Session running is covered in [Sessions
 `Application::run()` initializes SDL, opens the displays and the WebSocket server, and loops until quit. Each iteration:
 
 1. Handles SDL events: quit, window close, `Esc`, and in simulation the input keys.
-2. Handles every command received since the last iteration.
-3. Updates hardware tests.
-4. Updates the active session.
-5. Sends `device_info` and `session_state` if a new dashboard has connected, and updates the on-screen connection message.
-6. Sends `input_state` if anything changed.
-7. Draws every display.
+2. Samples the inputs with `Gpio::poll()`.
+3. Handles every command received since the last iteration.
+4. Updates hardware tests.
+5. Updates the active session.
+6. Sends `device_info` and `session_state` if the number of connections has changed, and updates the on-screen connection message.
+7. Sends `input_state` if anything changed. It is also sent after a connection change.
+8. Draws every display.
 
 Rendering uses VSync on the first display, so the loop runs once per display refresh. Pressing `Esc` or closing a simulator window stops any running session (recording it), switches all outputs off, stops the server, and closes the displays.
 
@@ -44,9 +45,9 @@ Rendering uses VSync on the first display, so the loop runs once per display ref
 | `MockGpio` | macOS build | Inputs and outputs held in memory. Inputs are set from the keyboard. |
 | `PiGpio` | Pi build (`TARGET_PI`) | Pins claimed with libgpiod 2 (C++ bindings). Inputs are sampled by `poll()`, outputs are written immediately. |
 
-`Application::run()` calls `Gpio::open()` before opening the displays, and exits with code 1 if it fails. It calls `Gpio::poll()` once per frame, before commands, tests, and the session run, so every reader sees the same input values within a frame.
+`Application::run()` calls `Gpio::open()` before opening the displays, and exits with code 1 if it fails. It calls `Gpio::poll()` once per frame, before commands, tests, and the session run. Every reader sees the same input values within a frame.
 
-`PiGpio` supports only the Raspberry Pi 5. `open()` opens `/dev/gpiochip0`, checks its label is `pinctrl-rp1` (the RP1 chip behind the 40-pin header, whose line offsets equal BCM numbers), and requests all seven pins in one line request with the consumer name `behavior_box_device`. Inputs use the internal pull-up, and outputs start inactive. Each channel's pin and polarity (`activeLow`) come from `kInputs` and `kOutputs` in `hardware/pins.h`, ordered like the `Input` and `Output` enums. A failed read keeps the previous input values and is logged once until reads succeed again. A failed write is logged and leaves the output's recorded state unchanged. The destructor switches every output off before releasing the pins, since the pins otherwise keep their last value.
+`PiGpio` supports only the Raspberry Pi 5. `open()` opens `/dev/gpiochip0`, checks its label is `pinctrl-rp1` (the RP1 chip behind the 40-pin header, whose line offsets equal BCM numbers), and requests all seven pins in one line request with the consumer name `behavior_box_device`. Inputs use the internal pull-up, and outputs start inactive. Each channel's pin and polarity (`activeLow`) come from `kInputs` and `kOutputs` in `hardware/pins.h`, ordered like the `Input` and `Output` enums. A failed read keeps the previous input values and is logged once until reads succeed again. A failed write is logged and leaves the output's recorded state unchanged. Released pins keep their last value. The destructor switches every output off before releasing them.
 
 The pin numbers and polarity are listed in [Setup and Operation](setup-and-operation.md#wiring).
 

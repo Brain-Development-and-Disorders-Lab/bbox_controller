@@ -2,9 +2,8 @@
 # Contains the toolchain and libraries only. The source is mounted at /device when the container runs, see the
 # `pi-bookworm` target in ../makefile.
 #
-# Bookworm does not package SDL3 or libgpiod 2, so they are built from source and installed to /usr/local, following
-# the Bookworm steps in docs/building-and-releasing.md. A binary built here needs the same libraries installed on the
-# Pi.
+# SDL3, SDL3_ttf, SDL3_image, and libgpiod 2 are built from source and installed to /usr/local, as in the Bookworm
+# steps in docs/building-and-releasing.md. `make pi-bookworm` copies them into dist/pi-bookworm/lib.
 FROM debian:bookworm
 
 # SDL_ttf and SDL_image each require SDL 3.2.6 or later

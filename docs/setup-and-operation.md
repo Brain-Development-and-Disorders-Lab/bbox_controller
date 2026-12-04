@@ -70,7 +70,7 @@ On startup the device:
 
 1. Switches the Pi's Wi-Fi to an access point named `<name>`, with `<name>` as the password. Any other Wi-Fi connection is dropped.
 2. Claims the GPIO pins. If this fails, the device exits. See [Problems](#problems).
-3. Opens a fullscreen window on each display, showing *Waiting for connection...*, the device name, and its address, usually `10.42.0.1:8765`.
+3. Opens a fullscreen window on each display, showing *Waiting for connection...*, the device name, and its address. With NetworkManager's default hotspot settings, the address is `10.42.0.1:8765`.
 
 The terminal is hidden behind the fullscreen windows. Log messages are also shown in the dashboard's *Console* once connected. Closing the terminal stops the device.
 
@@ -82,7 +82,7 @@ Run the device from a terminal on the Pi itself. An SSH session over Wi-Fi disco
 2. Open the dashboard and click *Add Device*. Enter a name, the IP address shown on the displays (`10.42.0.1`), and port `8765`, then click *Add*. The device is saved and only needs adding once.
 3. Click *Select* on the device, then *Connect* under *Device Information*. The device's tab icon turns green and the displays show *Connected to Dashboard*.
 
-Every box uses the same address, `10.42.0.1`, on its own Wi-Fi network. A dashboard computer is on one Wi-Fi network at a time, so it connects to one box at a time. Use one dashboard computer per box to run boxes at the same time.
+Every box uses the same address, `10.42.0.1`, on its own Wi-Fi network. A dashboard computer joins one Wi-Fi network at a time, and connects to one box at a time. Running several boxes at once requires one dashboard computer per box.
 
 ## 7. Check the Hardware
 
@@ -90,7 +90,7 @@ Do this after installing a box, after any wiring change, and after updating the 
 
 1. **Idle state.** With nothing touching the box, every row of *Input Status* is inactive. A row that is active while idle has the wrong polarity. See [Wiring](#wiring).
 2. **Water valve.** Set the duration next to *Test Water Delivery* to `100` ms and run it. Check the valve opens briefly, then increase the duration to measure flow. The valve stays open for the full duration.
-3. **Outputs.** Run *Test Lever Lights*, *Test Nose Light*, and *Test Displays*. Each switches on for the duration entered (default 1000 ms), and its indicator turns green when the duration ends. Watch the box to confirm, since the indicator turns green whether or not the hardware responded.
+3. **Outputs.** Run *Test Lever Lights*, *Test Nose Light*, and *Test Displays*. Each switches on for the duration entered (default 1000 ms), and its indicator turns green when the duration ends. The indicator turns green whether or not the hardware responded. Watch the box to confirm each output.
 4. **Inputs.** Run *Test Levers* and press each lever within 10 seconds. Run *Test IR* and break the nose poke beam within 10 seconds. Each indicator turns green when the inputs are seen, or red after 10 seconds without them. *Input Status* also shows each press as it happens.
 
 ## 8. Run a Session
@@ -118,7 +118,7 @@ If the device is stopped by `kill -9`, by a crash, or by removing power, the GPI
 
 ## Network
 
-The access point stays up after the device quits, so the Pi has no internet access over Wi-Fi. To reach the internet, for example to install an update:
+The access point stays up after the device quits. While it is up, the Pi has no internet access over Wi-Fi. To reach the internet, for example to install an update:
 
 * Connect an Ethernet cable, or
 * Stop the access point with `nmcli connection down bbox-hotspot`, then join a Wi-Fi network from the desktop's network menu.
@@ -139,15 +139,15 @@ Pins use BCM numbering. Every input has the Pi's internal pull-up resistor enabl
 
 | BCM pin | Channel | Active when |
 | --- | --- | --- |
-| 24 | Left lever (input) | Low: a pressed lever connects the pin to ground |
-| 23 | Right lever (input) | Low |
+| 24 | Left lever (input) | High |
+| 23 | Right lever (input) | High |
 | 17 | Nose poke IR beam (input) | High: the IR receiver pulls the pin low while the beam is unbroken |
 | 22 | Left lever light (output) | High |
 | 26 | Right lever light (output) | High |
 | 27 | Nose light (output) | High |
 | 25 | Water valve (output) | High |
 
-The pins and polarity are set in [device/src/hardware/pins.h](../device/src/hardware/pins.h). Release builds use the values above. To change a polarity, flip that channel's `activeLow`, then build the device on the Pi as described in [Building and Releasing](building-and-releasing.md#raspberry-pi-os-trixie).
+The pins and polarity are set in [device/src/hardware/pins.h](../device/src/hardware/pins.h). Release builds use the values above. To change a polarity, flip that channel's `activeLow`, then rebuild the device as described in [Building and Releasing](building-and-releasing.md#device).
 
 ## Problems
 

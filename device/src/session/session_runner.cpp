@@ -64,6 +64,13 @@ void SessionRunner::update() {
     if (!running()) {
         return;
     }
+    // Only reachable if an exception, caught by the caller, interrupted moving to the next trial after `finishTrial()`
+    // had released the current one
+    if (!trial_) {
+        spdlog::error("[Session] No active trial, stopping the session");
+        finish("stopped");
+        return;
+    }
 
     const Statistics before = statistics_;
     context_.sample();
@@ -124,7 +131,12 @@ void SessionRunner::finishTrial() {
             statistics_.n_correct_trials++;
         }
     }
-    writer_.writeTrial(record);
+    // A failed write loses this trial's record but not the session: the runner stays consistent and carries on
+    try {
+        writer_.writeTrial(record);
+    } catch (const std::exception& error) {
+        spdlog::error("[Storage] Unable to record trial {}: {}", record.trialNum, error.what());
+    }
 
     spdlog::info("[Session] Trial {} finished after {:.3f}s, choice: {}, feedback: {}", record.trialNum,
                  record.endTime - record.startTime, record.choice ? std::to_string(*record.choice) : "NaN",
@@ -154,7 +166,11 @@ void SessionRunner::advance() {
 void SessionRunner::finish(const std::string& state) {
     finalElapsed_ = std::chrono::duration_cast<Milliseconds>(Clock::now() - startedAt_);
     context_.reset();
-    writer_.close(state, statistics_);
+    try {
+        writer_.close(state, statistics_);
+    } catch (const std::exception& error) {
+        spdlog::error("[Storage] Unable to close the session: {}", error.what());
+    }
     displays_.setMessageVisible(true);
     state_ = state;
     publishState();

@@ -103,7 +103,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
     }
 
     std::ofstream protocolFile(directory_ / kRawCollection / kTaskProtocolFile);
-    protocolFile << protocolData.dump(2);
+    protocolFile << protocolData.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
 
     taskData_.open(directory_ / kRawCollection / kTaskDataFile);
     trialsTable_.open(directory_ / kTrialsTableFile);
@@ -177,7 +177,8 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
              {"Stimuli", record.stimuli},
          }},
     };
-    taskData_ << line.dump() << std::endl;
+    // Invalid UTF-8, e.g. in a file name, is replaced rather than thrown, so a trial is never lost to it
+    taskData_ << line.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << std::endl;
 
     trialsTable_ << fmt::format("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", number(record.startTime),
                                 number(record.endTime), number(record.stimOnTime), number(record.stimOffTime),
@@ -196,6 +197,8 @@ void SessionWriter::close(const std::string& state, const Statistics& statistics
     if (!active_) {
         return;
     }
+    // Set first, so a failure below cannot leave the writer appending to a closed session
+    active_ = false;
     settings_["SESSION_END_TIME"] = isoTime(std::chrono::system_clock::now());
     settings_["SESSION_END_STATE"] = state;
     settings_["NTRIALS"] = statistics.n_trials;
@@ -206,13 +209,12 @@ void SessionWriter::close(const std::string& state, const Statistics& statistics
 
     taskData_.close();
     trialsTable_.close();
-    active_ = false;
     spdlog::info("[Storage] Session saved to {}", directory_.string());
 }
 
 void SessionWriter::writeSettings() {
     std::ofstream file(directory_ / kRawCollection / kTaskSettingsFile);
-    file << settings_.dump(4);
+    file << settings_.dump(4, ' ', false, nlohmann::json::error_handler_t::replace);
     if (!file) {
         spdlog::error("[Storage] Unable to write {}", (directory_ / kRawCollection / kTaskSettingsFile).string());
     }

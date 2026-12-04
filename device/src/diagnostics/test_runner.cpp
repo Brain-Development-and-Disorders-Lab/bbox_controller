@@ -21,17 +21,29 @@ bool TestRunner::start(const std::string& test, int durationMs) {
         active_.erase(it);
     }
 
+    // GPIO outputs are pulsed, so they switch off at the end of the duration rather than at the next frame. This
+    // matters for the water valve, whose open time sets the volume delivered.
+    const auto duration = std::chrono::milliseconds(durationMs);
     if (test == "test_water_delivery") {
-        startOutputTest(test, durationMs, [this](bool on) { gpio_.write(Output::WaterValve, on); });
+        startOutputTest(test, durationMs, [this, duration]() { gpio_.pulse(Output::WaterValve, duration); },
+                        [this]() { gpio_.write(Output::WaterValve, false); });
     } else if (test == "test_led_levers") {
-        startOutputTest(test, durationMs, [this](bool on) {
-            gpio_.write(Output::LeftLeverLight, on);
-            gpio_.write(Output::RightLeverLight, on);
-        });
+        startOutputTest(
+            test, durationMs,
+            [this, duration]() {
+                gpio_.pulse(Output::LeftLeverLight, duration);
+                gpio_.pulse(Output::RightLeverLight, duration);
+            },
+            [this]() {
+                gpio_.write(Output::LeftLeverLight, false);
+                gpio_.write(Output::RightLeverLight, false);
+            });
     } else if (test == "test_led_port") {
-        startOutputTest(test, durationMs, [this](bool on) { gpio_.write(Output::NoseLight, on); });
+        startOutputTest(test, durationMs, [this, duration]() { gpio_.pulse(Output::NoseLight, duration); },
+                        [this]() { gpio_.write(Output::NoseLight, false); });
     } else if (test == "test_displays") {
-        startOutputTest(test, durationMs, [this](bool on) { displays_.setTestPattern(on); });
+        startOutputTest(test, durationMs, [this]() { displays_.setTestPattern(true); },
+                        [this]() { displays_.setTestPattern(false); });
     } else if (test == "test_input_levers") {
         // Both levers need to be pressed at some point, not necessarily together
         startInputTest(test, [this, left = false, right = false]() mutable {
@@ -69,9 +81,10 @@ void TestRunner::update() {
     }
 }
 
-void TestRunner::startOutputTest(const std::string& test, int durationMs, std::function<void(bool)> set) {
-    set(true);
-    active_[test] = {Clock::now() + std::chrono::milliseconds(durationMs), nullptr, [set]() { set(false); }};
+void TestRunner::startOutputTest(const std::string& test, int durationMs, const std::function<void()>& start,
+                                 std::function<void()> stop) {
+    start();
+    active_[test] = {Clock::now() + std::chrono::milliseconds(durationMs), nullptr, std::move(stop)};
 }
 
 void TestRunner::startInputTest(const std::string& test, std::function<bool()> passed) {

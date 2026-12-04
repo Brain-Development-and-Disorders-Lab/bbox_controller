@@ -1,14 +1,17 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include <SDL3/SDL.h>
 
 #include "display/text_renderer.h"
+#include "timing.h"
 
 // Which display a stimulus is shown on, Left is the primary display
 enum class DisplaySide { Left, Right, Both };
@@ -49,12 +52,20 @@ public:
     /// @param overlay Drawn last on each display, for debug overlays
     void render(const Overlay& overlay = {});
 
+    /// Frames presented by `render()` so far. A stimulus change made while this is `n` is shown by frame `n + 1`.
+    uint64_t frameCount() const { return frames_; }
+    /// When the last frame was presented on the displays matching `side`, the latest of them for `Both`. This is
+    /// when `SDL_RenderPresent()` returned, the closest the device can measure to when the frame appeared.
+    /// @return Empty if no open display matches, e.g. `Right` with one display
+    std::optional<Clock::time_point> presentedAt(DisplaySide side) const;
+
 private:
     struct Display {
         SDL_Window* window = nullptr;
         SDL_Renderer* renderer = nullptr;
         std::unique_ptr<TextRenderer> text;
         std::string title;
+        Clock::time_point presentedAt;  // When the last frame was presented
 
         // Current stimulus, black with no image when cleared
         SDL_Color background = {0, 0, 0, 255};
@@ -84,4 +95,5 @@ private:
     std::vector<std::string> message_;
     bool messageVisible_ = true;
     bool testPattern_ = false;
+    uint64_t frames_ = 0;
 };

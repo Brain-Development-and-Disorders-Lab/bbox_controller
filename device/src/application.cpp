@@ -1,9 +1,12 @@
 #include "application.h"
 
+#include <atomic>
+#include <csignal>
 #include <filesystem>
 #include <set>
 #include <system_error>
 
+#include <signal.h>
 #include <sys/utsname.h>
 #include <unistd.h>
 
@@ -21,6 +24,27 @@
 #endif
 
 namespace {
+    /// The signal that requested a stop, or 0. Lock-free, so it is safe to set from a signal handler on any thread.
+    std::atomic<int> stopSignal{0};
+    static_assert(std::atomic<int>::is_always_lock_free);
+
+    void handleStopSignal(int number) {
+        stopSignal = number;
+    }
+
+    /// SIGINT (Ctrl-C), SIGTERM (kill, systemd), and SIGHUP (a closed SSH session) end the main loop, so the normal
+    /// shutdown switches the outputs off. Released GPIO lines otherwise keep their last value.
+    void installStopSignalHandlers() {
+        struct sigaction action = {};
+        action.sa_handler = handleStopSignal;
+        sigemptyset(&action.sa_mask);
+        for (const int number : {SIGINT, SIGTERM, SIGHUP}) {
+            if (sigaction(number, &action, nullptr) != 0) {
+                spdlog::warn("Failed to install the handler for signal {}", number);
+            }
+        }
+    }
+
     std::unique_ptr<Gpio> createGpio(bool simulate) {
         #ifdef TARGET_PI
             if (!simulate) {
@@ -49,6 +73,8 @@ Application::Application(std::string name, int port, bool simulate, std::shared_
 }
 
 int Application::run() {
+    // The device installs its own stop signal handlers, see `installStopSignalHandlers()`
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     if (!SDL_Init(SDL_INIT_VIDEO) || !TTF_Init()) {
         spdlog::error("[Display] Failed to initialize SDL: {}", SDL_GetError());
         SDL_Quit();
@@ -63,33 +89,54 @@ int Application::run() {
         return 1;
     }
 
-    while (running_) {
-        SDL_Event event;
-        while (SDL_PollEvent(&event)) {
-            handleEvent(event);
+    installStopSignalHandlers();
+
+    // An exception escaping the loop ends it, so the shutdown below still switches the outputs off
+    int result = 0;
+    try {
+        while (running_ && stopSignal == 0) {
+            SDL_Event event;
+            while (SDL_PollEvent(&event)) {
+                handleEvent(event);
+            }
+
+            gpio_->poll();
+
+            for (const auto& message : server_.takeMessages()) {
+                handleMessage(message);
+            }
+
+            tests_.update();
+            session_.update();
+            syncClients();
+            publishInputState();
+            render();
         }
-
-        gpio_->poll();
-
-        for (const auto& message : server_.takeMessages()) {
-            handleMessage(message);
-        }
-
-        tests_.update();
-        session_.update();
-        syncClients();
-        publishInputState();
-        render();
+    } catch (const std::exception& error) {
+        spdlog::critical("Unhandled error in the main loop: {}", error.what());
+        result = 1;
+    } catch (...) {
+        spdlog::critical("Unhandled error in the main loop");
+        result = 1;
     }
 
+    if (stopSignal != 0) {
+        spdlog::info("Received signal {}", stopSignal.load());
+    }
     spdlog::info("Shutting down...");
-    session_.stop();
+    // A failure while recording the session must not skip switching the outputs off
+    try {
+        session_.stop();
+    } catch (const std::exception& error) {
+        spdlog::error("[Session] Failed to stop the session: {}", error.what());
+        result = 1;
+    }
     gpio_->resetOutputs();
     server_.stop();
     displays_.close();
     TTF_Quit();
     SDL_Quit();
-    return 0;
+    return result;
 }
 
 void Application::handleEvent(const SDL_Event& event) {
@@ -106,7 +153,7 @@ void Application::handleEvent(const SDL_Event& event) {
         return;
     }
 
-    // When simulating, held keys represent for the device inputs and lights
+    // When simulating, held keys represent the device inputs and lights
     const bool keyDown = event.type == SDL_EVENT_KEY_DOWN;
     if (!mockGpio_ || !(keyDown || event.type == SDL_EVENT_KEY_UP) || event.key.repeat) {
         return;
@@ -125,22 +172,29 @@ void Application::handleEvent(const SDL_Event& event) {
 }
 
 void Application::handleMessage(const nlohmann::json& message) {
-    const std::string command = message.value("command", "");
+    // A field with the wrong type makes `value()` and `at()` throw. The message is dropped and the device keeps
+    // running, so a malformed message cannot end the process with outputs switched on.
+    std::string command;
+    try {
+        command = message.value("command", "");
 
-    if (command == "session_start") {
-        try {
-            const auto& data = message.at("protocol");
-            session_.start(parseProtocol(data), data, message.value("subject", ""));
-        } catch (const std::exception& error) {
-            spdlog::error("[Session] Invalid protocol: {}", error.what());
+        if (command == "session_start") {
+            try {
+                const auto& data = message.at("protocol");
+                session_.start(parseProtocol(data), data, message.value("subject", ""));
+            } catch (const std::exception& error) {
+                spdlog::error("[Session] Invalid protocol: {}", error.what());
+            }
+        } else if (command == "session_stop") {
+            session_.stop();
+        } else if (command == "data_sync") {
+            syncData(message.value("exclude", std::vector<std::string>{}));
+        } else if (!tests_.start(command, message.value("parameter", 0))) {
+            // Only the name, other fields can be large
+            spdlog::warn("[Networking] Unknown command: \"{}\"", command);
         }
-    } else if (command == "session_stop") {
-        session_.stop();
-    } else if (command == "data_sync") {
-        syncData(message.value("exclude", std::vector<std::string>{}));
-    } else if (!tests_.start(command, message.value("parameter", 0))) {
-        // Only the name, other fields can be large
-        spdlog::warn("[Networking] Unknown command: \"{}\"", command);
+    } catch (const std::exception& error) {
+        spdlog::error("[Networking] Invalid message for command \"{}\": {}", command, error.what());
     }
 }
 

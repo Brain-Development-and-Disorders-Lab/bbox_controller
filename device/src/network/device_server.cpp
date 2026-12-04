@@ -45,7 +45,7 @@ std::vector<nlohmann::json> DeviceServer::takeMessages() {
 }
 
 void DeviceServer::broadcast(const nlohmann::json& message) {
-    const std::string payload = message.dump();
+    const std::string payload = message.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
     for (const auto& client : server_.getClients()) {
         client->sendUtf8Text(payload);
     }

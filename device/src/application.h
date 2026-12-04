@@ -16,7 +16,7 @@
 #include "session/session_runner.h"
 #include "storage/storage.h"
 
-// All device components and management of the the main loop
+// All device components and management of the main loop
 class Application {
 public:
     /// @param name Device name, shown on the displays and sent to dashboards
@@ -25,8 +25,10 @@ public:
     /// @param logSink Forwards log messages to connected dashboards
     Application(std::string name, int port, bool simulate, std::shared_ptr<DashboardSink> logSink);
 
-    /// Opens the displays and server, then runs the main loop until a window is closed or Esc is pressed
-    /// @return Process exit code, non-zero if startup failed
+    /// Opens the displays and server, then runs the main loop until a window is closed, Esc is pressed, or the process
+    /// receives SIGINT, SIGTERM, or SIGHUP
+    /// @return Process exit code, non-zero if startup failed, the main loop ended on an unhandled error, or stopping
+    /// the session failed
     int run();
 
 private:

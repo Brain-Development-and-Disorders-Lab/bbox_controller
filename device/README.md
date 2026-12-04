@@ -34,19 +34,19 @@ Run it from the folder containing the executable and `assets/`: `dist/mac/` or `
 | `--name <name>` | `bbox_device_<ID>` | Device name. Must be 8 to 32 characters of letters, digits, `_`, or `-`. |
 | `port` | `8765` | Port the device listens on for dashboard connections, 1 to 65535 |
 
-The device exits with code 1 if an option is invalid or it cannot claim the GPIO pins, start its displays, or start its server. Log messages are printed to the terminal and sent to connected dashboards.
+The device exits with code 1 if an option is invalid or it cannot claim the GPIO pins, start its displays, or start its server, or if an unhandled error ends the main loop. Log messages are printed to the terminal and sent to connected dashboards.
 
 Without `--name`, the device names itself `bbox_device_<ID>` on each start, where `<ID>` is 8 random uppercase letters and digits, so the name changes every time. On the Raspberry Pi the name is also the Wi-Fi network's name and password (see [Raspberry Pi](#raspberry-pi)), so use `--name` to keep it fixed.
 
-When no session is running, each display shows whether a dashboard is connected, the device's name, and its network address. Press `Esc` at any time to quit. A running session is stopped and its data saved first.
+When no session is running, each display shows whether a dashboard is connected, the device's name, and its network address. Press `Esc` at any time to quit, or send the process `SIGINT`, `SIGTERM`, or `SIGHUP`. A running session is stopped and its data saved first, and the outputs are switched off.
 
 ### Simulation Mode
 
-On macOS two windows stand in for the box's displays: *Display 1 (L)* is the primary (left) display, and *Display 2 (R)* is the secondary (right) display. An orange banner marks simulation mode, and a panel on the left display shows the state of each input and output. Closing either window quits the application.
+On macOS two windows stand in for the box's displays: *Behavior Box - Display 1 (L)* is the primary (left) display, and *Behavior Box - Display 2 (R)* is the secondary (right) display. An orange banner marks simulation mode, and a panel on the left display shows the state of each input and output. Closing either window quits the application.
 
 ![The left simulated display, showing the simulation banner, the input status panel with each channel's key, and the dashboard connection message with the device's address](device.png)
 
-Hold a key to activate the matching input or output:
+Hold a key to activate the matching input or output. Simulated inputs are debounced like the box's, so an input changes 10 ms after its key is pressed or released:
 
 | Key | Channel |
 | --- | --- |
@@ -85,6 +85,14 @@ These messages appear in the terminal and in the dashboard's *Console*.
 | `[Networking] Unable to run nmcli` or `nmcli failed to start the access point` | NetworkManager is not available, or the user lacks permission to manage connections. The device keeps running on its existing network. |
 | `[GPIO] /dev/gpiochip0 is "...", not "pinctrl-rp1"` | The device is not running on a Raspberry Pi 5, or the kernel numbers the header chip differently. `gpiodetect` lists the chips. |
 | `[GPIO] Unable to claim the GPIO pins` | The user is not in the `gpio` group, or another process holds a pin. See [docs/setup-and-operation.md](../docs/setup-and-operation.md#problems). |
+| `[GPIO] ... lost N edge(s), the kernel's event buffer overflowed` | More edges arrived between two frames than the kernel can hold (1024), usually from a long burst of electrical noise or a chattering contact, or a stalled main loop. Presses or releases on that input may be missing from the record. Check the input's wiring and grounding. |
+| `[GPIO] Unable to read input edges` | Reading the GPIO lines failed. Inputs keep their last level until reads succeed again, so presses are missed meanwhile. Stop the session and restart the device. |
+| `[GPIO] Unable to switch ... on` or `off` | Setting an output pin failed. A failed switch-off is retried every millisecond until it succeeds. Only the first failure is logged, so if outputs stop responding, check the water valve and lights by hand. |
+| `[Display] VSync is unavailable, stimulus times will be less accurate` | The first display's renderer does not support VSync. The main loop runs as fast as it can, and stimulus times are when frames were submitted rather than shown. |
+| `[Networking] Invalid message for command "..."` | A dashboard message had a field of the wrong type. The message is ignored. This points to a dashboard bug or an incompatible dashboard version. |
+| `[Storage] Unable to record trial N` or `Unable to close the session` | Writing session data failed. The session continues, but that trial or the session's final settings are missing from the files. |
+| `[Session] No active trial, stopping the session` | A trial failed to start. The session is stopped and saved. |
+| `Unhandled error in the main loop` | An unexpected error stopped the device. It shut down normally, switching every output off, and exited with code 1. The rest of the message describes the error. |
 | `Invalid name` | The `--name` value is not 8 to 32 characters of letters, digits, `_`, or `-`. |
 | `[Session] A subject is required to start a session` | The `session_start` command had an empty subject. |
 | `[Session] Timeline item "..." (training stage N) is not implemented on the device` | The protocol uses a training stage with no implementation. See [Trials](src/session/trials/README.md). |
@@ -99,9 +107,10 @@ src/
 ├── main.cpp                Logging setup and command-line arguments
 ├── application.{h,cpp}     Main loop, dashboard commands, data sync
 ├── version.h               Device software version
+├── timing.h                The clock used for every recorded time
 ├── diagnostics/            Hardware tests requested from the dashboard
 ├── display/                Stimulus display windows and text rendering
-├── hardware/               GPIO interface, pin numbers, simulated and Pi backends
+├── hardware/               GPIO interface, input debounce, output pulses, pin numbers, simulated and Pi backends
 ├── network/                WebSocket server, log forwarding, device name, and Wi-Fi access point
 ├── session/                Protocol parsing, session running, data recording
 │   └── trials/             Trial implementations
@@ -109,7 +118,7 @@ src/
 └── storage/                Data root and file listing for data sync
 ```
 
-The main loop in `Application::run()` runs once per display frame. Each frame it handles window and keyboard events, handles commands received from dashboards, updates hardware tests and the active session, sends input changes to dashboards, and draws the displays.
+The main loop in `Application::run()` runs once per display frame. Each frame it handles window and keyboard events, reads the inputs, handles commands received from dashboards, updates hardware tests and the active session, sends input changes to dashboards, and draws the displays.
 
 ## Extending the Device
 
@@ -135,7 +144,7 @@ Use `server_.broadcast()` with a JSON object containing a `type` field. The dash
 
 Inputs and outputs are listed in [src/hardware/gpio.h](src/hardware/gpio.h). To add a channel:
 
-1. Add it to the `Input` or `Output` enum, increase `kInputCount` or `kOutputCount`, and add its message name to `kInputNames` or `kOutputNames`.
+1. Add it to the `Input` or `Output` enum, increase `kInputCount` or `kOutputCount`, and add its message name to `kInputNames` or `kOutputNames`. For an input, also add its debounce period to `kInputDebounce`. An input without an entry is not debounced.
 2. Add its pin and polarity to `kInputs` or `kOutputs` in [src/hardware/pins.h](src/hardware/pins.h), at the same position as in the enum.
 3. Add a row to `kControls` in [src/simulation/controls.h](src/simulation/controls.h) so it appears in the simulation panel, with a key if it should be controllable.
 4. Add the name to `InputChannel` and `INPUT_CHANNELS` in the dashboard so it appears in *Input Status*.

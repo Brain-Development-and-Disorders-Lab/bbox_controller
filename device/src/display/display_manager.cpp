@@ -37,8 +37,11 @@ bool DisplayManager::open(bool simulate) {
         return false;
     }
 
-    // Pace the main loop to the first display's refresh rate
-    SDL_SetRenderVSync(displays_.front().renderer, 1);
+    // Pace the main loop to the first display's refresh rate. Without VSync the loop runs as fast as it can, and
+    // stimulus times are when the frame was submitted rather than shown.
+    if (!SDL_SetRenderVSync(displays_.front().renderer, 1)) {
+        spdlog::warn("[Display] VSync is unavailable, stimulus times will be less accurate: {}", SDL_GetError());
+    }
     spdlog::info("[Display] Opened {} display(s)", displays_.size());
     return true;
 }
@@ -151,8 +154,22 @@ void DisplayManager::render(const Overlay& overlay) {
         if (overlay) {
             overlay(i, display.renderer, *display.text);
         }
+        // With VSync, presenting the primary display waits for its next refresh
         SDL_RenderPresent(display.renderer);
+        display.presentedAt = Clock::now();
     }
+    frames_++;
+}
+
+std::optional<Clock::time_point> DisplayManager::presentedAt(DisplaySide side) const {
+    std::optional<Clock::time_point> latest;
+    for (size_t i = 0; i < displays_.size(); i++) {
+        const bool left = i == 0;
+        if (side == DisplaySide::Both || (side == DisplaySide::Left) == left) {
+            latest = std::max(latest.value_or(displays_[i].presentedAt), displays_[i].presentedAt);
+        }
+    }
+    return latest;
 }
 
 bool DisplayManager::addDisplay(SDL_Window* window, SDL_Renderer* renderer) {

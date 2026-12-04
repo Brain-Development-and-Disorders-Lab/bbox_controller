@@ -35,8 +35,10 @@ private:
     };
 
     /// Switches an output on, passing once `durationMs` is up
-    /// @param set Switches the output under test on or off
-    void startOutputTest(const std::string& test, int durationMs, std::function<void(bool)> set);
+    /// @param start Switches the output under test on
+    /// @param stop Switches it off, when the test finishes or is restarted
+    void startOutputTest(const std::string& test, int durationMs, const std::function<void()>& start,
+                         std::function<void()> stop);
     /// Waits for an input, failing if it isn't triggered before the timeout
     /// @param passed Checked every frame, true once the input has been triggered
     void startInputTest(const std::string& test, std::function<bool()> passed);

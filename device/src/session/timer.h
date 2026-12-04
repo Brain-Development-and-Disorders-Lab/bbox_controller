@@ -3,8 +3,7 @@
 #include <algorithm>
 #include <chrono>
 
-using Clock = std::chrono::steady_clock;
-using Milliseconds = std::chrono::milliseconds;
+#include "timing.h"
 
 // Countdown checked from the main loop, e.g. `timer.start(Milliseconds(500))` then `if (timer.expired())`
 class Timer {

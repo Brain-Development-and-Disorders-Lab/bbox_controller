@@ -4,7 +4,7 @@
 
 namespace {
     constexpr const char* kFormat = "bbox-protocol";
-    // Protocols were called experiments before adopting IBL terms, the structure is unchanged
+    // Format name of older protocol files, accepted with the same structure
     constexpr const char* kLegacyFormat = "bbox-experiment";
     constexpr int kFormatVersion = 1;
 

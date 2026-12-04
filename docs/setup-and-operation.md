@@ -135,7 +135,7 @@ The dashboard and device versions should match. The dashboard shows the device's
 
 ## Wiring
 
-Pins use BCM numbering. Every input has the Pi's internal pull-up resistor enabled.
+Pins use BCM numbering. Every input has the Pi's internal pull-up resistor enabled, and is debounced in software. An input must hold its new level for the debounce period, 10 ms by default (`kInputDebounce` in [device/src/hardware/gpio.h](../device/src/hardware/gpio.h)), to count as a change.
 
 | BCM pin | Channel | Active when |
 | --- | --- | --- |

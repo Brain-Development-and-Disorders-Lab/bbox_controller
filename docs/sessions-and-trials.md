@@ -26,13 +26,15 @@ The session ends as:
 | `completed` | The last repetition of the last item finished and the timeline does not loop |
 | `stopped` | `session_stop`, a new `session_start`, or the device shutting down. The trial in progress is recorded with its end time set to the stop time. |
 
+If `update()` finds a running session with no current trial, which can only follow a failed trial start, it logs an error and stops the session as `stopped`.
+
 ## Per-Frame Trial Cycle
 
 For each trial:
 
 1. `TrialContext::begin()` switches every output off, clears the displays, and starts a new record.
 2. The trial's `begin()` is called once.
-3. Every frame, `TrialContext::sample()` reads the inputs, records changes, ends expired output pulses, and records output changes. Then the trial's `update()` is called.
+3. Every frame, `TrialContext::sample()` records the stimuli presented since the last frame, the input changes accepted by `Gpio::poll()`, and the output changes logged by `Gpio`. Then the trial's `update()` is called. Output pulses are ended by `Gpio`'s own thread at their deadlines, not in this step.
 4. When the trial calls `complete()`, the runner records it in the same frame and starts the next trial.
 5. `TrialContext::finish()` switches every output off, clears the displays, closes any open state, and returns the record.
 
@@ -42,16 +44,17 @@ For each trial:
 
 | Area | Functions |
 | --- | --- |
-| Inputs | `pressed()`, `released()` (changed this frame), `held()`, `anyLeverPressed()` |
+| Inputs | `pressed()`, `released()` (accepted this frame), `pressedAt()` (when the press began), `held()`, `anyLeverPressed()` |
 | Outputs | `setOutput()`, `pulse()` (on, then off after a duration), `pulsing()` |
 | Displays | `showImage()`, `fillDisplay()`, `clearDisplays()` |
 | Task events | `enterState()`, `goCue()`, `respond()`, `deliverWater()`, `waterFlowing()`, `errorFeedback()` |
 | Timing | `parameters()`, `item()`, `elapsed()`, `randomDuration()`, `complete()` |
 
-* `respond()` keeps only the first response in a trial.
+* `goCue()` returns the time it recorded.
+* `respond()` keeps only the first response in a trial. It takes an optional time, such as one from `pressedAt()`, and uses the current time if none is given.
 * `deliverWater()` pulses the water valve for `valve_open_ms`, increments `n_rewards`, adds to the trial's valve time, and sets `feedbackType` to 1 if no feedback has been given.
 * `errorFeedback()` sets `feedbackType` to -1 if no feedback has been given. It does not drive any output.
-* The first stimulus shown sets `stimOn_times`. The first clear after it sets `stimOff_times`, or the trial end does if the stimulus is still showing.
+* The first stimulus shown sets `stimOn_times`. The first clear after it sets `stimOff_times`, or the trial end does if the stimulus is still showing. Both use the time the frame showing the change was presented.
 * `randomDuration(min, max)` is uniform and inclusive. If `max` is less than `min`, it returns `min`.
 
 ## Statistics
@@ -70,7 +73,7 @@ Trials are created by `createTrial()` in `session/trial.cpp`.
 | Item | Implementation | Parameters read |
 | --- | --- | --- |
 | `interval` | State `interval`. Waits `duration_ms`, then completes. | None |
-| `training`, stage 1 | State `iti` for a random duration between `iti_minimum_ms` and `iti_maximum_ms`. Presses during this time are recorded but ignored. Then both lever lights turn on, state `response`, go cue. Waits with no time limit for a lever press, records the choice (left if the left lever was pressed in that frame, otherwise right), turns the lights off, enters state `reward`, and opens the water valve for `valve_open_ms`. Completes when the valve closes. | `iti_minimum_ms`, `iti_maximum_ms`, `valve_open_ms` |
+| `training`, stage 1 | State `iti` for a random duration between `iti_minimum_ms` and `iti_maximum_ms`. Presses during this time are recorded but ignored. Then both lever lights turn on, state `response`, go cue. Waits with no time limit for a lever press that began at or after the go cue, and records the choice at the time of that press (the earlier press if both levers were accepted in the same frame). Then it turns the lights off, enters state `reward`, and opens the water valve for `valve_open_ms`. Completes when the valve closes. | `iti_minimum_ms`, `iti_maximum_ms`, `valve_open_ms` |
 | `training`, stages 2–6 | Not implemented. A protocol containing any of them is rejected at `session_start`. | |
 
 `response_limit_ms`, `cue_minimum_ms`, `cue_maximum_ms`, `hold_minimum_ms`, `hold_maximum_ms`, and `punishment_ms` are part of the protocol format but are not read by any implemented trial. `errorFeedback()` is not called by any implemented trial.

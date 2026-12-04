@@ -18,7 +18,7 @@ The device application in `device/src/`. Session running is covered in [Sessions
 `Application::run()` initializes SDL, opens the displays and the WebSocket server, and loops until quit. Each iteration:
 
 1. Handles SDL events: quit, window close, `Esc`, and in simulation the input keys.
-2. Samples the inputs with `Gpio::poll()`.
+2. Reads the input edges with `Gpio::poll()` and accepts the debounced changes (see [Hardware](#hardware)).
 3. Handles every command received since the last iteration.
 4. Updates hardware tests.
 5. Updates the active session.
@@ -26,7 +26,7 @@ The device application in `device/src/`. Session running is covered in [Sessions
 7. Sends `input_state` if anything changed. It is also sent after a connection change.
 8. Draws every display.
 
-Rendering uses VSync on the first display, so the loop runs once per display refresh. Pressing `Esc` or closing a simulator window stops any running session (recording it), switches all outputs off, stops the server, and closes the displays.
+Rendering uses VSync on the first display, so the loop runs once per display refresh. A warning is logged if VSync is unavailable. The frame rate does not limit the precision of recorded times: input changes, output changes, and stimuli are each timed when they happened, not when the loop handled them (see [Hardware](#hardware) and [Displays](#displays)). Pressing `Esc`, closing a simulator window, or sending the process `SIGINT`, `SIGTERM`, or `SIGHUP` stops any running session (recording it), switches all outputs off, stops the server, and closes the displays. An unhandled error in the main loop takes the same shutdown path and exits with code 1. A dashboard message with a field of the wrong type is logged and dropped. `SIGKILL` and crashes cannot be handled, and GPIO lines then keep their last value.
 
 ## Threads
 
@@ -34,20 +34,40 @@ Rendering uses VSync on the first display, so the loop runs once per display ref
 | --- | --- |
 | Main | SDL events, command handling, tests, session, rendering, outgoing `broadcast()` calls |
 | IXWebSocket server threads | Accept connections and queue incoming messages |
+| GPIO pulse thread (started by the first pulse) | Switches pulsed outputs off at their deadlines |
 | spdlog worker (1 thread, 8192-entry queue, oldest dropped on overflow) | Writes logs to stdout and sends them to dashboards |
 
 ## Hardware
 
-`hardware/gpio.h` defines the `Gpio` interface for three inputs (`LeftLever`, `RightLever`, `NosePoke`) and four outputs (`LeftLeverLight`, `RightLeverLight`, `NoseLight`, `WaterValve`).
+`hardware/gpio.h` defines the `Gpio` base class, which implements debouncing, output pulses, and the output change log on top of a backend, for three inputs (`LeftLever`, `RightLever`, `NosePoke`) and four outputs (`LeftLeverLight`, `RightLeverLight`, `NoseLight`, `WaterValve`).
 
 | Backend | Used when | Behavior |
 | --- | --- | --- |
-| `MockGpio` | macOS build | Inputs and outputs held in memory. Inputs are set from the keyboard. |
-| `PiGpio` | Pi build (`TARGET_PI`) | Pins claimed with libgpiod 2 (C++ bindings). Inputs are sampled by `poll()`, outputs are written immediately. |
+| `MockGpio` | macOS build | Inputs and outputs held in memory. Inputs are set from the keyboard, each key press or release is an edge timed when the main loop handles the SDL event, and is debounced like a hardware input. |
+| `PiGpio` | Pi build (`TARGET_PI`) | Pins claimed with libgpiod 2 (C++ bindings). Inputs are read as kernel-timestamped edge events. |
 
 `Application::run()` calls `Gpio::open()` before opening the displays, and exits with code 1 if it fails. It calls `Gpio::poll()` once per frame, before commands, tests, and the session run. Every reader sees the same input values within a frame.
 
-`PiGpio` supports only the Raspberry Pi 5. `open()` opens `/dev/gpiochip0`, checks its label is `pinctrl-rp1` (the RP1 chip behind the 40-pin header, whose line offsets equal BCM numbers), and requests all seven pins in one line request with the consumer name `behavior_box_device`. Inputs use the internal pull-up, and outputs start inactive. Each channel's pin and polarity (`activeLow`) come from `kInputs` and `kOutputs` in `hardware/pins.h`, ordered like the `Input` and `Output` enums. A failed read keeps the previous input values and is logged once until reads succeed again. A failed write is logged and leaves the output's recorded state unchanged. Released pins keep their last value. The destructor switches every output off before releasing them.
+### Input Timing and Debounce
+
+Each input change is timed at the edge that started it, independent of the frame rate.
+
+* `PiGpio` requests edge events on both edges of every input. The kernel timestamps each edge in its interrupt handler with `CLOCK_MONOTONIC`, the clock behind the device's `Clock` (`std::chrono::steady_clock`), so edge times and session times are directly comparable.
+* `poll()` reads the edges and passes them to a `Debouncer` per input (`hardware/debouncer.h`). Edges closer together than the input's debounce period form a burst. Once the input has had no edge for the period, the burst has settled: if it ended at a new level, the input changed at the time of the burst's first edge. If it returned to its previous level, it was a glitch and is ignored.
+* A change is therefore accepted one debounce period after its last edge, and is recorded with the time of its first. Trial code reacts to it in the frame it is accepted. Changes shorter than the debounce period are ignored.
+* Debounce periods are `kInputDebounce` in `hardware/gpio.h`, one per input, 10 ms by default. Zero disables debouncing for that input.
+* `poll()` settles changes up to 1 ms before it was called on the Pi, since an edge is timestamped slightly before the kernel queues it.
+* The kernel's own debounce is not used. The Pi 5's RP1 chip has no hardware debounce, and the kernel's software debounce timestamps an event when its timer expires, not when the edge happened.
+* The kernel buffers up to 1024 edge events between polls and drops the oldest when full. Each line's events are numbered, and a gap is logged as lost edges.
+* The starting level of each input is read when the pins are claimed, so an input already active then is not a change.
+
+### Output Timing
+
+`Gpio::write()` sets an output immediately and cancels any pulse on it. `Gpio::pulse()` switches an output on, and a background thread switches it off at the deadline, timed from the moment it was switched on. Near a deadline the thread waits in steps of at most 1 ms and spins for the final 2 ms, because long timed waits can wake several milliseconds late. A failed switch-off, whether at the end of a pulse or from `write()` (trial and session ends, hardware tests, shutdown), is retried every millisecond by the pulse thread until it succeeds, and `pulsing()` stays true until then. Once the thread has stopped, during destruction, it is retried in place up to 100 times. Every output change is logged with the time its pin was set, and the session record uses these times.
+
+### Pi Backend
+
+`PiGpio` supports only the Raspberry Pi 5. `open()` opens `/dev/gpiochip0`, checks its label is `pinctrl-rp1` (the RP1 chip behind the 40-pin header, whose line offsets equal BCM numbers), and requests all seven pins in one line request with the consumer name `behavior_box_device`. Inputs use the internal pull-up, and outputs start inactive. Each channel's pin and polarity (`activeLow`) come from `kInputs` and `kOutputs` in `hardware/pins.h`, ordered like the `Input` and `Output` enums. A failed read keeps the previous input levels and is logged once until reads succeed again. A failed write is logged once until writes succeed again, and leaves the output's recorded state unchanged. Released pins keep their last value. The destructor stops the pulse thread and switches every output off before releasing them.
 
 The pin numbers and polarity are listed in [Setup and Operation](setup-and-operation.md#wiring).
 
@@ -56,8 +76,9 @@ The pin numbers and polarity are listed in [Setup and Operation](setup-and-opera
 `display/` manages the stimulus displays.
 
 * Pi build: one borderless fullscreen window per connected display, up to two, with the cursor hidden. A display that fails to open is skipped. The application exits if none open.
-* macOS build: two 720×450 windows side by side, titled *Display 1 (L)* and *Display 2 (R)*.
+* macOS build: two 720×450 windows side by side, titled *Behavior Box - Display 1 (L)* and *Behavior Box - Display 2 (R)*.
 * The first display is `Left` and the second is `Right` for stimulus purposes. If only one display is open, `Right` stimuli are not shown.
+* `render()` records when each display's frame was presented, the time `SDL_RenderPresent()` returned. With VSync, presenting the first display waits for its next refresh. The second display has no VSync and is presented immediately after. Stimulus times in the session record are these presentation times, see `DisplayManager::presentedAt()`. The time a stimulus physically appears also includes the display's own latency, which only an external sensor such as a photodiode can measure.
 * When no session is running, each display shows its title, the connection state (*Waiting for connection...* or *Connected to Dashboard*), the device name, and `<IP>:<port>`. The IP is the first active non-loopback IPv4 address, read once at startup. This text is hidden while a session runs.
 * Stimuli are a background fill color and an optional image. Images load from `assets/stimuli/` next to the executable, are scaled to fit with their aspect ratio preserved, and are cached per display. No stimulus images are included in the repository, and no implemented trial shows stimuli.
 * Fonts (IBM Plex) load from `assets/fonts/`. The device fails to start if they are missing.

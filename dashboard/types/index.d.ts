@@ -96,7 +96,7 @@ export type DeviceSessionState = {
   statistics: SessionStatistics;
 };
 
-// Device messages are defined in `main.js`
+// Commands sent to the device, documented in `shared/README.md`. Device messages are validated in `main.js`.
 export type DeviceCommand =
   // Hardware tests, named in `shared/commands.json`
   | { command: string; parameter: number }

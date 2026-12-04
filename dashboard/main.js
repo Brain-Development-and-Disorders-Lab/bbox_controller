@@ -35,7 +35,7 @@ const sendCommandToDevice = (id, command) => {
 // Not strict, so a device can add fields without breaking older dashboards
 const count = z.int().nonnegative();
 const DeviceMessageSchema = z.discriminatedUnion("type", [
-  // Sent once when a dashboard connects
+  // Sent to every connected dashboard whenever the device's number of connections changes
   z.object({
     type: z.literal("device_info"),
     version: z.string(),
@@ -395,7 +395,7 @@ const settingsFilePath = () => path.join(app.getPath("userData"), "settings.json
 const defaultSettings = () => ({
   dataDirectory: path.join(app.getPath("documents"), "Behavior Box", "Data"),
   protocolDirectory: path.join(app.getPath("documents"), "Behavior Box", "Protocols"),
-  // Where `devices.json` was stored before it was configurable
+  // The same folder as `settings.json`
   devicesDirectory: app.getPath("userData"),
 });
 

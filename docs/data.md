@@ -32,7 +32,7 @@ Subjects/<subject>/<yyyy-mm-dd>/<NNN>/
 | `_bbox_taskData.raw.jsonable` | One line per trial, flushed | One JSON object per trial (below) |
 | `_ibl_trials.table.csv` | One row per trial, flushed | One row per trial (below) |
 
-Each trial is written when it finishes, so a crash loses only the trial in progress. Intervals are written like training trials.
+Each trial is written when it finishes, so a crash loses only the trial in progress. Intervals are written like training trials. A failed trial write or session close is logged as an error and the session continues, without that trial's record or the final settings. Invalid UTF-8 in the protocol, settings, and trial data JSON is replaced rather than causing the write to fail.
 
 ### Task Settings
 
@@ -67,6 +67,11 @@ Times have six decimal places. Text columns are quoted.
 * CSV times and `behavior_data`'s `Trial start timestamp` and `Trial end timestamp` are seconds from session start.
 * `States timestamps`, `Events timestamps`, and `Stimuli` times are seconds from trial start. Each state is a list of `[start, end]` pairs.
 * Events are named `<channel>_on` / `<channel>_off` for every input and output change, plus `go_cue` and `error_feedback`. Output changes made outside the trial (hardware tests, simulator keys) are recorded too.
+* Input events are debounced and timed at the edge that started the change, from the kernel's timestamp (see [Device Architecture](device-architecture.md#input-timing-and-debounce)). A change is accepted one debounce period after its last edge, so a change that began just before a trial started is recorded in that trial at a negative time. Changes that began before the session started are not recorded.
+* `response_times` is the time of the press that made the response.
+* Output events are timed when the pin was set. A pulse, such as the water valve, ends at its deadline rather than at the next frame.
+* Each `Stimuli` entry has `action` (`image`, `fill`, or `clear`), `display` (`left`, `right`, or `both`), `requested_time` (when the trial requested it), and `time` (when the frame showing it was presented, the latest of the displays for `both`). `time` is `null` if the stimulus was never presented, for example when it was requested in a trial's last frame or for a display that is not connected.
+* `stimOn_times` and `stimOff_times` use the presentation times. A stimulus still showing when the trial ends sets `stimOff_times` to the trial's end, before the clear is presented.
 * `choice` is -1 for left, 1 for right, 0 for a training trial with no response, and `NaN` for intervals.
 * `feedbackType` is 1 for reward, -1 for error feedback, and `NaN` if none was given.
 * Missing values are `NaN` in the CSV and `null` in JSON. `rewardVolume` is never set.

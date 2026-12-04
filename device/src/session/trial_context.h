@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <random>
@@ -66,9 +67,14 @@ struct TrialRecord {
     nlohmann::json stimuli = nlohmann::json::array();
 };
 
-// Everything a trial can observe and control. Inputs are sampled once per frame, so `pressed()` stays true for the
-// whole frame an input became active in. Each trial starts with all outputs off and blank displays, and every input
-// change, output change, and stimulus is recorded with its time.
+// Everything a trial can observe and control. Each trial starts with all outputs off and blank displays.
+//
+// Inputs are checked once per frame, so `pressed()` stays true for the whole frame a press was accepted in. Every
+// input change, output change, and stimulus is recorded with when it actually happened, not with the frame it was
+// handled in:
+// - Input changes at their first edge, from the kernel's timestamps (see `Gpio` and `Debouncer`)
+// - Output changes when the pin was set, including a pulse ending between frames
+// - Stimuli when the frame showing them was presented, see `DisplayManager::presentedAt()`
 class TrialContext {
 public:
     TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics);
@@ -80,6 +86,8 @@ public:
 
     /// Became active this frame
     bool pressed(Input input) const;
+    /// When the input's first press accepted this frame began, empty if it wasn't pressed this frame
+    std::optional<Clock::time_point> pressedAt(Input input) const;
     /// Became inactive this frame
     bool released(Input input) const;
     /// Currently active
@@ -111,9 +119,11 @@ public:
     /// Enters a named state, e.g. "iti" or "response", ending the previous one
     void enterState(const std::string& state);
     /// The cue telling the subject it can respond (`goCue_times`)
-    void goCue();
+    /// @return The time recorded, for ignoring presses that began before the cue
+    Clock::time_point goCue();
     /// The subject's response (`response_times` and `choice`), only the first response is kept
-    void respond(Choice choice);
+    /// @param time When the response happened, e.g. from `pressedAt()`, now if empty
+    void respond(Choice choice, std::optional<Clock::time_point> time = std::nullopt);
     /// Opens the water valve for the trial's `valve_open_ms` (`feedback_times`, `feedbackType` 1)
     void deliverWater();
     /// True while the valve opened by `deliverWater()` is still open
@@ -145,7 +155,8 @@ public:
     /// @param itemRepetition From 0, within the timeline item
     /// @param sessionStart Origin of the record's session times
     void begin(const TimelineItem& item, int trialNum, int itemRepetition, Clock::time_point sessionStart);
-    /// Reads inputs, records changes, and ends expired pulses, call once per frame before updating the trial
+    /// Records the input changes from the last `Gpio::poll()`, output changes, and the times of stimuli presented
+    /// since the last call. Call once per frame, before updating the trial.
     void sample();
     /// Resets the hardware and closes the trial's record
     /// @return The completed record, the context is left empty until the next `begin()`
@@ -154,14 +165,16 @@ public:
     void reset();
 
 private:
-    /// Seconds since the session started
-    double sessionTime() const;
-    /// Seconds since the trial began
-    double trialTime() const;
-    /// Records any output changes since the last call as events
+    /// Seconds from the session's start to `time`, now by default
+    double sessionTime(Clock::time_point time = Clock::now()) const;
+    /// Seconds from the trial's start to `time`, now by default
+    double trialTime(Clock::time_point time = Clock::now()) const;
+    /// Records the output changes logged by `Gpio` since the last call as events
     void recordOutputs();
-    /// Adds a stimulus event with its time and display, setting the stimulus on and off times
+    /// Adds a stimulus event with its request time and display, its presentation time is set by `recordPresented()`
     void recordStimulus(DisplaySide side, nlohmann::json stimulus);
+    /// Sets the time of each stimulus presented since it was requested, and the stimulus on and off times
+    void recordPresented();
 
     Gpio& gpio_;
     DisplayManager& displays_;
@@ -174,8 +187,15 @@ private:
     bool completed_ = false;
     TrialRecord record_;
 
-    std::array<bool, kInputCount> inputs_{};
-    std::array<bool, kInputCount> previousInputs_{};
-    std::array<bool, kOutputCount> outputs_{};
-    std::array<std::optional<Clock::time_point>, kOutputCount> pulseEnds_{};
+    // The first press and release of each input accepted this frame, timed at their first edge
+    std::array<std::optional<Clock::time_point>, kInputCount> pressedAt_{};
+    std::array<std::optional<Clock::time_point>, kInputCount> releasedAt_{};
+
+    // A stimulus waiting for the frame that shows it
+    struct PendingStimulus {
+        size_t index;       // In `record_.stimuli`
+        DisplaySide side;
+        uint64_t frame;     // `DisplayManager::frameCount()` when requested
+    };
+    std::vector<PendingStimulus> pendingStimuli_;
 };

@@ -84,16 +84,17 @@ These are properties of the current code.
 ### 5.1 Hardware and Task Coverage
 
 * `PiGpio` supports only the Raspberry Pi 5. See [Device Architecture](device-architecture.md#hardware).
-* There is no input debouncing. A bouncing lever switch that changes between frames is counted as several presses.
-* If the device process is killed or crashes, outputs keep their last value, which can leave the water valve open.
+* Inputs are debounced in software, with a period per input in `kInputDebounce` (10 ms by default). An input change shorter than its period is ignored, and a change is reported one period after its last edge.
+* If the device process is killed with `SIGKILL` or crashes, outputs keep their last value, which can leave the water valve open. `SIGINT`, `SIGTERM`, `SIGHUP`, and `Esc` shut the device down normally and switch the outputs off.
 * Only training stage 1 and intervals are implemented on the device. The dashboard allows stages 1–6 in protocols, and the device rejects stages 2–6 when a session starts.
 * Six of the nine protocol parameters are not used by any implemented trial. Stage 1 has no response time limit. See [Sessions and Trials](sessions-and-trials.md#implemented-trials).
 * Reward volume is not calculated, so `rewardVolume`, `reward_amount`, and `TOTAL_WATER_DELIVERED` are always empty.
 
 ### 5.2 Timing
 
-* Inputs are sampled once per frame, and the frame rate follows the first display's refresh rate. An input change shorter than one frame is not detected, and event timestamps have a resolution of one frame.
-* Output pulses, including the water valve, are switched off on the first frame after their end time, so their length is rounded up to the next frame.
+* Inputs are accepted once per frame, and the frame rate follows the first display's refresh rate, so trial logic reacts to a change in the frame after it is accepted. Recorded input times are the kernel's edge timestamps on the Pi, not frame times.
+* Output pulses, including the water valve, are switched off by a background thread at their deadline, and output changes are recorded with the time the pin was set.
+* Stimulus times are when the frame showing them was presented. The display's own latency is not measured.
 
 ### 5.3 Network and Security
 

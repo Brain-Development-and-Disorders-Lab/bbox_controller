@@ -5,7 +5,7 @@ A trial is one run of a timeline item in a protocol. This folder holds the trial
 | File | Timeline item |
 | --- | --- |
 | `interval_trial.{h,cpp}` | `"type": "interval"`. Waits for `duration_ms` with all outputs off and blank displays. |
-| `stage_01_trial.{h,cpp}` | `"type": "training", "stage": 1`. After a random inter-trial interval both lever lights turn on, and a press on either lever turns them off and delivers water. |
+| `stage_01_trial.{h,cpp}` | `"type": "training", "stage": 1`. After a random inter-trial interval both lever lights turn on, and a press on either lever that began after the lights came on turns them off and delivers water. |
 
 A protocol that uses a stage with no implementation is rejected when the session starts, and the device logs which timeline item is not implemented.
 
@@ -15,7 +15,7 @@ A protocol that uses a stage with no implementation is rejected when the session
 
 1. The runner switches every output off, clears the displays, and starts a new record.
 2. The runner calls `begin(context)` once.
-3. Every frame, the runner reads the inputs, then calls `update(context)`.
+3. Every frame, the runner records the input changes accepted that frame, then calls `update(context)`.
 4. When the trial calls `context.complete()`, the runner records the trial at the end of that frame and begins the next one.
 5. If the session is stopped, the trial in progress is recorded as it is and `update()` is not called again.
 
@@ -78,23 +78,24 @@ The dashboard already offers training stages 1 to 6. To implement stage X:
 
 ### Inputs
 
-Inputs are read once per frame, before `update()`.
+Inputs are debounced and checked once per frame, before `update()`. A change is accepted once it has lasted the input's debounce period (`kInputDebounce` in `hardware/gpio.h`, 10 ms by default), so a trial sees it in the first frame after that, but it is recorded with the time of the edge that started it.
 
-| Function | Returns true when |
+| Function | Returns |
 | --- | --- |
-| `pressed(Input)` | The input became active this frame |
-| `released(Input)` | The input became inactive this frame |
-| `held(Input)` | The input is active |
-| `anyLeverPressed()` | Either lever became active this frame |
+| `pressed(Input)` | True if a press was accepted this frame |
+| `pressedAt(Input)` | When that press began, empty if there was none. Pass it to `respond()`. |
+| `released(Input)` | True if a release was accepted this frame |
+| `held(Input)` | True while the input is active |
+| `anyLeverPressed()` | True if either lever's press was accepted this frame |
 
-Inputs are `Input::LeftLever`, `Input::RightLever`, and `Input::NosePoke`. Presses and nose pokes are counted in the session statistics automatically.
+Inputs are `Input::LeftLever`, `Input::RightLever`, and `Input::NosePoke`. Every press and nose poke is counted in the session statistics automatically, including several accepted in one frame.
 
 ### Outputs
 
 | Function | Effect |
 | --- | --- |
 | `setOutput(Output, bool)` | Switches an output on or off, cancelling any pulse on it |
-| `pulse(Output, Milliseconds)` | Switches an output on, then off after the duration |
+| `pulse(Output, Milliseconds)` | Switches an output on, then off after the duration. A background thread ends the pulse at its deadline, not at the next frame. |
 | `pulsing(Output)` | True until the pulse has ended |
 
 Outputs are `Output::LeftLeverLight`, `Output::RightLeverLight`, `Output::NoseLight`, and `Output::WaterValve`. All outputs are switched off at the start and end of every trial.
@@ -107,7 +108,7 @@ Outputs are `Output::LeftLeverLight`, `Output::RightLeverLight`, `Output::NoseLi
 | `fillDisplay(DisplaySide, SDL_Color)` | Fills the display with a color |
 | `clearDisplays(DisplaySide)` | Clears the display to black |
 
-`DisplaySide` is `Left`, `Right`, or `Both`. The first stimulus shown in a trial sets `stimOn_times`, and the first clear after it sets `stimOff_times`. A stimulus still showing when the trial ends sets `stimOff_times` to the trial's end.
+`DisplaySide` is `Left`, `Right`, or `Both`. A stimulus appears in the frame after the one it was requested in, and is recorded with the time that frame was presented. The first stimulus shown in a trial sets `stimOn_times`, and the first clear after it sets `stimOff_times`. A stimulus still showing when the trial ends sets `stimOff_times` to the trial's end. A stimulus requested in the same frame as `complete()` is never shown.
 
 ### Task Events
 
@@ -116,11 +117,13 @@ These functions fill in the trial's IBL trials columns. Call them as the events 
 | Function | Records |
 | --- | --- |
 | `enterState(name)` | Starts a named state such as `"iti"` or `"response"`, ending the previous one. States appear in `"States timestamps"`. |
-| `goCue()` | `goCue_times`, the cue telling the subject it can respond |
-| `respond(Choice)` | `response_times` and `choice`. Only the first response in a trial is kept. `Choice` is `Left`, `Right`, or `NoGo`. |
+| `goCue()` | `goCue_times`, the cue telling the subject it can respond. Returns the time recorded. |
+| `respond(Choice, time)` | `response_times` and `choice`. Pass the press time from `pressedAt()`, or omit it to use the current time. Only the first response in a trial is kept. `Choice` is `Left`, `Right`, or `NoGo`. |
 | `deliverWater()` | Opens the water valve for `valve_open_ms` and records `feedback_times` with `feedbackType` 1 |
 | `waterFlowing()` | True while the valve opened by `deliverWater()` is open |
 | `errorFeedback()` | Records `feedback_times` with `feedbackType` -1. It does not drive any output, so the trial applies its own punishment, such as a timeout. |
+
+A press is accepted one debounce period after its last edge, so a press that began just before the go cue can be seen after it. Compare `pressedAt()` with the time `goCue()` returned to ignore such presses, as `Stage01Trial` does.
 
 A training trial with no call to `respond()` is recorded with `choice` 0 (no-go). Only the first feedback in a trial sets `feedback_times` and `feedbackType`. A trial counts as correct in the session statistics when its `feedbackType` is 1.
 

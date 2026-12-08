@@ -1,28 +1,28 @@
 #pragma once
 
 #include <chrono>
+#include <deque>
 #include <mutex>
 #include <set>
 #include <string>
 
 #include <ixwebsocket/IXWebSocket.h>
 #include <nlohmann/json.hpp>
-#include <spdlog/details/circular_q.h>
 #include <spdlog/sinks/base_sink.h>
 
 // spdlog sink that forwards log messages to connected dashboards as JSON messages:
 //   { "type": "log", "level": "info", "timestamp": <ms since epoch>, "message": "..." }
-// Recent messages are kept in a ring buffer and replayed to each dashboard when it connects
+// Recent messages are kept and replayed to each dashboard when it connects
 class DashboardSink final : public spdlog::sinks::base_sink<std::mutex> {
 public:
     /// @param historySize Number of recent messages replayed to each new dashboard
-    explicit DashboardSink(size_t historySize) : history_(historySize) {}
+    explicit DashboardSink(size_t historySize) : historySize_(historySize) {}
 
     /// Replays the history to `client`, then starts forwarding live messages to it
     void addClient(ix::WebSocket& client) {
         std::lock_guard<std::mutex> lock(mutex_);
-        for (size_t i = 0; i < history_.size(); i++) {
-            client.sendUtf8Text(history_.at(i));
+        for (const std::string& payload : history_) {
+            client.sendUtf8Text(payload);
         }
         clients_.insert(&client);
     }
@@ -51,11 +51,15 @@ protected:
             client->sendUtf8Text(payload);
         }
         history_.push_back(std::move(payload));
+        if (history_.size() > historySize_) {
+            history_.pop_front();
+        }
     }
 
     void flush_() override {}
 
 private:
-    spdlog::details::circular_q<std::string> history_;
+    size_t historySize_;
+    std::deque<std::string> history_;
     std::set<ix::WebSocket*> clients_;
 };

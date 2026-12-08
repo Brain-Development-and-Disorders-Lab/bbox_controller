@@ -7,8 +7,6 @@
 
 namespace {
     constexpr const char* kBindHost = "0.0.0.0";
-    /// Messages held for the main loop. Only reached if the main loop stalls, the newest are then dropped.
-    constexpr size_t kInboxLimit = 1000;
 }
 
 DeviceServer::DeviceServer(int port, std::shared_ptr<DashboardSink> logSink)
@@ -72,10 +70,6 @@ void DeviceServer::onMessage(std::shared_ptr<ix::ConnectionState> connectionStat
             return;
         }
         std::lock_guard<std::mutex> lock(inboxMutex_);
-        if (inbox_.size() >= kInboxLimit) {
-            spdlog::warn("[Networking] Dropping a message, {} are waiting for the main loop", inbox_.size());
-            return;
-        }
         inbox_.push_back(std::move(message));
     }
 }

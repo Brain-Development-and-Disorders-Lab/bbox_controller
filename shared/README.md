@@ -9,23 +9,32 @@ This folder holds definitions used by both the device and the dashboard.
 
 ## Messages
 
-The device runs a WebSocket server, on port `8765` by default, and the dashboard connects to it as a client. Each message is a single JSON object sent as a text frame. Messages from the dashboard have a `command` field, and messages from the device have a `type` field.
+### Transport
+
+* The device runs a WebSocket server bound to `0.0.0.0`, on port `8765` by default. Per-message compression is disabled.
+* The dashboard's main process opens one client connection per device to `ws://<ip>:<port>`.
+* Each message is a single JSON object sent as a text frame. Messages from the dashboard have a `command` field, and messages from the device have a `type` field.
+* Several dashboards can be connected to one device. The device accepts commands from all of them and sends every message to all of them.
+* The dashboard validates device messages with Zod schemas. Unknown types and messages that fail validation are logged and dropped. Extra fields are ignored. The dashboard discards `device_info.name` and shows the name entered for the device.
+* Security properties are listed in [Limitations](../docs/system-architecture.md#limitations).
 
 ### Dashboard to Device
 
+A message with a missing or mistyped field is logged as `[Networking] Invalid message for command "<command>": <reason>` and dropped.
+
 | Command | Fields | Description |
 | --- | --- | --- |
-| `session_start` | `subject` (string), `protocol` (protocol file object) | Starts a session. The device first checks the protocol, the subject, and that every timeline item is implemented. If any check fails it logs an error, sends no reply, and leaves a running session running. Otherwise it stops any running session, which sends that session's final `session_state`, then creates the session files and sends `session_state` as the first trial starts. If the files cannot be created it logs an error and the new session does not start. |
+| `session_start` | `subject` (string), `protocol` (protocol file object) | Starts a session. The device first checks the protocol, the subject, and that every timeline item is implemented. If any check fails it logs an error, sends no reply, and leaves a running session running. Otherwise it stops any running session, which sends that session's final `session_state`, then creates the session files and sends `session_state` as the first trial starts. If the files cannot be created it logs an error and the new session does not start. Errors reach the dashboard only as `log` messages. |
 | `session_stop` | None | Stops the running session. The trial in progress is recorded. |
-| `data_sync` | `exclude` (array of strings) | Requests every data file not named in `exclude`. Names are paths relative to the device's data folder, such as `Subjects/M001/2026-10-22/001/alf/_ibl_trials.table.csv`. The device replies with `data_file` messages followed by `data_sync_complete`. |
+| `data_sync` | `exclude` (array of strings) | Requests every data file not named in `exclude`. Names are paths relative to the device's data folder, such as `Subjects/M001/2026-10-22/001/alf/_ibl_trials.table.csv`. The device replies with `data_file` messages followed by `data_sync_complete`. See [Data Sync](../docs/data.md#data-sync). |
 | `test_water_delivery` | `parameter` (integer, ms) | Opens the water valve for `parameter` milliseconds |
 | `test_led_levers` | `parameter` (integer, ms) | Turns both lever lights on for `parameter` milliseconds |
 | `test_led_port` | `parameter` (integer, ms) | Turns the nose light on for `parameter` milliseconds |
 | `test_displays` | `parameter` (integer, ms) | Fills every display with white for `parameter` milliseconds |
-| `test_input_levers` | `parameter` (ignored) | Passes once both levers have been pressed, or fails after 10 seconds |
+| `test_input_levers` | `parameter` (ignored) | Passes once each lever has been pressed, not necessarily together, or fails after 10 seconds |
 | `test_input_ir` | `parameter` (ignored) | Passes once the nose poke is triggered, or fails after 10 seconds |
 
-Sending a test command while that test is running restarts it. Output test durations must be 1–10,000 ms. The device replies `failed` to a test with a duration outside that range, or sent while a session is running, and starting a session fails any running tests. The device logs a warning for an unknown command and otherwise ignores it.
+Output tests pass when their duration ends. Sending a test command while that test is running restarts it. The device replies `failed` to a test with a duration outside the [pulse limit](../docs/device-architecture.md#safety), or sent while a session is running. Starting a session fails any running tests. The device logs a warning for an unknown command and otherwise ignores it.
 
 ### Device to Dashboard
 
@@ -36,7 +45,7 @@ Sending a test command while that test is running restarts it. Output test durat
 | `test_state` | `test`, `state` | A hardware test changed state. `state` is `running`, `passed`, or `failed`. |
 | `input_state` | `state` | The state of every input and output, as an object of booleans keyed `left_lever`, `right_lever`, `nose_poke`, `left_lever_light`, `right_lever_light`, `nose_light`, and `water_valve`. Sent when any of them changes. |
 | `session_state` | `state`, `protocol_name`, `subject`, `session_path`, `session_elapsed_ms`, `trial`, `statistics` | The session's progress. Sent when a trial starts, when statistics change, and when the session ends. See below. |
-| `data_file` | `name`, `contents` | One data file, in reply to `data_sync`. `name` is its path relative to the data folder, and `contents` is the file's text. |
+| `data_file` | `name`, `contents` | One data file, in reply to `data_sync`. `name` is its path relative to the data folder, and `contents` is the file's text. Invalid UTF-8 is replaced with U+FFFD. |
 | `data_sync_complete` | `error` (optional) | All files for a `data_sync` have been sent. The dashboard reports the sync as failed if `error` is present. The device does not currently send it. |
 
 #### `session_state` Fields
@@ -56,9 +65,9 @@ Sending a test command while that test is running restarts it. Output test durat
 When a dashboard connects, the device sends:
 
 1. Up to 200 recent `log` messages
-2. `device_info`
-3. `session_state`
-4. `input_state`
+2. `device_info`, `session_state`, and `input_state`, on the next frame
+
+The second group goes to every connected dashboard, not only the new one.
 
 ## Protocol Files
 

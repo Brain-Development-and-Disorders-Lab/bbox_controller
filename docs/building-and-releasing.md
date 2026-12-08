@@ -1,8 +1,5 @@
 # Building and Releasing
 
-* **Last Updated:** December 1, 2026
-* **Versions Covered:** Dashboard 1.4.0, Device 1.4.0
-
 How to build the device and the dashboard from source, run them together for development, and publish a release. Installing release builds on a behavior box is covered in [Setup and Operation](setup-and-operation.md).
 
 ## Supported Platforms
@@ -53,7 +50,7 @@ The macOS build always runs in simulation mode. See [device/README.md](../device
 
 ### Raspberry Pi OS Trixie
 
-These steps apply to Raspberry Pi OS Trixie and later only. Build on the Pi itself:
+These steps apply to Raspberry Pi OS Trixie and later only. Build on the Pi:
 
 ```bash
 sudo apt update
@@ -149,16 +146,11 @@ Builds the Pi version on another computer with Docker. Run from `device/` with D
 | `make pi-bookworm` | `docker/bookworm.dockerfile`: SDL3, SDL3_ttf, SDL3_image, and libgpiod built from source | `dist/pi-bookworm/`, with those libraries in `lib/` | None. The executable loads the libraries from `lib/` next to it. |
 
 * Each target builds the image, then runs `make pi` in it on the mounted `device/` folder. Output files are owned by the current user.
-* The first run builds the image, which takes about a minute for Trixie and several minutes for Bookworm. Later runs reuse the image and compile only changed files.
+* The first run builds the image. Later runs reuse it and compile only changed files.
 * A Mac with Apple silicon builds natively. Other computers emulate 64-bit ARM, which is slower.
 * Library versions in `bookworm.dockerfile` are set by the `ARG` lines at its top.
 
-Copy the executable, `assets/`, and for Bookworm `lib/`, to one folder on the Pi. `obj/` is not needed. For example, over the box's Wi-Fi with SSH enabled on the Pi:
-
-```bash
-scp -r dist/pi-trixie/behavior_box_device dist/pi-trixie/assets <user>@10.42.0.1:~/bbox-device/
-scp -r dist/pi-bookworm/behavior_box_device dist/pi-bookworm/assets dist/pi-bookworm/lib <user>@10.42.0.1:~/bbox-device/
-```
+Copy the executable, `assets/`, and for Bookworm `lib/`, to one folder on the Pi. `obj/` is not needed.
 
 ### Make Targets
 
@@ -168,18 +160,16 @@ Run from `device/`.
 | --- | --- |
 | `make mac` | Builds `dist/mac/behavior_box_device`, simulation mode |
 | `make pi` | Builds `dist/pi/behavior_box_device`, for the Raspberry Pi 5. Run on the Pi. |
-| `make pi-trixie` | Builds `dist/pi-trixie/behavior_box_device` in Docker, for Raspberry Pi OS Trixie |
-| `make pi-bookworm` | Builds `dist/pi-bookworm/behavior_box_device` in Docker, for Raspberry Pi OS Bookworm, with its libraries in `dist/pi-bookworm/lib/` |
+| `make pi-trixie`, `make pi-bookworm` | Build in Docker, see [Building for the Pi in Docker](#building-for-the-pi-in-docker) |
 | `make test` | Builds `dist/test/run_tests` and runs it. Needs only a C++17 compiler. |
 | `make clean` | Deletes `dist/` |
 
-* Every `.cpp` file under `src/` and IXWebSocket's sources are compiled with `g++ -std=c++17 -O2 -pthread`. First-party sources also get `-Wall -Wextra`, vendored sources and headers do not. New source files do not need adding to the makefile.
-* Object files are kept per target. A rebuild compiles only changed files. Every object depends on the makefile, so changing it rebuilds everything.
-* Add `-j<N>` to build `N` files at once, for example `make -j8 mac`. A first build compiles all of IXWebSocket and takes several minutes without it. For the Docker targets, set `JOBS` instead, for example `make pi-trixie JOBS=8`.
-* `make test` compiles every `.cpp` file in `tests/` with the `src/` files it tests, which are listed in `TEST_SRCS`. Only sources that need neither SDL nor libgpiod can be tested, `Gpio` is tested through a fake backend in `tests/test_gpio.h`. Arguments after the executable select tests, for example `dist/test/run_tests --test-case="Gpio*"`.
+* Every `.cpp` file under `src/` and IXWebSocket's sources are compiled with `g++ -std=c++17 -O2 -pthread`. First-party sources also get `-Wall -Wextra`. New source files do not need adding to the makefile.
+* Add `-j<N>` to build `N` files at once, for example `make -j8 mac`. For the Docker targets, set `JOBS` instead, for example `make pi-trixie JOBS=8`.
+* `make test` compiles every `.cpp` file in `tests/` with the `src/` files listed in `TEST_SRCS`. Only sources that need neither SDL nor libgpiod can be tested. `Gpio` is tested through a fake backend in `tests/test_gpio.h`. Arguments after the executable select tests, for example `dist/test/run_tests --test-case="Gpio*"`.
 * `assets/` is copied next to the executable. The device must be run from a folder containing `assets/`.
 * `BUNDLE_LOCAL_LIBS=1`, set by `make pi-bookworm`, copies the executable's libraries from `/usr/local/lib` into `lib/` next to it, and sets its rpath to `$ORIGIN/lib`.
-* `make pi` defines `TARGET_PI`, which selects `PiGpioBackend`, fullscreen displays, and the Wi-Fi access point, and links libgpiod's C++ bindings (`pkg-config libgpiodcxx`). `src/hardware/gpio_backend_pi.cpp` is listed in `PI_ONLY_SRCS` and left out of the macOS build.
+* `make pi` defines `TARGET_PI`, which selects `PiGpioBackend`, fullscreen displays, and the Wi-Fi access point, and links libgpiod's C++ bindings. `src/hardware/gpio_backend_pi.cpp` is listed in `PI_ONLY_SRCS` and left out of the macOS build.
 
 ## Dashboard
 
@@ -198,8 +188,6 @@ yarn install
 
 During development, run `yarn vite:dev` and `yarn electron:dev` in separate terminals. The interface reloads when files in `src/` change. Changes to `main.js` or `preload.js` require restarting `yarn electron:dev`.
 
-Runtime dependencies: Electron, React 19, Blueprint 6 (`core`, `select`, `table`), Zod 4, `ws`, lodash, consola.
-
 ## Running Both Locally
 
 The device and dashboard can run on one Mac, with the device in simulation mode.
@@ -216,12 +204,10 @@ The device and dashboard can run on one Mac, with the device in simulation mode.
 | Device | `kDeviceVersion` in `device/src/version.h` | Logged at startup, sent in `device_info` |
 | Dashboard | `version` in `dashboard/package.json` | Window title, saved as `dashboard_version` in protocol files |
 
-Both versions must match the release tag, for example `v1.4.0`.
-
 ## Publishing a Release
 
 1. Set the same version in `device/src/version.h` and `dashboard/package.json`, and merge to `main`.
-2. Publish a GitHub release with the tag `v<version>`.
+2. Publish a GitHub release with the tag `v<version>`, for example `v1.4.0`.
 
 Publishing runs `.github/workflows/release.yml`:
 
@@ -230,10 +216,4 @@ Publishing runs `.github/workflows/release.yml`:
 3. Runs the device unit tests (`make test`), then builds the device, on `macos-latest` (`make mac`) and in a `debian:trixie` container on `ubuntu-24.04-arm` (`make pi`, with `libgpiod-dev` installed). A failing test stops that platform's build. Each is packaged as a `.tar.gz` containing the executable, `assets/`, the device README, and the licenses of the third-party code in the executable (doctest is excluded). SDL and libgpiod are not included.
 4. Generates `SHA256SUMS.txt` and attaches all files to the release.
 
-| Artifact | Platform |
-| --- | --- |
-| `bbox-dashboard-<version>-mac-arm64.dmg` | Dashboard, macOS Apple silicon |
-| `bbox-dashboard-<version>-mac-x64.dmg` | Dashboard, macOS Intel |
-| `bbox-dashboard-<version>-win-x64.exe` | Dashboard, Windows |
-| `bbox-device-<version>-pi-arm64.tar.gz` | Device, Raspberry Pi 5 with Raspberry Pi OS Trixie or later |
-| `bbox-device-<version>-mac-arm64.tar.gz` | Device, macOS simulation |
+The attached files are listed in the [top-level README](../README.md#getting-started).

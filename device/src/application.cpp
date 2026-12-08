@@ -71,8 +71,8 @@ Application::Application(std::string name, int port, std::shared_ptr<DashboardSi
                [this](const nlohmann::json& message) { server_.broadcast(message); }) {}
 
 int Application::run() {
-    // Installed before the GPIO pins are claimed, so a stop signal at any point after that reaches the shutdown below
-    // instead of ending the process with outputs switched on. SDL is told not to install its own.
+    // Installed before the GPIO pins are claimed. A stop signal after that point reaches the shutdown below. SDL does
+    // not install its own handlers.
     installStopSignalHandlers();
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     if (!SDL_Init(SDL_INIT_VIDEO) || !TTF_Init()) {
@@ -159,20 +159,14 @@ void Application::handleEvent(const SDL_Event& event) {
 }
 
 void Application::handleMessage(const nlohmann::json& message) {
-    // A field with the wrong type makes `value()` and `at()` throw. The message is dropped and the device keeps
-    // running, so a malformed message cannot end the process with outputs switched on.
+    // A missing or mistyped field, or an invalid protocol, throws. The message is dropped and the device keeps running,
+    // so a malformed message cannot end the process with outputs switched on.
     std::string command;
     try {
         command = message.value("command", "");
 
         if (command == "session_start") {
-            Protocol protocol;
-            try {
-                protocol = parseProtocol(message.at("protocol"));
-            } catch (const std::exception& error) {
-                spdlog::error("[Session] Invalid protocol: {}", error.what());
-                return;
-            }
+            Protocol protocol = parseProtocol(message.at("protocol"));
             // A test would otherwise drive outputs the trials use, and be recorded in the trial data
             tests_.cancelAll();
             session_.start(std::move(protocol), message.value("subject", ""));

@@ -159,7 +159,7 @@ On the device:
 1. Add a value to `TrialType` in [../protocol.h](../protocol.h) and its name to `trialTypeName()` and `parseTrialType()` in [../protocol.cpp](../protocol.cpp).
 2. Read any fields specific to the type in `parseProtocol()`, and add them to `TimelineItem`.
 3. Create the trial class in this folder and return it from `createTrial()` in [../trial.cpp](../trial.cpp).
-4. Check the places that treat training trials specially. `TrialContext::begin()` sets the no-go choice, and `SessionRunner::finishTrial()` counts trials in the statistics, both only for `TrialType::Training`.
+4. Check the places that treat training trials specially. `TrialContext::begin()` sets the no-go choice, and `TrialContext::finish()` counts trials in the statistics, both only for `TrialType::Training`.
 
 In the dashboard:
 

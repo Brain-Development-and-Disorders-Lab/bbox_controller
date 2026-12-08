@@ -2,11 +2,9 @@
 
 #include <array>
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <random>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -14,58 +12,7 @@
 #include "display/display_manager.h"
 #include "hardware/gpio.h"
 #include "session/protocol.h"
-#include "session/timer.h"
-
-// Running totals for the active session, matching `SessionStatistics` in `dashboard/types/index.d.ts`
-struct Statistics {
-    int n_trials = 0;
-    int n_correct_trials = 0;
-    int n_nose_pokes = 0;
-    int n_left_lever_presses = 0;
-    int n_right_lever_presses = 0;
-    int n_rewards = 0;
-
-    bool operator==(const Statistics& other) const;
-    bool operator!=(const Statistics& other) const { return !(*this == other); }
-};
-
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Statistics, n_trials, n_correct_trials, n_nose_pokes, n_left_lever_presses,
-                                   n_right_lever_presses, n_rewards)
-
-// The subject's response, coded as IBL's `trials.choice`
-enum class Choice { Left = -1, NoGo = 0, Right = 1 };
-
-// Everything recorded about one trial. Values use IBL's `trials` definitions, an empty optional is NaN (not
-// applicable). `*Time` values are seconds from session start, the raw `states`, `events`, and `stimuli` are seconds
-// from trial start like Bpod's.
-struct TrialRecord {
-    int trialNum = 0;  // From 0, across the whole session
-    std::string itemId;
-    int itemRepetition = 0;  // From 0, within the timeline item
-    TrialType type = TrialType::Training;
-    std::optional<int> stage;
-    Parameters parameters;
-
-    double startTime = 0.0;  // intervals_0
-    double endTime = 0.0;    // intervals_1
-    std::optional<double> stimOnTime;
-    std::optional<double> stimOffTime;
-    std::optional<double> goCueTime;
-    std::optional<double> responseTime;
-    std::optional<double> feedbackTime;
-    std::optional<int> choice;        // -1 left lever, 1 right lever, 0 no response, NaN for intervals
-    std::optional<int> feedbackType;  // 1 reward, -1 error, NaN when no feedback was given
-    std::optional<double> rewardVolume;  // uL, NaN until the water valve is calibrated
-    double rewardValveTime = 0.0;        // Total seconds the valve was open for rewards
-
-    int nosePokes = 0;
-    int leftLeverPresses = 0;
-    int rightLeverPresses = 0;
-
-    std::vector<std::pair<std::string, std::array<double, 2>>> states;  // In the order entered
-    std::map<std::string, std::vector<double>> events;
-    nlohmann::json stimuli = nlohmann::json::array();
-};
+#include "session/session_data.h"
 
 // Everything a trial can observe and control. Each trial starts with all outputs off and blank displays.
 //
@@ -77,6 +24,7 @@ struct TrialRecord {
 // - Stimuli when the frame showing them was presented, see `DisplayManager::presentedAt()`
 class TrialContext {
 public:
+    /// @param statistics The session's totals, updated as inputs, rewards, and trials are recorded
     TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics);
 
     TrialContext(const TrialContext&) = delete;
@@ -148,7 +96,10 @@ public:
     void complete() { completed_ = true; }
     bool completed() const { return completed_; }
 
-    // ----- Runner only -----
+private:
+    friend class SessionRunner;
+
+    // ----- Called by `SessionRunner` -----
 
     /// Resets the hardware and starts recording a new trial
     /// @param trialNum From 0, across the whole session
@@ -158,13 +109,14 @@ public:
     /// Records the input changes from the last `Gpio::poll()`, output changes, and the times of stimuli presented
     /// since the last call. Call once per frame, before updating the trial.
     void sample();
-    /// Resets the hardware and closes the trial's record
+    /// Resets the hardware, closes the trial's record, and counts it in the statistics
     /// @return The completed record, the context is left empty until the next `begin()`
     TrialRecord finish();
     /// Switches everything off and clears the displays
     void reset();
 
-private:
+    /// Ends the open state, if any, at `trialTime`
+    void closeState(double trialTime);
     /// Seconds from the session's start to `time`, now by default
     double sessionTime(Clock::time_point time = Clock::now()) const;
     /// Seconds from the trial's start to `time`, now by default

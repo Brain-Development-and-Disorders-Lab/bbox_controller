@@ -36,7 +36,7 @@ For each trial:
 2. The trial's `begin()` is called once.
 3. Every frame, `TrialContext::sample()` records the stimuli presented since the last frame, the input changes accepted by `Gpio::poll()`, and the output changes logged by `Gpio`. Then the trial's `update()` is called. Output pulses are ended by `Gpio`'s own thread at their deadlines, not in this step.
 4. When the trial calls `complete()`, the runner records it in the same frame and starts the next trial.
-5. `TrialContext::finish()` switches every output off, clears the displays, closes any open state, and returns the record.
+5. `TrialContext::finish()` switches every output off, clears the displays, closes any open state, counts the trial in the statistics, and returns the record. `begin()`, `sample()`, and `finish()` are private to `SessionRunner`, so a trial cannot call them.
 
 ## Trial Context
 

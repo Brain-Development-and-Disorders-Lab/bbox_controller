@@ -3,7 +3,7 @@
 
 #include <doctest/doctest.h>
 
-#include "fake_gpio_backend.h"
+#include "test_gpio.h"
 #include "hardware/gpio.h"
 
 namespace {

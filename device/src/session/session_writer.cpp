@@ -1,5 +1,6 @@
 #include "session/session_writer.h"
 
+#include <algorithm>
 #include <chrono>
 #include <ctime>
 #include <optional>
@@ -71,11 +72,8 @@ namespace {
         return quoted + "\"";
     }
 
-    nlohmann::json optionalJson(const std::optional<double>& value) {
-        return value ? nlohmann::json(*value) : nlohmann::json(nullptr);
-    }
-
-    nlohmann::json optionalJson(const std::optional<int>& value) {
+    template <class T>
+    nlohmann::json optionalJson(const std::optional<T>& value) {
         return value ? nlohmann::json(*value) : nlohmann::json(nullptr);
     }
 }
@@ -163,9 +161,10 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
         {"trial_type", trialTypeName(record.type)},
         {"stage", optionalJson(record.stage)},
         {"parameters", record.parameters},
-        {"response_side", optionalJson(record.choice)},
+        {"response_side", optionalJson(iblCode(record.choice))},
         {"response_time", optionalJson(reactionTime)},
-        {"trial_correct", record.feedbackType ? nlohmann::json(*record.feedbackType == 1) : nlohmann::json(nullptr)},
+        {"trial_correct", record.feedbackType ? nlohmann::json(*record.feedbackType == Feedback::Reward)
+                                              : nlohmann::json(nullptr)},
         {"reward_valve_time", record.rewardValveTime},
         {"reward_amount", optionalJson(record.rewardVolume)},
         {"behavior_data",
@@ -182,8 +181,8 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
 
     trialsTable_ << fmt::format("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", number(record.startTime),
                                 number(record.endTime), number(record.stimOnTime), number(record.stimOffTime),
-                                number(record.goCueTime), number(record.responseTime), integer(record.choice),
-                                number(record.feedbackTime), integer(record.feedbackType),
+                                number(record.goCueTime), number(record.responseTime), integer(iblCode(record.choice)),
+                                number(record.feedbackTime), integer(iblCode(record.feedbackType)),
                                 number(record.rewardVolume), record.trialNum, text(record.itemId),
                                 record.itemRepetition, text(trialTypeName(record.type)), integer(record.stage),
                                 number(record.rewardValveTime), record.nosePokes, record.leftLeverPresses,
@@ -193,14 +192,14 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
     rewardValveTime_ += record.rewardValveTime;
 }
 
-void SessionWriter::close(const std::string& state, const Statistics& statistics) {
+void SessionWriter::close(SessionState state, const Statistics& statistics) {
     if (!active_) {
         return;
     }
     // Set first, so a failure below cannot leave the writer appending to a closed session
     active_ = false;
     settings_["SESSION_END_TIME"] = isoTime(std::chrono::system_clock::now());
-    settings_["SESSION_END_STATE"] = state;
+    settings_["SESSION_END_STATE"] = sessionStateName(state);
     settings_["NTRIALS"] = statistics.n_trials;
     settings_["NTRIALS_CORRECT"] = statistics.n_correct_trials;
     settings_["NREWARDS"] = statistics.n_rewards;

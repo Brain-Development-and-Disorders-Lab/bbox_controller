@@ -28,12 +28,6 @@ namespace {
     }
 }
 
-bool Statistics::operator==(const Statistics& other) const {
-    return n_trials == other.n_trials && n_correct_trials == other.n_correct_trials &&
-           n_nose_pokes == other.n_nose_pokes && n_left_lever_presses == other.n_left_lever_presses &&
-           n_right_lever_presses == other.n_right_lever_presses && n_rewards == other.n_rewards;
-}
-
 TrialContext::TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics)
     : gpio_(gpio), displays_(displays), statistics_(statistics) {}
 
@@ -90,9 +84,7 @@ void TrialContext::clearDisplays(DisplaySide side) {
 
 void TrialContext::enterState(const std::string& state) {
     const double now = trialTime();
-    if (!record_.states.empty() && std::isnan(record_.states.back().second[1])) {
-        record_.states.back().second[1] = now;
-    }
+    closeState(now);
     record_.states.push_back({state, {now, kNaN}});
 }
 
@@ -108,7 +100,7 @@ Clock::time_point TrialContext::goCue() {
 void TrialContext::respond(Choice choice, std::optional<Clock::time_point> time) {
     if (!record_.responseTime) {
         record_.responseTime = sessionTime(time.value_or(Clock::now()));
-        record_.choice = static_cast<int>(choice);
+        record_.choice = choice;
     }
 }
 
@@ -118,7 +110,7 @@ void TrialContext::deliverWater() {
     record_.rewardValveTime += parameters().valve_open_ms / 1000.0;
     if (!record_.feedbackType) {
         record_.feedbackTime = sessionTime();
-        record_.feedbackType = 1;
+        record_.feedbackType = Feedback::Reward;
     }
 }
 
@@ -129,7 +121,7 @@ bool TrialContext::waterFlowing() const {
 void TrialContext::errorFeedback() {
     if (!record_.feedbackType) {
         record_.feedbackTime = sessionTime();
-        record_.feedbackType = -1;
+        record_.feedbackType = Feedback::Error;
     }
     record_.events["error_feedback"].push_back(trialTime());
 }
@@ -160,7 +152,7 @@ void TrialContext::begin(const TimelineItem& item, int trialNum, int itemRepetit
     record_.startTime = sessionTime();
     // Training trials without a response are no-go trials, intervals have no choice to make
     if (item.type == TrialType::Training) {
-        record_.choice = static_cast<int>(Choice::NoGo);
+        record_.choice = Choice::NoGo;
     }
 
     // Changes before the trial, including switching everything off above, belong to no trial
@@ -222,13 +214,18 @@ TrialRecord TrialContext::finish() {
     // stays null.
     pendingStimuli_.clear();
 
-    const double end = trialTime();
-    if (!record_.states.empty() && std::isnan(record_.states.back().second[1])) {
-        record_.states.back().second[1] = end;
-    }
+    closeState(trialTime());
     record_.endTime = sessionTime();
     if (record_.stimOnTime && !record_.stimOffTime) {
         record_.stimOffTime = record_.endTime;
+    }
+
+    // Intervals aren't counted as trials in the statistics, but are recorded like any other
+    if (record_.type == TrialType::Training) {
+        statistics_.n_trials++;
+        if (record_.feedbackType == Feedback::Reward) {
+            statistics_.n_correct_trials++;
+        }
     }
     return std::move(record_);
 }
@@ -236,6 +233,12 @@ TrialRecord TrialContext::finish() {
 void TrialContext::reset() {
     gpio_.resetOutputs();
     displays_.clearStimuli();
+}
+
+void TrialContext::closeState(double trialTime) {
+    if (!record_.states.empty() && std::isnan(record_.states.back().second[1])) {
+        record_.states.back().second[1] = trialTime;
+    }
 }
 
 double TrialContext::sessionTime(Clock::time_point time) const {

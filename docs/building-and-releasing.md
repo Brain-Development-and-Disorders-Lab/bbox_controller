@@ -175,7 +175,7 @@ Run from `device/`.
 
 * Every `.cpp` file under `src/` and IXWebSocket's sources are compiled with `g++ -std=c++17 -O2 -pthread`. First-party sources also get `-Wall -Wextra`, vendored sources and headers do not. New source files do not need adding to the makefile.
 * Object files are kept per target. A rebuild compiles only changed files. Every object depends on the makefile, so changing it rebuilds everything.
-* `make test` compiles every `.cpp` file in `tests/` with the `src/` files it tests, which are listed in `TEST_SRCS`. Only sources that need neither SDL nor libgpiod can be tested, `Gpio` is tested through a fake backend in `tests/fake_gpio_backend.h`. Arguments after the executable select tests, for example `dist/test/run_tests --test-case="Gpio*"`.
+* `make test` compiles every `.cpp` file in `tests/` with the `src/` files it tests, which are listed in `TEST_SRCS`. Only sources that need neither SDL nor libgpiod can be tested, `Gpio` is tested through a fake backend in `tests/test_gpio.h`. Arguments after the executable select tests, for example `dist/test/run_tests --test-case="Gpio*"`.
 * `assets/` is copied next to the executable. The device must be run from a folder containing `assets/`.
 * `BUNDLE_LOCAL_LIBS=1`, set by `make pi-bookworm`, copies the executable's libraries from `/usr/local/lib` into `lib/` next to it, and sets its rpath to `$ORIGIN/lib`.
 * `make pi` defines `TARGET_PI`, which selects `PiGpioBackend`, fullscreen displays, and the Wi-Fi access point, and links libgpiod's C++ bindings (`pkg-config libgpiodcxx`). `src/hardware/gpio_backend_pi.cpp` is listed in `PI_ONLY_SRCS` and left out of the macOS build.
@@ -226,7 +226,7 @@ Publishing runs `.github/workflows/release.yml`:
 
 1. Fails unless the release tag (without the leading `v`) equals both the dashboard and device versions.
 2. Builds the dashboard on `macos-latest` (DMG, arm64 and x64) and `windows-latest` (NSIS installer, x64), with Node 22 and without code signing.
-3. Builds the device on `macos-latest` (`make mac`) and in a `debian:trixie` container on `ubuntu-24.04-arm` (`make pi`, with `libgpiod-dev` installed). Each is packaged as a `.tar.gz` containing the executable, `assets/`, the device README, and the third-party licenses. SDL and libgpiod are not included.
+3. Runs the device unit tests (`make test`), then builds the device, on `macos-latest` (`make mac`) and in a `debian:trixie` container on `ubuntu-24.04-arm` (`make pi`, with `libgpiod-dev` installed). A failing test stops that platform's build. Each is packaged as a `.tar.gz` containing the executable, `assets/`, the device README, and the licenses of the third-party code in the executable (doctest is excluded). SDL and libgpiod are not included.
 4. Generates `SHA256SUMS.txt` and attaches all files to the release.
 
 | Artifact | Platform |

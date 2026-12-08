@@ -7,7 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include "session/protocol.h"
-#include "session/trial_context.h"
+#include "session/session_data.h"
 
 // Writes a session's data following IBL's iblrig and ALF conventions, under
 // `<root>/Subjects/<subject>/<yyyy-mm-dd>/<NNN>/`:
@@ -28,8 +28,8 @@ public:
     /// Appends a trial to the task data and trials table, flushed immediately
     void writeTrial(const TrialRecord& record);
     /// Records the end time, final state, and totals, then closes the files
-    /// @param state "completed" or "stopped"
-    void close(const std::string& state, const Statistics& statistics);
+    /// @param state `Completed` or `Stopped`
+    void close(SessionState state, const Statistics& statistics);
 
     bool active() const { return active_; }
     /// Relative to the data root, e.g. "Subjects/M001/2026-10-20/001"

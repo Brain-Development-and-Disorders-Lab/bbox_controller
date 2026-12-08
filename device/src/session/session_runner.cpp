@@ -38,7 +38,7 @@ bool SessionRunner::start(Protocol protocol, const nlohmann::json& protocolData,
     subject_ = std::move(subject);
     sessionPath_ = writer_.sessionPath();
     statistics_ = {};
-    state_ = "running";
+    state_ = SessionState::Running;
     startedAt_ = Clock::now();
     itemIndex_ = 0;
     repetition_ = 0;
@@ -57,7 +57,7 @@ void SessionRunner::stop() {
     spdlog::info("[Session] Stopped \"{}\"", protocol_->name);
     // The interrupted trial is still recorded, it ends now
     finishTrial();
-    finish("stopped");
+    finish(SessionState::Stopped);
 }
 
 void SessionRunner::update() {
@@ -68,7 +68,7 @@ void SessionRunner::update() {
     // had released the current one
     if (!trial_) {
         spdlog::error("[Session] No active trial, stopping the session");
-        finish("stopped");
+        finish(SessionState::Stopped);
         return;
     }
 
@@ -96,7 +96,7 @@ void SessionRunner::publishState() const {
 
     reporter_({
         {"type", "session_state"},
-        {"state", state_},
+        {"state", sessionStateName(state_)},
         {"protocol_name", protocol_ ? protocol_->name : ""},
         {"subject", subject_},
         {"session_path", sessionPath_},
@@ -124,13 +124,6 @@ void SessionRunner::finishTrial() {
     const TrialRecord record = context_.finish();
     trial_.reset();
 
-    // Intervals aren't counted as trials in the statistics, but are recorded like any other
-    if (record.type == TrialType::Training) {
-        statistics_.n_trials++;
-        if (record.feedbackType == 1) {
-            statistics_.n_correct_trials++;
-        }
-    }
     // A failed write loses this trial's record but not the session: the runner stays consistent and carries on
     try {
         writer_.writeTrial(record);
@@ -138,9 +131,9 @@ void SessionRunner::finishTrial() {
         spdlog::error("[Storage] Unable to record trial {}: {}", record.trialNum, error.what());
     }
 
+    const auto code = [](std::optional<int> value) { return value ? std::to_string(*value) : "NaN"; };
     spdlog::info("[Session] Trial {} finished after {:.3f}s, choice: {}, feedback: {}", record.trialNum,
-                 record.endTime - record.startTime, record.choice ? std::to_string(*record.choice) : "NaN",
-                 record.feedbackType ? std::to_string(*record.feedbackType) : "NaN");
+                 record.endTime - record.startTime, code(iblCode(record.choice)), code(iblCode(record.feedbackType)));
     trialNum_++;
 }
 
@@ -154,7 +147,7 @@ void SessionRunner::advance() {
     if (++itemIndex_ >= protocol_->items.size()) {
         if (!protocol_->loop) {
             spdlog::info("[Session] Completed \"{}\"", protocol_->name);
-            finish("completed");
+            finish(SessionState::Completed);
             return;
         }
         spdlog::info("[Session] Timeline finished, looping");
@@ -163,7 +156,7 @@ void SessionRunner::advance() {
     startTrial();
 }
 
-void SessionRunner::finish(const std::string& state) {
+void SessionRunner::finish(SessionState state) {
     finalElapsed_ = std::chrono::duration_cast<Milliseconds>(Clock::now() - startedAt_);
     context_.reset();
     try {

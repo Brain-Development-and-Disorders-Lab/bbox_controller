@@ -49,6 +49,7 @@ help:
 	@echo "  make pi          - Build app for Raspberry Pi, on the Pi"
 	@echo "  make pi-trixie   - Build app for Raspberry Pi OS Trixie, using Docker"
 	@echo "  make pi-bookworm - Build app for Raspberry Pi OS Bookworm, using Docker"
+	@echo "  make test        - Build and run the unit tests"
 	@echo "  make clean       - Delete all built objects and files safely"
 
 # Build for MacOS
@@ -118,10 +119,28 @@ pi-trixie pi-bookworm: pi-%:
 	$(DOCKER) run --rm --platform $(DOCKER_PLATFORM) --user "$$(id -u):$$(id -g)" -v "$(CURDIR)":/device \
 		bbox-device-build:$* make pi PI_DIR=$(BUILD_DIR)/pi-$* $(DOCKER_MAKE_ARGS)
 
+# Unit tests, built for and run on the host. Only sources without SDL or libgpiod are tested, so no system
+# dependencies are needed.
+TEST_DIR := $(BUILD_DIR)/test
+DOCTEST_DIR := third_party/doctest
+TEST_SRCS := $(wildcard tests/*.cpp) $(SRC_DIR)/hardware/gpio.cpp $(SRC_DIR)/session/protocol.cpp
+TEST_OBJS := $(TEST_SRCS:%.cpp=$(TEST_DIR)/obj/%.o)
+
+.PHONY: test
+test: $(TEST_DIR)/run_tests
+	$(TEST_DIR)/run_tests
+
+$(TEST_DIR)/run_tests: $(TEST_OBJS)
+	$(HOST_CXX) -pthread $^ -o $@
+
+$(TEST_DIR)/obj/%.o: %.cpp makefile
+	@mkdir -p $(dir $@)
+	$(HOST_CXX) $(CXXFLAGS) $(WARNINGS) $(INCLUDES) -isystem $(DOCTEST_DIR) -c $< -o $@
+
 # Clean up
 .PHONY: clean
 clean:
 	rm -rf $(BUILD_DIR)
 	@echo "Cleaned up build artifacts!"
 
--include $(MAC_OBJS:.o=.d) $(PI_OBJS:.o=.d)
+-include $(MAC_OBJS:.o=.d) $(PI_OBJS:.o=.d) $(TEST_OBJS:.o=.d)

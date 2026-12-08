@@ -36,7 +36,7 @@ Alternatively, download *Source code (tar.gz)* from a [release](https://github.c
 | C++17 compiler, `make`, `pkg-config` | Xcode Command Line Tools, Homebrew `pkg-config` | `build-essential pkg-config` | `build-essential pkg-config` |
 | SDL3, SDL3_ttf, SDL3_image | Homebrew `sdl3 sdl3_ttf sdl3_image` | `libsdl3-dev libsdl3-ttf-dev libsdl3-image-dev` | Build from source |
 | libgpiod 2 with C++ bindings | Not used | `libgpiod-dev` | Build from source. Bookworm packages libgpiod 1, which is not compatible. |
-| IXWebSocket, spdlog, nlohmann/json | Included in `device/third_party/` | Included | Included |
+| IXWebSocket, spdlog, nlohmann/json, doctest (unit tests only) | Included in `device/third_party/` | Included | Included |
 
 ### macOS
 
@@ -170,10 +170,12 @@ Run from `device/`.
 | `make pi` | Builds `dist/pi/behavior_box_device`, for the Raspberry Pi 5. Run on the Pi. |
 | `make pi-trixie` | Builds `dist/pi-trixie/behavior_box_device` in Docker, for Raspberry Pi OS Trixie |
 | `make pi-bookworm` | Builds `dist/pi-bookworm/behavior_box_device` in Docker, for Raspberry Pi OS Bookworm, with its libraries in `dist/pi-bookworm/lib/` |
+| `make test` | Builds `dist/test/run_tests` and runs it. Needs only a C++17 compiler. |
 | `make clean` | Deletes `dist/` |
 
-* Every `.cpp` file under `src/` and IXWebSocket's sources are compiled with `g++ -std=c++17 -pthread`. New source files do not need adding to the makefile.
-* Object files are kept per target. A rebuild compiles only changed files.
+* Every `.cpp` file under `src/` and IXWebSocket's sources are compiled with `g++ -std=c++17 -O2 -pthread`. First-party sources also get `-Wall -Wextra`, vendored sources and headers do not. New source files do not need adding to the makefile.
+* Object files are kept per target. A rebuild compiles only changed files. Every object depends on the makefile, so changing it rebuilds everything.
+* `make test` compiles every `.cpp` file in `tests/` with the `src/` files it tests, which are listed in `TEST_SRCS`. Only sources that need neither SDL nor libgpiod can be tested, `Gpio` is tested through a fake backend in `tests/fake_gpio_backend.h`. Arguments after the executable select tests, for example `dist/test/run_tests --test-case="Gpio*"`.
 * `assets/` is copied next to the executable. The device must be run from a folder containing `assets/`.
 * `BUNDLE_LOCAL_LIBS=1`, set by `make pi-bookworm`, copies the executable's libraries from `/usr/local/lib` into `lib/` next to it, and sets its rpath to `$ORIGIN/lib`.
 * `make pi` defines `TARGET_PI`, which selects `PiGpioBackend`, fullscreen displays, and the Wi-Fi access point, and links libgpiod's C++ bindings (`pkg-config libgpiodcxx`). `src/hardware/gpio_backend_pi.cpp` is listed in `PI_ONLY_SRCS` and left out of the macOS build.

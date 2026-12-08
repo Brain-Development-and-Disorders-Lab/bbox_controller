@@ -17,6 +17,7 @@ make mac           # macOS, simulation mode
 make pi            # Raspberry Pi 5, run on the Pi
 make pi-trixie     # Raspberry Pi OS Trixie, in Docker on another computer
 make pi-bookworm   # Raspberry Pi OS Bookworm, in Docker on another computer
+make test          # Build and run the unit tests on this computer
 ```
 
 Dependencies and step-by-step instructions for macOS, Raspberry Pi OS Trixie, Raspberry Pi OS Bookworm, and Docker are in [docs/building-and-releasing.md](../docs/building-and-releasing.md#device). The Docker build environments are in [docker/](docker/).
@@ -116,6 +117,7 @@ src/
 │   └── trials/             Trial implementations
 ├── simulation/             Simulation banner, status panel, and key bindings
 └── storage/                Data root and file listing for data sync
+tests/                      Unit tests (doctest), with a fake GPIO backend
 ```
 
 The main loop in `Application::run()` runs once per display frame. Each frame it handles window and keyboard events, reads the inputs, handles commands received from dashboards, updates hardware tests and the active session, sends input changes to dashboards, and draws the displays.
@@ -171,4 +173,4 @@ Update `kDeviceVersion` in [src/version.h](src/version.h) for each release. The 
 
 ## License
 
-Licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](http://creativecommons.org/licenses/by-nc-sa/4.0/), as described in the [top-level README](../README.md#license). IXWebSocket, spdlog, and nlohmann/json in `third_party/` and the IBM Plex fonts in `assets/fonts/` are distributed under their own licenses, included alongside them. Release packages include the third-party licenses in `licenses/`.
+Licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](http://creativecommons.org/licenses/by-nc-sa/4.0/), as described in the [top-level README](../README.md#license). IXWebSocket, spdlog, nlohmann/json, and doctest in `third_party/` and the IBM Plex fonts in `assets/fonts/` are distributed under their own licenses, included alongside them. Release packages include the third-party licenses in `licenses/`.

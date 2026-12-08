@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 
 // Blueprint components
-import { Button, Card, Colors, Tag, TextArea } from "@blueprintjs/core";
+import { Button, Card, Colors, Tag } from "@blueprintjs/core";
 
 // Custom components
 import DisplaySettingsDialog from "../DisplaySettingsDialog";
@@ -89,10 +89,21 @@ const formatTime = (timestamp: number) => {
   return `${time.toTimeString().slice(0, 8)}.${milliseconds}`;
 };
 
-const formatLog = (log: DeviceLog) => {
+// Console line text color by log level, readable on the black background. Other levels are white.
+const LOG_LEVEL_COLORS: Partial<Record<DeviceLog["level"], string>> = {
+  success: Colors.GREEN4,
+  warning: Colors.ORANGE4,
+  error: Colors.RED4,
+  critical: Colors.RED4,
+};
+
+// A console line. `header` is shown in bold before `message`.
+type ConsoleLine = { id: number; header: string; message: string; color: string };
+
+const formatLog = (log: DeviceLog): Omit<ConsoleLine, "id"> => {
   // Pads the level to the longest name (`critical`) to align messages
   const level = `[${log.level}]`.padEnd(10);
-  return `${formatTime(log.timestamp)}\t${level} ${log.message}`;
+  return { header: `${formatTime(log.timestamp)}\t${level}`, message: ` ${log.message}`, color: LOG_LEVEL_COLORS[log.level] ?? Colors.WHITE };
 };
 
 // Duration as `HH:MM:SS`
@@ -102,7 +113,7 @@ const formatDuration = (milliseconds: number) => {
 };
 
 // Console line marking a connection change
-const formatEvent = (event: string) => `----- ${event} at ${formatTime(Date.now())} -----`;
+const formatEvent = (event: string): Omit<ConsoleLine, "id"> => ({ header: "", message: `----- ${event} at ${formatTime(Date.now())} -----`, color: Colors.WHITE });
 
 const DeviceTab = (props: DeviceTabProps) => {
   const { device } = props;
@@ -214,10 +225,15 @@ const DeviceTab = (props: DeviceTabProps) => {
 
   // ----- Console -----
 
-  const [consoleLines, setConsoleLines] = useState<string[]>([]);
-  const consoleRef = useRef<HTMLTextAreaElement>(null);
+  const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([]);
+  const consoleRef = useRef<HTMLDivElement>(null);
   const consoleAtBottom = useRef(true);
-  const appendConsoleLine = (line: string) => setConsoleLines((current) => [...current, line].slice(-MAX_CONSOLE_LINES));
+  // Keys console lines, which shift position as the oldest are dropped
+  const nextConsoleLineId = useRef(0);
+  const appendConsoleLine = (line: Omit<ConsoleLine, "id">) => {
+    const id = nextConsoleLineId.current++;
+    setConsoleLines((current) => [...current, { id, ...line }].slice(-MAX_CONSOLE_LINES));
+  };
 
   useEffect(() => {
     return window.dashboardAPI.onDeviceLog((log) => {
@@ -358,7 +374,15 @@ const DeviceTab = (props: DeviceTabProps) => {
       {/* Console */}
       <div style={{ display: "flex", flexDirection: "column", gap: "8px", width: "100%", flex: 1, minHeight: 0 }}>
         <p style={{ marginBottom: "0px" }}>Console</p>
-        <TextArea style={{ backgroundColor: "black", color: "white", fontFamily: "monospace", fontSize: "10px", flex: 1, minHeight: "240px", width: "100%", resize: "none" }} value={consoleLines.join("\n")} placeholder={"Connect to this device to see logs"} inputRef={consoleRef} onScroll={onConsoleScroll} readOnly />
+        <div ref={consoleRef} onScroll={onConsoleScroll} style={{ backgroundColor: "black", color: Colors.WHITE, fontFamily: "monospace", fontSize: "10px", flex: 1, minHeight: "240px", width: "100%", padding: "6px 10px", borderRadius: "2px", overflowY: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+          {consoleLines.length === 0 && <span style={{ color: Colors.GRAY3 }}>Connect to this device to see logs</span>}
+          {consoleLines.map(({ id, header, message, color }) => (
+            <div key={id} style={{ color }}>
+              <b>{header}</b>
+              {message}
+            </div>
+          ))}
+        </div>
       </div>
 
       <ProtocolEditDialog

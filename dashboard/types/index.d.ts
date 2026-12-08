@@ -56,7 +56,7 @@ export type DeviceUpdate = {
 
 export type DeviceLog = {
   id: Device["id"];
-  level: "trace" | "debug" | "info" | "warning" | "error" | "critical";
+  level: "trace" | "debug" | "info" | "success" | "warning" | "error" | "critical";
   timestamp: number;
   message: string;
 };

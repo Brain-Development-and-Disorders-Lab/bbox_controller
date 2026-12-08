@@ -33,6 +33,11 @@ public:
         std::lock_guard lock(mutex_);
         failingSwitchOffs_ = count;
     }
+    /// Makes every attempt to switch an output on fail, or succeed again
+    void failSwitchOns(bool fail) {
+        std::lock_guard lock(mutex_);
+        failingSwitchOns_ = fail;
+    }
     /// Queues an edge for the next `readEdges()`
     void addEdge(Input input, bool active, Clock::time_point time) {
         std::lock_guard lock(mutex_);
@@ -46,6 +51,7 @@ private:
     std::array<bool, kOutputCount> pins_{};
     int setOutputCalls_ = 0;
     int failingSwitchOffs_ = 0;
+    bool failingSwitchOns_ = false;
     std::vector<InputEdge> edges_;
 };
 
@@ -70,6 +76,9 @@ public:
         hardware_->setOutputCalls_++;
         if (!on && hardware_->failingSwitchOffs_ > 0) {
             hardware_->failingSwitchOffs_--;
+            return false;
+        }
+        if (on && hardware_->failingSwitchOns_) {
             return false;
         }
         hardware_->pins_[static_cast<size_t>(output)] = on;

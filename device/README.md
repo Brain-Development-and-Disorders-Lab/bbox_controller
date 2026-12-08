@@ -91,14 +91,16 @@ These messages appear in the terminal and in the dashboard's *Console*.
 | `[GPIO] Unable to switch ... on` or `off` | Setting an output pin failed. A failed switch-off is retried every millisecond until it succeeds. Only the first failure is logged, so if outputs stop responding, check the water valve and lights by hand. |
 | `[Display] VSync is unavailable, stimulus times will be less accurate` | The first display's renderer does not support VSync. The main loop runs as fast as it can, and stimulus times are when frames were submitted rather than shown. |
 | `[Networking] Invalid message for command "..."` | A dashboard message had a field of the wrong type. The message is ignored. This points to a dashboard bug or an incompatible dashboard version. |
-| `[Storage] Unable to record trial N` or `Unable to close the session` | Writing session data failed. The session continues, but that trial or the session's final settings are missing from the files. |
-| `[Session] No active trial, stopping the session` | A trial failed to start. The session is stopped and saved. |
+| `[Storage] Unable to record trial N` | Writing a trial to the session files failed, usually because the disk is full. The session continues, but that trial is missing from the files, and so is every later trial until the session ends. Stop the session and free space. |
+| `[Storage] Session in ... was not saved completely` or `Unable to close the session` | Closing the session files failed. Trials already written are kept, but the final settings (end time, end state, and totals) may be missing. |
+| `[Session] Unable to start the first trial` | The session's first trial failed to start. The session is recorded as stopped. |
+| `[Session] No active trial, stopping the session` | A later trial failed to start. The session is stopped and saved. |
 | `Unhandled error in the main loop` | An unexpected error stopped the device. It shut down normally, switching every output off, and exited with code 1. The rest of the message describes the error. |
 | `Invalid name` | The `--name` value is not 8 to 32 characters of letters, digits, `_`, or `-`. |
 | `[Session] A subject is required to start a session` | The `session_start` command had an empty subject. |
 | `[Session] Timeline item "..." (training stage N) is not implemented on the device` | The protocol uses a training stage with no implementation. See [Trials](src/session/trials/README.md). |
-| `[Session] Invalid protocol` | The protocol sent by the dashboard is missing a required field or has the wrong format or version. |
-| `[Storage] Unable to create` or `Unable to write session files` | The data folder `~/bbox_data` cannot be written. Check permissions and free space. |
+| `[Session] Invalid protocol` | The protocol sent by the dashboard is missing a required field, has the wrong format or version, or has a value out of range: a negative duration, a minimum above its maximum, or `valve_open_ms` above 10,000 ms. |
+| `[Storage] Unable to create`, `Unable to write session files`, or `Unable to write ..._bbox_taskSettings.raw.json` | The data folder `~/bbox_data` cannot be written. Check permissions and free space. |
 | `[Storage] Skipping ... until its session ends` | Data sync skipped the session that is currently recording. Sync again after it ends. |
 
 ## Source Layout
@@ -106,7 +108,7 @@ These messages appear in the terminal and in the dashboard's *Console*.
 ```text
 src/
 ├── main.cpp                Logging setup and command-line arguments
-├── application.{h,cpp}     Main loop, dashboard commands, data sync
+├── application.{h,cpp}     Main loop, dashboard commands, and messages to dashboards
 ├── version.h               Device software version
 ├── platform.h              Whether the build simulates the hardware
 ├── timing.h                The clock used for every recorded time

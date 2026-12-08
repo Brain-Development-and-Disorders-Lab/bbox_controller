@@ -123,7 +123,7 @@ These functions fill in the trial's IBL trials columns. Call them as the events 
 
 A press is accepted one debounce period after its last edge, so a press that began just before the go cue can be seen after it. Compare `pressedAt()` with the time `goCue()` returned to ignore such presses, as `Stage01Trial` does.
 
-A training trial with no call to `respond()` is recorded with `choice` 0 (no-go). Only the first feedback in a trial sets `feedback_times` and `feedbackType`. A trial counts as correct in the session statistics when its `feedbackType` is 1.
+A training trial with no call to `respond()` is recorded with `choice` 0 (no-go). Only the first feedback in a trial sets `feedback_times` and `feedbackType`. A trial counts in the session statistics once it calls `complete()`, and as correct when its `feedbackType` is 1. A trial interrupted by stopping the session is recorded but not counted.
 
 ### Parameters and Timing
 

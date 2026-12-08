@@ -61,8 +61,8 @@ For each trial:
 
 | Counter | Counts |
 | --- | --- |
-| `n_trials` | Finished training trials. Intervals are not counted. |
-| `n_correct_trials` | Training trials with `feedbackType` 1 |
+| `n_trials` | Training trials that completed (the trial called `complete()`). Intervals, and a trial interrupted by stopping the session, are recorded but not counted. |
+| `n_correct_trials` | Counted trials with `feedbackType` 1 |
 | `n_nose_pokes`, `n_left_lever_presses`, `n_right_lever_presses` | Every activation of that input during the session, including during intervals |
 | `n_rewards` | `deliverWater()` calls |
 

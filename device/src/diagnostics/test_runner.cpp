@@ -59,7 +59,12 @@ void TestRunner::start(const std::string& test, int durationMs) {
         // GPIO outputs are pulsed, so they switch off at the end of the duration rather than at the next frame. This
         // matters for the water valve, whose open time sets the volume delivered.
         for (const Output output : definition->outputs) {
-            gpio_.pulse(output, duration);
+            if (!gpio_.pulse(output, duration)) {
+                // Switches off any output of the test already on
+                stop(*definition);
+                reject(test, fmt::format("unable to switch on {}", kOutputNames[static_cast<size_t>(output)]));
+                return;
+            }
         }
         if (definition->kind == Kind::Display) {
             displays_.setTestPattern(true);

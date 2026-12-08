@@ -127,7 +127,7 @@ The `device_info` message reports the name, version, whether the device is simul
 | `test_water_delivery` | Output | Water valve on for `parameter` ms |
 | `test_led_levers` | Output | Both lever lights on for `parameter` ms |
 | `test_led_port` | Output | Nose light on for `parameter` ms |
-| `test_displays` | Output | Every display filled white for `parameter` ms |
+| `test_displays` | Display | Every display filled white for `parameter` ms |
 | `test_input_levers` | Input | Passes once each lever has been activated (not necessarily together). Fails after 10 s. |
 | `test_input_ir` | Input | Passes once the nose poke is activated. Fails after 10 s. |
 

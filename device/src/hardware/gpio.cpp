@@ -109,18 +109,19 @@ void Gpio::write(Output output, bool on) {
     }
 }
 
-void Gpio::pulse(Output output, Clock::duration duration) {
+bool Gpio::pulse(Output output, Clock::duration duration) {
     std::lock_guard lock(mutex_);
     if (!opened_) {
-        return;
+        return false;
     }
     const auto switchedOn = apply(output, true);
     if (!switchedOn) {
-        return;
+        return false;
     }
     // Timed from the switch-on, so the output is on for `duration` regardless of how long the write took
     pulseEnds_[static_cast<size_t>(output)] = *switchedOn + duration;
     startPulseThread();
+    return true;
 }
 
 void Gpio::startPulseThread() {

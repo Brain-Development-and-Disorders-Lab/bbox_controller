@@ -166,15 +166,16 @@ void Application::handleMessage(const nlohmann::json& message) {
         command = message.value("command", "");
 
         if (command == "session_start") {
+            Protocol protocol;
             try {
-                const auto& data = message.at("protocol");
-                Protocol protocol = parseProtocol(data);
-                // A test would otherwise drive outputs the trials use, and be recorded in the trial data
-                tests_.cancelAll();
-                session_.start(std::move(protocol), message.value("subject", ""));
+                protocol = parseProtocol(message.at("protocol"));
             } catch (const std::exception& error) {
                 spdlog::error("[Session] Invalid protocol: {}", error.what());
+                return;
             }
+            // A test would otherwise drive outputs the trials use, and be recorded in the trial data
+            tests_.cancelAll();
+            session_.start(std::move(protocol), message.value("subject", ""));
         } else if (command == "session_stop") {
             session_.stop();
         } else if (command == "data_sync") {

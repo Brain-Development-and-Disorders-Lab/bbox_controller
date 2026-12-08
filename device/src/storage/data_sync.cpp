@@ -46,12 +46,9 @@ void DataSync::update() {
             continue;
         }
         bytes += contents->size();
-        try {
-            send_({{"type", "data_file"}, {"name", name}, {"contents", *contents}});
-            sent_++;
-        } catch (const nlohmann::json::exception& error) {
-            spdlog::error("[Storage] Unable to send {}: {}", name, error.what());
-        }
+        // Invalid UTF-8 in the contents is replaced when the message is serialized, see `DeviceServer::broadcast()`
+        send_({{"type", "data_file"}, {"name", name}, {"contents", *contents}});
+        sent_++;
     }
 
     if (pending_.empty()) {

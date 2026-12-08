@@ -24,6 +24,7 @@ public:
     /// @return False if any file can't be written
     bool open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol);
     /// Appends a trial to the task data and trials table, flushed immediately
+    /// @throws std::runtime_error if either file could not be written, e.g. the disk is full
     void writeTrial(const TrialRecord& record);
     /// Records the end time, final state, and totals, then closes the files
     /// @param state `Completed` or `Stopped`
@@ -36,7 +37,8 @@ public:
 
 private:
     /// Rewrites the task settings file from `settings_`
-    void writeSettings();
+    /// @return False if it could not be written, the reason is logged
+    bool writeSettings();
 
     bool active_ = false;
     std::filesystem::path directory_;

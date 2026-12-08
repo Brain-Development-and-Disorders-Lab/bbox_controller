@@ -50,7 +50,8 @@ public:
     /// until it succeeds.
     void write(Output output, bool on);
     /// Switches an output on, and off again once `duration` has passed
-    void pulse(Output output, Clock::duration duration);
+    /// @return False if the output could not be switched on, or `open()` has not succeeded
+    bool pulse(Output output, Clock::duration duration);
     /// True until a pulse on `output` has ended
     bool pulsing(Output output) const;
     /// Switches every output off, cancelling any pulses

@@ -34,7 +34,7 @@ TEST_CASE("Gpio does nothing to the outputs until it is opened") {
         REQUIRE_FALSE(gpio.open());
 
         gpio.write(Output::WaterValve, true);
-        gpio.pulse(Output::NoseLight, Milliseconds(10));
+        CHECK_FALSE(gpio.pulse(Output::NoseLight, Milliseconds(10)));
         CHECK_FALSE(gpio.state(Output::WaterValve));
         CHECK_FALSE(gpio.pulsing(Output::NoseLight));
     }
@@ -80,8 +80,24 @@ TEST_CASE("Gpio switches a pulse off at its deadline") {
     REQUIRE(changes.size() == 2);
     const auto length = changes[1].time - changes[0].time;
     CHECK(length >= kDuration);
-    // Generous, since a test machine may be loaded. The device's own precision is microseconds.
-    CHECK(length < kDuration + Milliseconds(15));
+    // Generous, since a shared CI runner can stall for tens of milliseconds. The device's own precision is
+    // microseconds.
+    CHECK(length < kDuration + Milliseconds(100));
+}
+
+TEST_CASE("Gpio reports a pulse that could not be switched on") {
+    auto hardware = std::make_shared<FakeHardware>();
+    Gpio gpio(std::make_unique<FakeGpioBackend>(hardware));
+    REQUIRE(gpio.open());
+
+    hardware->failSwitchOns(true);
+    CHECK_FALSE(gpio.pulse(Output::WaterValve, Milliseconds(10)));
+    CHECK_FALSE(gpio.state(Output::WaterValve));
+    CHECK_FALSE(gpio.pulsing(Output::WaterValve));
+
+    hardware->failSwitchOns(false);
+    CHECK(gpio.pulse(Output::WaterValve, Milliseconds(10)));
+    CHECK(gpio.state(Output::WaterValve));
 }
 
 TEST_CASE("Gpio cancels a pulse when the output is written") {

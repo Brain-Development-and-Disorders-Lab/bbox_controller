@@ -45,7 +45,15 @@ bool SessionRunner::start(Protocol protocol, std::string subject) {
 
     // Only stimuli are shown while running
     displays_.setMessageVisible(false);
-    startTrial();
+    try {
+        startTrial();
+    } catch (const std::exception& error) {
+        // Recorded as a stopped session, so its files are closed and the dashboard is told
+        spdlog::error("[Session] Unable to start the first trial: {}", error.what());
+        trial_.reset();
+        finish(SessionState::Stopped);
+        return false;
+    }
     return true;
 }
 
@@ -54,8 +62,10 @@ void SessionRunner::stop() {
         return;
     }
     spdlog::info("[Session] Stopped \"{}\"", protocol_->name);
-    // The interrupted trial is still recorded, it ends now
-    finishTrial();
+    // The interrupted trial is still recorded, it ends now. There is none if starting it failed.
+    if (trial_) {
+        finishTrial();
+    }
     finish(SessionState::Stopped);
 }
 

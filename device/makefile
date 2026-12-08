@@ -126,7 +126,8 @@ pi-trixie pi-bookworm: pi-%:
 TEST_DIR := $(BUILD_DIR)/test
 DOCTEST_DIR := third_party/doctest
 TEST_SRCS := $(wildcard tests/*.cpp) $(SRC_DIR)/hardware/gpio.cpp $(SRC_DIR)/session/protocol.cpp \
-             $(SRC_DIR)/session/session_writer.cpp $(SRC_DIR)/storage/storage.cpp $(SRC_DIR)/storage/data_sync.cpp
+             $(SRC_DIR)/session/session_writer.cpp $(SRC_DIR)/storage/storage.cpp $(SRC_DIR)/storage/data_sync.cpp \
+             $(SRC_DIR)/network/device_name.cpp
 TEST_OBJS := $(TEST_SRCS:%.cpp=$(TEST_DIR)/obj/%.o)
 
 .PHONY: test

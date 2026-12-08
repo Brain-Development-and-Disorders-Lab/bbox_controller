@@ -154,3 +154,11 @@ TEST_CASE("DataSync completes with nothing to send") {
     CHECK(recorder.files().empty());
     CHECK(recorder.completed());
 }
+
+TEST_CASE("Storage creates its root, so free space can be read before the first session") {
+    TemporaryRoot root;
+    const fs::path dataRoot = root.path / "home" / "bbox_data";
+    const Storage storage(dataRoot);
+    CHECK(fs::is_directory(dataRoot));
+    CHECK(storage.list().empty());
+}

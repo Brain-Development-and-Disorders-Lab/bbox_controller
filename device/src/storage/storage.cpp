@@ -20,6 +20,12 @@ namespace {
 Storage::Storage() : Storage(defaultRoot()) {}
 
 Storage::Storage(std::filesystem::path root) : root_(std::move(root)) {
+    // Created now rather than by the first session, so its free space can be reported to dashboards
+    std::error_code error;
+    std::filesystem::create_directories(root_, error);
+    if (error) {
+        spdlog::warn("[Storage] Unable to create the data root {}: {}", root_.string(), error.message());
+    }
     spdlog::info("[Storage] Data root: {}", root_.string());
 }
 

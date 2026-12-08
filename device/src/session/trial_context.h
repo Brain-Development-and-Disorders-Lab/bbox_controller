@@ -109,7 +109,7 @@ private:
     /// Records the input changes from the last `Gpio::poll()`, output changes, and the times of stimuli presented
     /// since the last call. Call once per frame, before updating the trial.
     void sample();
-    /// Resets the hardware, closes the trial's record, and counts it in the statistics
+    /// Resets the hardware, closes the trial's record, and counts it in the statistics if it completed
     /// @return The completed record, the context is left empty until the next `begin()`
     TrialRecord finish();
     /// Switches everything off and clears the displays

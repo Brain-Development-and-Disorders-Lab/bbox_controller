@@ -15,7 +15,7 @@ The device runs a WebSocket server, on port `8765` by default, and the dashboard
 
 | Command | Fields | Description |
 | --- | --- | --- |
-| `session_start` | `subject` (string), `protocol` (protocol file object) | Starts a session. A running session is stopped first. The device replies with `session_state`, or logs an error if the subject is empty, the protocol is invalid, a trial is not implemented, or the session files cannot be created. |
+| `session_start` | `subject` (string), `protocol` (protocol file object) | Starts a session. The device first checks the protocol, the subject, and that every timeline item is implemented. If any check fails it logs an error, sends no reply, and leaves a running session running. Otherwise it stops any running session, which sends that session's final `session_state`, then creates the session files and sends `session_state` as the first trial starts. If the files cannot be created it logs an error and the new session does not start. |
 | `session_stop` | None | Stops the running session. The trial in progress is recorded. |
 | `data_sync` | `exclude` (array of strings) | Requests every data file not named in `exclude`. Names are paths relative to the device's data folder, such as `Subjects/M001/2026-10-22/001/alf/_ibl_trials.table.csv`. The device replies with `data_file` messages followed by `data_sync_complete`. |
 | `test_water_delivery` | `parameter` (integer, ms) | Opens the water valve for `parameter` milliseconds |
@@ -37,7 +37,7 @@ Sending a test command while that test is running restarts it. Output test durat
 | `input_state` | `state` | The state of every input and output, as an object of booleans keyed `left_lever`, `right_lever`, `nose_poke`, `left_lever_light`, `right_lever_light`, `nose_light`, and `water_valve`. Sent when any of them changes. |
 | `session_state` | `state`, `protocol_name`, `subject`, `session_path`, `session_elapsed_ms`, `trial`, `statistics` | The session's progress. Sent when a trial starts, when statistics change, and when the session ends. See below. |
 | `data_file` | `name`, `contents` | One data file, in reply to `data_sync`. `name` is its path relative to the data folder, and `contents` is the file's text. |
-| `data_sync_complete` | `error` (optional) | All files for a `data_sync` have been sent |
+| `data_sync_complete` | `error` (optional) | All files for a `data_sync` have been sent. The dashboard reports the sync as failed if `error` is present. The device does not currently send it. |
 
 #### `session_state` Fields
 

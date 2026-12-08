@@ -220,8 +220,9 @@ TrialRecord TrialContext::finish() {
         record_.stimOffTime = record_.endTime;
     }
 
-    // Intervals aren't counted as trials in the statistics, but are recorded like any other
-    if (record_.type == TrialType::Training) {
+    // Only training trials that finished on their own are counted. Intervals, and a trial interrupted by stopping the
+    // session, are recorded like any other but not counted.
+    if (record_.type == TrialType::Training && completed_) {
         statistics_.n_trials++;
         if (record_.feedbackType == Feedback::Reward) {
             statistics_.n_correct_trials++;

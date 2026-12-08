@@ -1,9 +1,12 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include <signal.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include <doctest/doctest.h>
@@ -211,4 +214,29 @@ TEST_CASE("SessionWriter numbers sessions past folders that are not sessions") {
     REQUIRE(writer.open(root.path, "M001", protocol()));
     CHECK(writer.sessionPath().substr(writer.sessionPath().size() - 4) == "/002");
     writer.close(SessionState::Completed, {});
+}
+
+TEST_CASE("SessionWriter reports a trial it could not write") {
+    TemporaryRoot root;
+    SessionWriter writer;
+    REQUIRE(writer.open(root.path, "M001", protocol()));
+
+    // A file size limit stands in for a full disk: writes past it fail with EFBIG instead of raising SIGXFSZ
+    rlimit original{};
+    REQUIRE(getrlimit(RLIMIT_FSIZE, &original) == 0);
+    const auto previousHandler = signal(SIGXFSZ, SIG_IGN);
+    rlimit limited = original;
+    limited.rlim_cur = 4096;
+    REQUIRE(setrlimit(RLIMIT_FSIZE, &limited) == 0);
+
+    TrialRecord large = rewardedTrial();
+    large.stimuli = nlohmann::json::array();
+    for (int i = 0; i < 200; i++) {
+        large.stimuli.push_back({{"action", "fill"}, {"padding", std::string(64, 'x')}});
+    }
+    CHECK_THROWS_AS(writer.writeTrial(large), std::runtime_error);
+
+    setrlimit(RLIMIT_FSIZE, &original);
+    signal(SIGXFSZ, previousHandler);
+    writer.close(SessionState::Stopped, {});
 }

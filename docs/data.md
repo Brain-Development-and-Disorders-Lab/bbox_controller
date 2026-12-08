@@ -90,5 +90,5 @@ Behavior to be aware of:
 * The dashboard abandons the sync if 30 seconds pass without a message from the device, or if the device disconnects.
 * Only one sync per device can run at a time.
 * `data_file` messages are broadcast, so other connected dashboards also receive them and ignore them.
-* A file that is not valid UTF-8 cannot be encoded into the message. The device logs the error and skips it.
+* `contents` is a JSON string, so bytes in a file that are not valid UTF-8 are sent as U+FFFD replacement characters. Session files are text, so this only affects files placed in the data folder by other means.
 * The device never deletes its own copies.

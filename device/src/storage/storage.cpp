@@ -20,7 +20,7 @@ namespace {
 Storage::Storage() : Storage(defaultRoot()) {}
 
 Storage::Storage(std::filesystem::path root) : root_(std::move(root)) {
-    // Created at start-up. Its free space is reported to dashboards before the first session.
+    // Created at start-up. Its free space is reported to dashboards.
     std::error_code error;
     std::filesystem::create_directories(root_, error);
     if (error) {
@@ -38,7 +38,7 @@ std::vector<std::string> Storage::list() const {
             names.push_back(std::filesystem::relative(it->path(), root_).generic_string());
         }
     }
-    // Directory order is unspecified. Sorted, sessions are listed by subject, then date, then number.
+    // Directory order is unspecified. Sorting lists sessions by subject, then date, then number.
     std::sort(names.begin(), names.end());
     return names;
 }

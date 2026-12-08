@@ -28,7 +28,7 @@ namespace {
         return control.keyName ? std::string(control.keyName) : "";
     }
 
-    // SDL has no circle primitive, so draw the indicator as a triangle fan
+    // Draws the indicator as a triangle fan, as SDL has no circle primitive
     void fillCircle(SDL_Renderer* renderer, float cx, float cy, float radius, SDL_FColor color) {
         std::vector<SDL_Vertex> vertices;
         std::vector<int> indices;
@@ -51,7 +51,7 @@ void drawStatusView(SDL_Renderer* renderer, TextRenderer& text, const Gpio& gpio
     const float dotRadius = kDotRadius * scale;
     const float gap = kColumnGap * scale;
 
-    // Size the columns to fit the widest label and key hint
+    // Column widths are those of the widest label and key hint
     float labelWidth = 0.0f;
     float keyWidth = 0.0f;
     for (const Control& control : kControls) {

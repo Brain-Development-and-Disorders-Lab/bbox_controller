@@ -12,7 +12,7 @@ void DataSync::start(const std::vector<std::string>& exclude, const std::string&
         spdlog::warn("[Storage] Restarting the data sync, {} file(s) were not sent", pending_.size());
     }
 
-    // Files of a session still being recorded are left for the next sync, since the dashboard never overwrites
+    // Files of a session being recorded are left for a later sync. The dashboard does not overwrite files it has.
     if (!activeSession.empty()) {
         spdlog::warn("[Storage] Skipping {} until its session ends", activeSession);
     }

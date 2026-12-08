@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
-// Returns an unsubscribe function, so components can listen to a channel independently
+// Registers a listener on `channel` and returns a function that removes it
 const subscribe = (channel, callback) => {
   const listener = (_event, payload) => callback(payload);
   ipcRenderer.on(channel, listener);

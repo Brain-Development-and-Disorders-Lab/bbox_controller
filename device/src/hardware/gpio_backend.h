@@ -8,8 +8,8 @@
 // The platform-specific part of `Gpio`: claiming the hardware, reading input edges, and setting output pins.
 // Debouncing, pulses, and the output log are handled by `Gpio`, the same on every platform.
 //
-// `Gpio` calls every method with its lock held, from the main thread or its pulse thread, so a backend needs no
-// locking of its own.
+// `Gpio` calls every method with its lock held, from the main thread or its pulse thread. A backend has no locking of
+// its own.
 class GpioBackend {
 public:
     virtual ~GpioBackend() = default;
@@ -24,6 +24,6 @@ public:
     /// @return False if the pin couldn't be set, the reason is logged
     virtual bool setOutput(Output output, bool on) = 0;
     /// How long an edge can be timestamped before `readEdges()` returns it. `Gpio` settles changes this long before
-    /// each poll so such an edge is not missed.
+    /// each poll.
     virtual Clock::duration edgeLatency() const { return {}; }
 };

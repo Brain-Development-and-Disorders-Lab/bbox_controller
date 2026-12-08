@@ -8,9 +8,8 @@ namespace {
     constexpr Milliseconds kPulseRetry{1};
     /// Once the pulse thread has stopped (during destruction), a failed switch-off is retried in place this many times
     constexpr int kStoppedRetries = 100;
-    /// Long timed waits can wake several milliseconds late (measured up to 5 ms for a 20 ms wait on macOS and in a
-    /// Linux VM), while waits of 1 ms or less wake within about 0.3 ms. While a pulse is active the thread waits in
-    /// steps of at most `kPulseStep`. A pulse ends within about 0.3 ms of its deadline.
+    /// Longest single wait of the pulse thread while a pulse is active. Long timed waits can wake several milliseconds
+    /// late, while waits of 1 ms or less wake within about 0.3 ms. A pulse ends within about 0.3 ms of its deadline.
     constexpr Milliseconds kPulseStep{1};
 }
 
@@ -51,12 +50,12 @@ void Gpio::poll() {
     Clock::time_point settleTime;
     {
         std::lock_guard lock(mutex_);
-        // Taken before reading, so every edge up to `settleTime` (allowing for the backend's edge latency) is read
+        // Taken before reading. Every edge up to `settleTime`, allowing for the backend's edge latency, is read.
         settleTime = Clock::now() - backend_->edgeLatency();
         backend_->readEdges(edges_);
     }
 
-    // An edge can complete the change before it, so changes are accepted while adding edges as well as after
+    // An edge can complete the change before it. Changes are accepted while adding edges and after.
     inputChanges_.clear();
     for (const InputChange& edge : edges_) {
         Debouncer& debouncer = debouncers_[static_cast<size_t>(edge.input)];
@@ -78,7 +77,7 @@ bool Gpio::state(Output output) const {
 
 void Gpio::write(Output output, bool on) {
     std::lock_guard lock(mutex_);
-    // Without the hardware there is nothing to switch, and a switch-off would be retried until shutdown gives up
+    // Before `open()` succeeds there is nothing to switch
     if (!opened_) {
         return;
     }
@@ -88,8 +87,7 @@ void Gpio::write(Output output, bool on) {
         return;
     }
 
-    // A failed switch-off is retried until it succeeds, so a valve is never left open by a transient error. `pulsing()`
-    // stays true until then.
+    // A failed switch-off is retried until it succeeds. `pulsing()` stays true until then.
     if (!stopping_) {
         pulseEnds_[i] = Clock::now() + kPulseRetry;
         startPulseThread();
@@ -112,7 +110,7 @@ bool Gpio::pulse(Output output, Clock::duration duration) {
     if (!switchedOn) {
         return false;
     }
-    // Timed from the switch-on, so the output is on for `duration` regardless of how long the write took
+    // Timed from the switch-on. The output is on for `duration` regardless of how long the write took.
     pulseEnds_[static_cast<size_t>(output)] = *switchedOn + duration;
     startPulseThread();
     return true;
@@ -183,7 +181,7 @@ void Gpio::runPulses() {
         const Clock::time_point end = now;
         for (size_t i = 0; i < kOutputCount; i++) {
             if (pulseEnds_[i] && end >= *pulseEnds_[i]) {
-                // A failed switch-off is retried, so a valve is never left open by a transient error
+                // A failed switch-off is retried at the next `kPulseRetry`
                 if (apply(static_cast<Output>(i), false)) {
                     pulseEnds_[i].reset();
                 } else {

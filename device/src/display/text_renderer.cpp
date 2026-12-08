@@ -60,7 +60,7 @@ SDL_FPoint TextRenderer::measure(const std::string& text, TextStyle style) {
 }
 
 void TextRenderer::draw(const std::string& text, TextStyle style, float x, float y, SDL_Color color) {
-    // Glyphs are cached by the text engine, so creating a text object per draw is cheap
+    // The text engine caches glyphs. A text object is created per draw.
     TTF_Text* ttfText = TTF_CreateText(engine_, fonts_[static_cast<size_t>(style)], text.c_str(), text.size());
     if (!ttfText) {
         return;

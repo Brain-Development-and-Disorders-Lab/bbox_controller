@@ -1,18 +1,25 @@
 #include "storage/storage.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 #include <spdlog/spdlog.h>
 
 namespace {
     constexpr const char* kRootName = "bbox_data";
+
+    std::filesystem::path defaultRoot() {
+        const char* home = std::getenv("HOME");
+        return home ? std::filesystem::path(home) / kRootName : std::filesystem::current_path() / kRootName;
+    }
 }
 
-Storage::Storage() {
-    const char* home = std::getenv("HOME");
-    root_ = home ? std::filesystem::path(home) / kRootName : std::filesystem::current_path() / kRootName;
+Storage::Storage() : Storage(defaultRoot()) {}
+
+Storage::Storage(std::filesystem::path root) : root_(std::move(root)) {
     spdlog::info("[Storage] Data root: {}", root_.string());
 }
 
@@ -25,6 +32,8 @@ std::vector<std::string> Storage::list() const {
             names.push_back(std::filesystem::relative(it->path(), root_).generic_string());
         }
     }
+    // Directory order is unspecified. Sorted, sessions are listed by subject, then date, then number.
+    std::sort(names.begin(), names.end());
     return names;
 }
 

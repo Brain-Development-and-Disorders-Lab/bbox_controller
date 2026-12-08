@@ -108,6 +108,7 @@ src/
 ├── main.cpp                Logging setup and command-line arguments
 ├── application.{h,cpp}     Main loop, dashboard commands, data sync
 ├── version.h               Device software version
+├── platform.h              Whether the build simulates the hardware
 ├── timing.h                The clock used for every recorded time
 ├── diagnostics/            Hardware tests requested from the dashboard
 ├── display/                Stimulus display windows and text rendering
@@ -115,12 +116,12 @@ src/
 ├── network/                WebSocket server, log forwarding, device name, and Wi-Fi access point
 ├── session/                Protocol parsing, session running, data recording
 │   └── trials/             Trial implementations
-├── simulation/             Simulation banner, status panel, and key bindings
-└── storage/                Data root and file listing for data sync
+├── simulation/             Simulator: key bindings, simulation banner, and status panel
+└── storage/                Data root, and data sync to the dashboard
 tests/                      Unit tests (doctest), with a fake GPIO backend
 ```
 
-The main loop in `Application::run()` runs once per display frame. Each frame it handles window and keyboard events, reads the inputs, handles commands received from dashboards, updates hardware tests and the active session, sends input changes to dashboards, and draws the displays.
+The main loop in `Application::run()` runs once per display frame. Each frame it handles window and keyboard events, reads the inputs, handles commands received from dashboards, updates hardware tests and the active session, sends the next files of a data sync, sends input changes to dashboards, and draws the displays.
 
 ## Extending the Device
 
@@ -136,7 +137,7 @@ Commands from the dashboard are handled in `Application::handleMessage()` in [sr
 2. Add the command name to [shared/commands.json](../shared/commands.json).
 3. Document the command and any reply in [shared/README.md](../shared/README.md).
 
-Hardware tests are added in `TestRunner::start()` in [src/diagnostics/test_runner.cpp](src/diagnostics/test_runner.cpp). Output tests switch an output on for the duration sent by the dashboard. Input tests wait up to 10 seconds for an input to be triggered.
+Hardware tests are added in [src/diagnostics/test_runner.cpp](src/diagnostics/test_runner.cpp): the name in `kTests`, and a branch in `TestRunner::start()`. Output tests switch an output on for the duration sent by the dashboard. Input tests wait up to 10 seconds for an input to be triggered.
 
 ### Messages to the Dashboard
 

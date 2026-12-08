@@ -11,10 +11,12 @@ class Storage {
 public:
     /// Uses `~/bbox_data`, or `bbox_data` in the working directory if `HOME` isn't set
     Storage();
+    /// Uses `root`, e.g. a temporary folder in tests
+    explicit Storage(std::filesystem::path root);
 
     const std::filesystem::path& root() const { return root_; }
 
-    /// Every file under the root, as `/`-separated paths relative to it
+    /// Every file under the root, as `/`-separated paths relative to it, sorted
     std::vector<std::string> list() const;
 
     /// Contents of a file named as by `list()`, empty if it can't be read

@@ -80,7 +80,7 @@ Times have six decimal places. Text columns are quoted.
 
 1. The dashboard lists every file under `<data directory>/Subjects/`, as paths relative to the data directory.
 2. It sends `data_sync` with that list as `exclude`.
-3. The device lists every file under its data root, skips those named in `exclude` and those inside the session currently being recorded, and sends each remaining file as a `data_file` message containing the whole file as a string. It then sends `data_sync_complete`.
+3. The device lists every file under its data root in sorted order, skips those named in `exclude` and those inside the session currently being recorded, and sends each remaining file as a `data_file` message containing the whole file as a string. It then sends `data_sync_complete`. Files are sent from the main loop, up to 256 KiB per frame and at least one file, so a large sync does not delay input handling, a running session, or the displays. A `data_sync` received while one is in progress restarts it with the new `exclude` list.
 4. The dashboard writes each file to the same relative path under its data directory. It rejects paths that resolve outside the data directory and never overwrites an existing file.
 5. The dashboard reports how many files were written and lists any that failed.
 

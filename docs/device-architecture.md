@@ -22,9 +22,10 @@ The device application in `device/src/`. Session running is covered in [Sessions
 3. Handles every command received since the last iteration.
 4. Updates hardware tests.
 5. Updates the active session.
-6. Sends `device_info` and `session_state` if the number of connections has changed, and updates the on-screen connection message.
-7. Sends `input_state` if anything changed. It is also sent after a connection change.
-8. Draws every display.
+6. Sends the next files of a data sync in progress (see [Data](data.md#data-sync)).
+7. Sends `device_info` and `session_state` if the number of connections has changed, and updates the on-screen connection message.
+8. Sends `input_state` if anything changed. It is also sent after a connection change.
+9. Draws every display.
 
 Rendering uses VSync on the first display, so the loop runs once per display refresh. A warning is logged if VSync is unavailable. The frame rate does not limit the precision of recorded times: input changes, output changes, and stimuli are each timed when they happened, not when the loop handled them (see [Hardware](#hardware) and [Displays](#displays)). Pressing `Esc`, closing a simulator window, or sending the process `SIGINT`, `SIGTERM`, or `SIGHUP` stops any running session (recording it), switches all outputs off, stops the server, and closes the displays. An unhandled error in the main loop takes the same shutdown path and exits with code 1. A dashboard message with a field of the wrong type is logged and dropped. `SIGKILL` and crashes cannot be handled, and GPIO lines then keep their last value.
 
@@ -113,7 +114,7 @@ The `device_info` message reports the name, version, whether the device is simul
 | --- | --- |
 | `session_start` | `parseProtocol()` then `SessionRunner::start()`. Parse errors are logged as `Invalid protocol`. |
 | `session_stop` | `SessionRunner::stop()`. Ignored if no session is running. |
-| `data_sync` | `Application::syncData()`. See [Data](data.md#data-sync). |
+| `data_sync` | `DataSync::start()` in `storage/data_sync.cpp`, which sends the files over the following frames. See [Data](data.md#data-sync). |
 | A `test_*` command | `TestRunner::start()`, or reported `failed` if a session is running |
 | Anything else | A warning is logged. |
 
@@ -136,7 +137,7 @@ The `device_info` message reports the name, version, whether the device is simul
 
 ## Simulation
 
-On the macOS build, `simulation/` draws an orange *Simulation Mode Active* banner on both windows and an input status panel on the left window. Holding a key sets a channel:
+Every build except the Pi build simulates the hardware: `kSimulated` in `platform.h` is true unless `TARGET_PI` is defined. `Application` then creates a `Simulator` (`simulation/simulator.h`) around the `SimulatedGpioBackend`. It maps keys to channels, and draws an orange *Simulation Mode Active* banner on both windows and an input status panel on the left window. Holding a key sets a channel:
 
 | Key | Channel |
 | --- | --- |

@@ -72,7 +72,7 @@ These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SD
    sudo apt update
    sudo apt install build-essential cmake git pkg-config curl \
      libdrm-dev libgbm-dev libegl-dev libgles-dev \
-     libwayland-dev libxkbcommon-dev wayland-protocols libx11-dev libxext-dev
+     libwayland-dev libxkbcommon-dev wayland-protocols libx11-dev libxext-dev libxrandr-dev
    ```
 
 2. Build and install SDL3. SDL_ttf requires SDL 3.2.6 or later.

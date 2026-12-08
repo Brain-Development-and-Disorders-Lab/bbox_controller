@@ -55,7 +55,8 @@ bool DisplayManager::open(bool simulate) {
     } else {
         spdlog::warn("[Display] Refresh rate is unknown, gratings assume {} Hz", refreshHz_);
     }
-    spdlog::info("[Display] Opened {} display(s), refreshing at {:.3f} Hz", displays_.size(), refreshHz_);
+    spdlog::info("[Display] Opened {} display(s) with the {} video driver, refreshing at {:.3f} Hz", displays_.size(),
+                 SDL_GetCurrentVideoDriver(), refreshHz_);
     return true;
 }
 
@@ -91,15 +92,35 @@ void DisplayManager::openHardware() {
         SDL_Rect bounds;
         SDL_GetDisplayBounds(ids[i], &bounds);
 
-        SDL_Window* window = SDL_CreateWindow("Behavior Box", bounds.w, bounds.h,
-                                              SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS);
+        // The display is set at creation, as Wayland ignores moving a window afterwards. Matching the display's size
+        // and pixel density avoids scaling.
+        const SDL_PropertiesID props = SDL_CreateProperties();
+        SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Behavior Box");
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(ids[i]));
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(ids[i]));
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, bounds.w);
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, bounds.h);
+        SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, true);
+        SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
+        SDL_Window* window = SDL_CreateWindowWithProperties(props);
+        SDL_DestroyProperties(props);
+
         SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
         if (!renderer) {
             spdlog::error("[Display] Failed to open display {}: {}", i, SDL_GetError());
             SDL_DestroyWindow(window);
             continue;
         }
-        SDL_SetWindowPosition(window, bounds.x, bounds.y);
+
+        int width = 0;
+        int height = 0;
+        SDL_GetCurrentRenderOutputSize(renderer, &width, &height);
+        const char* name = SDL_GetDisplayName(ids[i]);
+        spdlog::info("[Display] Display {} is \"{}\", {}x{} pixels", displays_.size() + 1, name ? name : "unknown",
+                     width, height);
+        if (SDL_GetDisplayForWindow(window) != ids[i]) {
+            spdlog::warn("[Display] Display {}'s window opened on another display", displays_.size() + 1);
+        }
         addDisplay(window, renderer);
     }
     SDL_free(ids);

@@ -111,13 +111,15 @@ $(MAC_DIR)/obj/third_party/%.o $(PI_DIR)/obj/third_party/%.o: WARNINGS :=
 # mounted source, with output in dist/pi-<os>. pi-bookworm sets BUNDLE_LOCAL_LIBS=1.
 DOCKER ?= docker
 DOCKER_PLATFORM := linux/arm64
+# Files compiled at once in the container, e.g. `make pi-trixie JOBS=8`
+JOBS ?= 1
 
 .PHONY: pi-trixie pi-bookworm
 pi-bookworm: DOCKER_MAKE_ARGS := BUNDLE_LOCAL_LIBS=1
 pi-trixie pi-bookworm: pi-%:
 	$(DOCKER) build --platform $(DOCKER_PLATFORM) -t bbox-device-build:$* -f docker/$*.dockerfile docker
 	$(DOCKER) run --rm --platform $(DOCKER_PLATFORM) --user "$$(id -u):$$(id -g)" -v "$(CURDIR)":/device \
-		bbox-device-build:$* make pi PI_DIR=$(BUILD_DIR)/pi-$* $(DOCKER_MAKE_ARGS)
+		bbox-device-build:$* make -j$(JOBS) pi PI_DIR=$(BUILD_DIR)/pi-$* $(DOCKER_MAKE_ARGS)
 
 # Unit tests, built for and run on the host. Only sources without SDL or libgpiod are tested, so no system
 # dependencies are needed.

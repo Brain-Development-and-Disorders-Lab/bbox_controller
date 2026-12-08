@@ -3,7 +3,6 @@
 #include <optional>
 
 #include "session/timer.h"
-#include "timing.h"
 #include "session/trial.h"
 
 // Training stage 01: after a random inter-trial interval both lever lights turn on (the go cue), and a press of either

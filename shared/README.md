@@ -46,7 +46,7 @@ Sending a test command while that test is running restarts it. Output test durat
 | `state` | `idle`, `running`, `completed`, or `stopped` |
 | `protocol_name` | Name of the protocol, empty before the first session |
 | `subject` | Subject of the session, empty before the first session |
-| `session_path` | The session's folder relative to the data folder, such as `Subjects/M001/2026-10-22/001`, empty before the first session |
+| `session_path` | The folder of the last session started, relative to the data folder, such as `Subjects/M001/2026-10-22/001`. Empty before the first session. A session that fails to start does not change it. |
 | `session_elapsed_ms` | Time since the session started, measured when the message was sent |
 | `trial` | While running, an object with `trial_num` (from 0), `item_id` (the timeline item's `id`), and `elapsed_ms`. Otherwise `null`. |
 | `statistics` | `n_trials`, `n_correct_trials`, `n_nose_pokes`, `n_left_lever_presses`, `n_right_lever_presses`, `n_rewards` |

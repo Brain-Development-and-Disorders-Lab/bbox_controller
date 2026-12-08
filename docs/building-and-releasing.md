@@ -175,6 +175,7 @@ Run from `device/`.
 
 * Every `.cpp` file under `src/` and IXWebSocket's sources are compiled with `g++ -std=c++17 -O2 -pthread`. First-party sources also get `-Wall -Wextra`, vendored sources and headers do not. New source files do not need adding to the makefile.
 * Object files are kept per target. A rebuild compiles only changed files. Every object depends on the makefile, so changing it rebuilds everything.
+* Add `-j<N>` to build `N` files at once, for example `make -j8 mac`. A first build compiles all of IXWebSocket and takes several minutes without it. For the Docker targets, set `JOBS` instead, for example `make pi-trixie JOBS=8`.
 * `make test` compiles every `.cpp` file in `tests/` with the `src/` files it tests, which are listed in `TEST_SRCS`. Only sources that need neither SDL nor libgpiod can be tested, `Gpio` is tested through a fake backend in `tests/test_gpio.h`. Arguments after the executable select tests, for example `dist/test/run_tests --test-case="Gpio*"`.
 * `assets/` is copied next to the executable. The device must be run from a folder containing `assets/`.
 * `BUNDLE_LOCAL_LIBS=1`, set by `make pi-bookworm`, copies the executable's libraries from `/usr/local/lib` into `lib/` next to it, and sets its rpath to `$ORIGIN/lib`.

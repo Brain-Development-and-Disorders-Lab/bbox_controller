@@ -34,6 +34,7 @@ namespace {
 
 TEST_CASE("parseProtocol reads a valid protocol") {
     const Protocol protocol = parseProtocol(validProtocol());
+    CHECK(protocol.source == validProtocol());
 
     CHECK(protocol.name == "Test protocol");
     CHECK(protocol.loop);

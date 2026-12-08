@@ -34,7 +34,7 @@ Rendering uses VSync on the first display, so the loop runs once per display ref
 | Thread | Work |
 | --- | --- |
 | Main | SDL events, command handling, tests, session, rendering, outgoing `broadcast()` calls |
-| IXWebSocket server threads | Accept connections and queue incoming messages |
+| IXWebSocket server threads | Accept connections and queue incoming messages. A message that is not a JSON object is logged by size and dropped. Up to 1000 messages are queued for the main loop, newer ones are dropped if it stalls. |
 | GPIO pulse thread (started by the first pulse) | Switches pulsed outputs off at their deadlines |
 | spdlog worker (1 thread, 8192-entry queue, oldest dropped on overflow) | Writes logs to stdout and sends them to dashboards |
 

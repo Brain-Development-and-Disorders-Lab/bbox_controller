@@ -44,7 +44,7 @@ namespace {
                 continue;
             }
 
-            // The whole argument must be the number, so "8765abc" is rejected rather than read as 8765
+            // The whole argument must be the number. "8765abc" is rejected.
             int port = 0;
             const auto [end, error] = std::from_chars(arg.data(), arg.data() + arg.size(), port);
             if (error != std::errc() || end != arg.data() + arg.size() || port <= 0 || port > 65535) {

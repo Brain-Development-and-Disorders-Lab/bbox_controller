@@ -12,8 +12,7 @@
 
 #include "session/protocol.h"
 
-// The values recorded for a session and sent to the dashboard. Kept apart from `TrialContext`, so code that only
-// stores or sends them does not depend on the hardware or displays.
+// The values recorded for a session and sent to the dashboard. They do not depend on the hardware or displays.
 
 // The state of the session runner, as named in `session_state` messages and the task settings file
 enum class SessionState { Idle, Running, Completed, Stopped };

@@ -72,8 +72,8 @@ private:
         SDL_Color background = {0, 0, 0, 255};
         std::string image;
 
-        // Loaded when the displays open, or on first use if added later. A failed load is cached as null so it is
-        // only reported once.
+        // Loaded when the displays open, or on first use if added later. A failed load is cached as null and reported
+        // once.
         std::map<std::string, SDL_Texture*> textures;
     };
 
@@ -87,8 +87,7 @@ private:
     bool addDisplay(SDL_Window* window, SDL_Renderer* renderer);
     /// Draws the title and message lines
     void drawMessage(Display& display) const;
-    /// Loads every image in `assets/stimuli` on every display, so a stimulus is not delayed by loading it the first
-    /// time it is shown
+    /// Loads every image in `assets/stimuli` on every display. Showing a stimulus does not wait for it to load.
     void preloadStimuli();
     /// The display's texture for an image, loading and caching it if needed
     /// @return Null if the image could not be loaded

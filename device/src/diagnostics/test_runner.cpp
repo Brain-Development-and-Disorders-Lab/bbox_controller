@@ -48,7 +48,7 @@ void TestRunner::start(const std::string& test, int durationMs) {
 
     ActiveTest active{definition, Clock::now() + kInputTestTimeout};
     if (definition->kind != Kind::Inputs) {
-        // Bounded so a mistyped duration cannot hold the water valve open
+        // The duration is bounded by `kMaxPulse`, the longest the water valve may be held open
         const Milliseconds duration(durationMs);
         if (durationMs < 1 || duration > kMaxPulse) {
             reject(test, fmt::format("duration {} ms is outside 1 to {} ms", durationMs, kMaxPulse.count()));
@@ -83,7 +83,7 @@ void TestRunner::reject(const std::string& test, const std::string& reason) {
 
 void TestRunner::cancelAll() {
     while (!active_.empty()) {
-        // A copy, since `finish()` erases the entry holding the name
+        // A copy. `finish()` erases the entry holding the name.
         const std::string test = active_.begin()->first;
         finish(test, false);
     }
@@ -97,7 +97,7 @@ void TestRunner::update() {
     for (auto& [test, active] : active_) {
         const Definition& definition = *active.definition;
         if (definition.kind == Kind::Inputs) {
-            // Every accepted change, so a press shorter than a frame still counts
+            // Every accepted change is checked. A press shorter than a frame counts.
             for (const InputChange& change : gpio_.inputChanges()) {
                 if (change.active) {
                     active.activated[static_cast<size_t>(change.input)] = true;

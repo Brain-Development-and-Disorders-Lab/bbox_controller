@@ -9,8 +9,8 @@ namespace {
     constexpr const char* kFormat = "bbox-protocol";
     constexpr int kFormatVersion = 1;
 
-    /// Checks the values the device relies on, so a protocol not from the dashboard cannot set a negative or
-    /// unbounded duration
+    /// Checks the values the device relies on: no negative durations, ordered ranges, and `valve_open_ms` at most
+    /// `kMaxPulse`
     /// @param context Where the parameters came from, for the error message
     /// @throws std::invalid_argument if a value is out of range
     void validate(const Parameters& parameters, const std::string& context) {

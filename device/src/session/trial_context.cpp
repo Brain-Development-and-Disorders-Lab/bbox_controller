@@ -1,6 +1,5 @@
 #include "session/trial_context.h"
 
-#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -131,7 +130,7 @@ Milliseconds TrialContext::elapsed() const {
 }
 
 Milliseconds TrialContext::randomDuration(int minimumMs, int maximumMs) {
-    std::uniform_int_distribution<int> distribution(minimumMs, std::max(minimumMs, maximumMs));
+    std::uniform_int_distribution<int> distribution(minimumMs, maximumMs);
     return Milliseconds(distribution(random_));
 }
 

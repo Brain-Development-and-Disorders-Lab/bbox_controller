@@ -87,7 +87,8 @@ public:
 
     /// Since the trial began
     Milliseconds elapsed() const;
-    /// Uniformly random between the bounds, inclusive, e.g. for ITI and cue durations
+    /// Uniformly random between the bounds, inclusive, e.g. for ITI and cue durations. `parseProtocol()` ensures each
+    /// minimum parameter is at most its maximum.
     Milliseconds randomDuration(int minimumMs, int maximumMs);
 
     // ----- Completion -----

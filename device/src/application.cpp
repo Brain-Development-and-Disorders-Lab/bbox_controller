@@ -1,87 +1,141 @@
 #include "application.h"
 
+#include <atomic>
 #include <filesystem>
-#include <set>
 #include <system_error>
+#include <utility>
 
+#include <signal.h>
 #include <sys/utsname.h>
 #include <unistd.h>
 
 #include <SDL3_ttf/SDL_ttf.h>
 #include <spdlog/spdlog.h>
 
-#include "hardware/pi_gpio.h"
 #include "network/network_info.h"
-#include "simulation/banner.h"
-#include "simulation/controls.h"
-#include "simulation/status_view.h"
+#include "platform.h"
 #include "version.h"
 
+#ifdef TARGET_PI
+    #include "hardware/gpio_backend_pi.h"
+#endif
+
 namespace {
-    std::unique_ptr<Gpio> createGpio(bool simulate) {
-        if (simulate) {
-            return std::make_unique<MockGpio>();
+    /// The signal that requested a stop, or 0. Lock-free, so it is safe to set from a signal handler on any thread.
+    std::atomic<int> stopSignal{0};
+    static_assert(std::atomic<int>::is_always_lock_free);
+
+    void handleStopSignal(int number) {
+        stopSignal = number;
+    }
+
+    /// SIGINT (Ctrl-C), SIGTERM (kill, systemd), and SIGHUP (a closed SSH session) end the main loop, so the normal
+    /// shutdown switches the outputs off. Released GPIO lines otherwise keep their last value.
+    void installStopSignalHandlers() {
+        struct sigaction action = {};
+        action.sa_handler = handleStopSignal;
+        sigemptyset(&action.sa_mask);
+        for (const int number : {SIGINT, SIGTERM, SIGHUP}) {
+            if (sigaction(number, &action, nullptr) != 0) {
+                spdlog::warn("Failed to install the handler for signal {}", number);
+            }
         }
-        return std::make_unique<PiGpio>();
     }
 }
 
-Application::Application(std::string name, int port, bool simulate, std::shared_ptr<DashboardSink> logSink)
+Application::Hardware Application::createHardware() {
+    #ifdef TARGET_PI
+        return {std::make_unique<PiGpioBackend>(), nullptr};
+    #else
+        auto backend = std::make_unique<SimulatedGpioBackend>();
+        SimulatedGpioBackend* simulated = backend.get();
+        return {std::move(backend), simulated};
+    #endif
+}
+
+Application::Application(std::string name, int port, std::shared_ptr<DashboardSink> logSink)
+    : Application(std::move(name), port, std::move(logSink), createHardware()) {}
+
+Application::Application(std::string name, int port, std::shared_ptr<DashboardSink> logSink, Hardware hardware)
     : name_(std::move(name)),
-      simulate_(simulate),
       address_(localIpAddress() + ":" + std::to_string(port)),
-      gpio_(createGpio(simulate)),
+      gpio_(std::move(hardware.backend)),
+      simulator_(hardware.simulated ? std::make_unique<Simulator>(*hardware.simulated, gpio_) : nullptr),
       server_(port, std::move(logSink)),
-      tests_(*gpio_, displays_,
+      dataSync_(storage_, [this](const nlohmann::json& message) { server_.broadcast(message); }),
+      tests_(gpio_, displays_,
              [this](const std::string& test, const std::string& state) {
                  server_.broadcast({{"type", "test_state"}, {"test", test}, {"state", state}});
              }),
-      session_(*gpio_, displays_, storage_.root(),
-               [this](const nlohmann::json& message) { server_.broadcast(message); }) {
-    if (simulate_) {
-        mockGpio_ = static_cast<MockGpio*>(gpio_.get());
-    }
-}
+      session_(gpio_, displays_, storage_.root(),
+               [this](const nlohmann::json& message) { server_.broadcast(message); }) {}
 
 int Application::run() {
+    // Installed before the GPIO pins are claimed. A stop signal after that point reaches the shutdown below. SDL does
+    // not install its own handlers.
+    installStopSignalHandlers();
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     if (!SDL_Init(SDL_INIT_VIDEO) || !TTF_Init()) {
         spdlog::error("[Display] Failed to initialize SDL: {}", SDL_GetError());
         SDL_Quit();
         return 1;
     }
 
-    if (!displays_.open(simulate_) || !server_.start()) {
+    // Startup fails if the GPIO pins cannot be claimed
+    if (!gpio_.open() || !displays_.open(kSimulated) || !server_.start()) {
         displays_.close();
         TTF_Quit();
         SDL_Quit();
         return 1;
     }
 
-    while (running_) {
-        SDL_Event event;
-        while (SDL_PollEvent(&event)) {
-            handleEvent(event);
-        }
+    // An exception escaping the loop ends it, so the shutdown below still switches the outputs off
+    int result = 0;
+    try {
+        while (running_ && stopSignal == 0) {
+            SDL_Event event;
+            while (SDL_PollEvent(&event)) {
+                handleEvent(event);
+            }
 
-        for (const auto& message : server_.takeMessages()) {
-            handleMessage(message);
-        }
+            gpio_.poll();
 
-        tests_.update();
-        session_.update();
-        syncClients();
-        publishInputState();
-        render();
+            for (const auto& message : server_.takeMessages()) {
+                handleMessage(message);
+            }
+
+            tests_.update();
+            session_.update();
+            dataSync_.update();
+            syncClients();
+            publishInputState();
+            render();
+        }
+    } catch (const std::exception& error) {
+        spdlog::critical("Unhandled error in the main loop: {}", error.what());
+        result = 1;
+    } catch (...) {
+        spdlog::critical("Unhandled error in the main loop");
+        result = 1;
     }
 
+    if (stopSignal != 0) {
+        spdlog::info("Received signal {}", stopSignal.load());
+    }
     spdlog::info("Shutting down...");
-    session_.stop();
-    gpio_->resetOutputs();
+    // A failure while recording the session must not skip switching the outputs off
+    try {
+        session_.stop();
+    } catch (const std::exception& error) {
+        spdlog::error("[Session] Failed to stop the session: {}", error.what());
+        result = 1;
+    }
+    gpio_.resetOutputs();
     server_.stop();
     displays_.close();
     TTF_Quit();
     SDL_Quit();
-    return 0;
+    return result;
 }
 
 void Application::handleEvent(const SDL_Event& event) {
@@ -98,72 +152,41 @@ void Application::handleEvent(const SDL_Event& event) {
         return;
     }
 
-    // When simulating, held keys represent for the device inputs and lights
-    const bool keyDown = event.type == SDL_EVENT_KEY_DOWN;
-    if (!mockGpio_ || !(keyDown || event.type == SDL_EVENT_KEY_UP) || event.key.repeat) {
-        return;
-    }
-
-    for (const Control& control : kControls) {
-        if (control.key != event.key.scancode) {
-            continue;
-        }
-        if (const auto* input = std::get_if<Input>(&control.channel)) {
-            mockGpio_->simulate(*input, keyDown);
-        } else {
-            mockGpio_->write(std::get<Output>(control.channel), keyDown);
-        }
+    // When simulating, held keys represent the device inputs and lights
+    if (simulator_ && (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP)) {
+        simulator_->handleKey(event.key);
     }
 }
 
 void Application::handleMessage(const nlohmann::json& message) {
-    const std::string command = message.value("command", "");
+    // A missing or mistyped field, or an invalid protocol, throws. The message is dropped and the device keeps running,
+    // so a malformed message cannot end the process with outputs switched on.
+    std::string command;
+    try {
+        command = message.value("command", "");
 
-    if (command == "session_start") {
-        try {
-            const auto& data = message.at("protocol");
-            session_.start(parseProtocol(data), data, message.value("subject", ""));
-        } catch (const std::exception& error) {
-            spdlog::error("[Session] Invalid protocol: {}", error.what());
+        if (command == "session_start") {
+            Protocol protocol = parseProtocol(message.at("protocol"));
+            // A test would otherwise drive outputs the trials use, and be recorded in the trial data
+            tests_.cancelAll();
+            session_.start(std::move(protocol), message.value("subject", ""));
+        } else if (command == "session_stop") {
+            session_.stop();
+        } else if (command == "data_sync") {
+            dataSync_.start(message.value("exclude", std::vector<std::string>{}), session_.activeSessionPath());
+        } else if (TestRunner::isTest(command)) {
+            if (session_.running()) {
+                tests_.reject(command, "a session is running");
+            } else {
+                tests_.start(command, message.value("parameter", 0));
+            }
+        } else {
+            // Only the name, other fields can be large
+            spdlog::warn("[Networking] Unknown command: \"{}\"", command);
         }
-    } else if (command == "session_stop") {
-        session_.stop();
-    } else if (command == "data_sync") {
-        syncData(message.value("exclude", std::vector<std::string>{}));
-    } else if (!tests_.start(command, message.value("parameter", 0))) {
-        // Only the name, other fields can be large
-        spdlog::warn("[Networking] Unknown command: \"{}\"", command);
+    } catch (const std::exception& error) {
+        spdlog::error("[Networking] Invalid message for command \"{}\": {}", command, error.what());
     }
-}
-
-void Application::syncData(const std::vector<std::string>& exclude) {
-    const std::set<std::string> existing(exclude.begin(), exclude.end());
-
-    // Files of a session still being recorded are left for the next sync, since the dashboard never overwrites
-    const std::string activeSession = session_.activeSessionPath();
-    if (!activeSession.empty()) {
-        spdlog::warn("[Storage] Skipping {} until its session ends", activeSession);
-    }
-
-    int sent = 0;
-    for (const std::string& name : storage_.list()) {
-        if (existing.count(name) || (!activeSession.empty() && name.rfind(activeSession + "/", 0) == 0)) {
-            continue;
-        }
-        const auto contents = storage_.read(name);
-        if (!contents) {
-            continue;
-        }
-        try {
-            server_.broadcast({{"type", "data_file"}, {"name", name}, {"contents", *contents}});
-            sent++;
-        } catch (const nlohmann::json::exception& error) {
-            spdlog::error("[Storage] Unable to send {}: {}", name, error.what());
-        }
-    }
-
-    spdlog::info("[Storage] Data sync sent {} file(s)", sent);
-    server_.broadcast({{"type", "data_sync_complete"}});
 }
 
 void Application::syncClients() {
@@ -171,7 +194,7 @@ void Application::syncClients() {
     const int connectionCount = server_.connectionCount();
     if (connectionCount != lastConnectionCount_) {
         lastConnectionCount_ = connectionCount;
-        lastInputState_ = nullptr;
+        lastInputState_.reset();
         server_.broadcast(deviceInfo());
         session_.publishState();
     }
@@ -199,7 +222,7 @@ nlohmann::json Application::deviceInfo() const {
         {"type", "device_info"},
         {"name", name_},
         {"version", kDeviceVersion},
-        {"simulated", simulate_},
+        {"simulated", kSimulated},
         {"hostname", hostname},
         {"os", os},
         {"started_at", std::chrono::duration_cast<std::chrono::milliseconds>(startedAt_.time_since_epoch()).count()},
@@ -208,28 +231,33 @@ nlohmann::json Application::deviceInfo() const {
 }
 
 void Application::publishInputState() {
-    nlohmann::json state;
+    // Compared every frame, the message is only built when something changed
+    InputState state{};
     for (size_t i = 0; i < kInputCount; i++) {
-        state[kInputNames[i]] = gpio_->read(static_cast<Input>(i));
+        state[i] = gpio_.read(static_cast<Input>(i));
     }
     for (size_t i = 0; i < kOutputCount; i++) {
-        state[kOutputNames[i]] = gpio_->state(static_cast<Output>(i));
+        state[kInputCount + i] = gpio_.state(static_cast<Output>(i));
     }
+    if (state == lastInputState_) {
+        return;
+    }
+    lastInputState_ = state;
 
-    if (state != lastInputState_) {
-        server_.broadcast({{"type", "input_state"}, {"state", state}});
-        lastInputState_ = std::move(state);
+    nlohmann::json channels;
+    for (size_t i = 0; i < kInputCount; i++) {
+        channels[kInputNames[i]] = state[i];
     }
+    for (size_t i = 0; i < kOutputCount; i++) {
+        channels[kOutputNames[i]] = state[kInputCount + i];
+    }
+    server_.broadcast({{"type", "input_state"}, {"state", channels}});
 }
 
 void Application::render() {
-    if (mockGpio_) {
+    if (simulator_) {
         displays_.render([this](size_t index, SDL_Renderer* renderer, TextRenderer& text) {
-            const float bannerHeight = drawSimulationBanner(renderer, text);
-            // Input status is shared by both displays, so only show it on the primary
-            if (index == 0) {
-                drawStatusView(renderer, text, *gpio_, bannerHeight);
-            }
+            simulator_->drawOverlay(index, renderer, text);
         });
     } else {
         displays_.render();

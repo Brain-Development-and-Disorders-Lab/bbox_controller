@@ -1,8 +1,5 @@
 # Protocols
 
-* **Last Updated:** December 1, 2026
-* **Versions Covered:** Dashboard 1.4.0, Device 1.4.0
-
 How each application reads, checks, and writes protocol files. The file format itself is defined in [shared/README.md](../shared/README.md#protocol-files), with an example in [shared/protocols/example.json](../shared/protocols/example.json).
 
 ## Dashboard
@@ -15,12 +12,12 @@ Protocol handling is in `dashboard/src/lib/protocol.ts`, using Zod.
 2. The file is parsed and validated, and the result is shown in a read-only review dialog with any errors listed.
 3. *Confirm* loads it into the device tab. It is only enabled if the file is valid.
 
-Files in the `bbox-experiment` format with version 1 are accepted and converted to `bbox-protocol`. Files with a `format_version` above 1 get a specific error.
+Files with a `format_version` above 1 get a specific error.
 
 ### Validation
 
 * No unknown fields are allowed at any level.
-* All nine parameters are required, as non-negative integers.
+* All nine parameters are required, as non-negative integers. `valve_open_ms` must not exceed the device's [pulse limit](device-architecture.md#safety).
 * Timeline items: `id` non-empty and unique, `repeat` a positive integer (default 1), `stage` 1–6 for training items, `duration_ms` a non-negative integer for intervals. Training items may override any subset of parameters.
 * `metadata.name` must not be blank. `created_at` and `modified_at` must be ISO 8601 datetimes.
 * At least one timeline item is required.
@@ -48,19 +45,15 @@ The protocol is validated, then written through a save dialog. `modified_at` and
 
 `parseProtocol()` in `device/src/session/protocol.cpp`:
 
-* Requires `format` to be `bbox-protocol` or `bbox-experiment`, and `format_version` to be `1`.
+* Requires `format` to be `bbox-protocol` and `format_version` to be `1`.
 * Requires `metadata.name` and all nine `parameters`.
 * Requires at least one timeline item. Each needs an `id` and a `type` (`training` or `interval`), plus `stage` for training items or `duration_ms` for intervals. `repeat` defaults to 1 and must be at least 1.
-* Merges each item's `parameters` over the protocol's.
+* Requires interval `duration_ms` to be non-negative.
+* Merges each item's `parameters` over the protocol's, then checks the protocol's parameters and each item's merged set: no negative values, each minimum/maximum pair (ITI, cue, hold) ordered, and `valve_open_ms` within the [pulse limit](device-architecture.md#safety).
 * Ignores unknown fields.
 
-The device saves the protocol object exactly as received with the session data.
+A parse error is logged as `[Networking] Invalid message for command "session_start": <reason>`. The device saves the protocol object exactly as received with the session data.
 
 ## Validation Differences
 
-The device checks less than the dashboard. A protocol that does not come from the dashboard may be accepted by the device even if it:
-
-* Has minimum/maximum values out of order. `randomDuration()` then uses the minimum.
-* Has duplicate item IDs.
-* Has unknown fields.
-* Has a training stage outside 1–6. The session is still rejected because the stage has no implementation.
+The device checks less than the dashboard. It accepts a protocol with duplicate item IDs or unknown fields. It also accepts a training stage outside 1–6. The session is then rejected, as the stage has no implementation.

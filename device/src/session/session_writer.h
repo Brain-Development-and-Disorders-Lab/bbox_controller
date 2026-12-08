@@ -7,7 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include "session/protocol.h"
-#include "session/trial_context.h"
+#include "session/session_data.h"
 
 // Writes a session's data following IBL's iblrig and ALF conventions, under
 // `<root>/Subjects/<subject>/<yyyy-mm-dd>/<NNN>/`:
@@ -20,24 +20,25 @@
 // Each trial is written and flushed as soon as it finishes, so a crash loses at most the trial in progress.
 class SessionWriter {
 public:
-    /// Creates the next numbered session folder for today and writes the initial files
-    /// @param protocolData The protocol file as sent, saved unchanged
+    /// Creates the next numbered session folder for today and writes the initial files, including `protocol.source`
     /// @return False if any file can't be written
-    bool open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol,
-              const nlohmann::json& protocolData);
+    bool open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol);
     /// Appends a trial to the task data and trials table, flushed immediately
+    /// @throws std::runtime_error if either file could not be written, e.g. the disk is full
     void writeTrial(const TrialRecord& record);
     /// Records the end time, final state, and totals, then closes the files
-    /// @param state "completed" or "stopped"
-    void close(const std::string& state, const Statistics& statistics);
+    /// @param state `Completed` or `Stopped`
+    void close(SessionState state, const Statistics& statistics);
 
     bool active() const { return active_; }
-    /// Relative to the data root, e.g. "Subjects/M001/2026-10-20/001"
+    /// The last session opened, relative to the data root, e.g. "Subjects/M001/2026-10-20/001". Kept after `close()`
+    /// and after a failed `open()`, for the dashboard's summary of the last session.
     const std::string& sessionPath() const { return sessionPath_; }
 
 private:
     /// Rewrites the task settings file from `settings_`
-    void writeSettings();
+    /// @return False if it could not be written, the reason is logged
+    bool writeSettings();
 
     bool active_ = false;
     std::filesystem::path directory_;

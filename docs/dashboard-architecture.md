@@ -1,9 +1,6 @@
-# Dashboard
+# Dashboard Architecture
 
-* **Last Updated:** December 1, 2026
-* **Versions Covered:** Dashboard 1.4.0
-
-The dashboard application in `dashboard/`. Protocol handling is covered in [Protocols](protocols.md) and data sync in [Data](data.md#data-sync). Run and extension instructions are in [dashboard/README.md](../dashboard/README.md).
+The dashboard application in `dashboard/`. Protocol handling is covered in [Protocols](protocols.md) and data sync in [Data](data.md#data-sync). Build instructions are in [Building and Releasing](building-and-releasing.md), and usage and extension in [dashboard/README.md](../dashboard/README.md).
 
 ## Processes
 

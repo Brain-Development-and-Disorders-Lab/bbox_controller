@@ -45,7 +45,7 @@ std::vector<nlohmann::json> DeviceServer::takeMessages() {
 }
 
 void DeviceServer::broadcast(const nlohmann::json& message) {
-    const std::string payload = message.dump();
+    const std::string payload = message.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
     for (const auto& client : server_.getClients()) {
         client->sendUtf8Text(payload);
     }
@@ -65,7 +65,8 @@ void DeviceServer::onMessage(std::shared_ptr<ix::ConnectionState> connectionStat
     } else if (msg->type == ix::WebSocketMessageType::Message) {
         auto message = nlohmann::json::parse(msg->str, nullptr, false);
         if (message.is_discarded() || !message.is_object()) {
-            spdlog::warn("[Networking] Ignoring malformed message: {}", msg->str);
+            // The size only, a malformed message can be large
+            spdlog::warn("[Networking] Ignoring a malformed message of {} bytes", msg->str.size());
             return;
         }
         std::lock_guard<std::mutex> lock(inboxMutex_);

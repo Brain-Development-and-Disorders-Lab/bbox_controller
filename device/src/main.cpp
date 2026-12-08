@@ -1,6 +1,8 @@
-#include <cstdlib>
+#include <charconv>
 #include <memory>
+#include <optional>
 #include <string>
+#include <system_error>
 
 #include <spdlog/async.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
@@ -10,17 +12,79 @@
 #include "network/access_point.h"
 #include "network/dashboard_sink.h"
 #include "network/device_name.h"
+#include "platform.h"
 #include "version.h"
 
 namespace {
     constexpr int kDefaultPort = 8765;
     constexpr size_t kLogHistorySize = 200;
 
-    #ifdef TARGET_PI
-        constexpr bool kSimulate = false;
-    #else
-        constexpr bool kSimulate = true;
-    #endif
+    struct Options {
+        std::string name;  // Empty to generate one
+        int port = kDefaultPort;
+    };
+
+    /// Parses `[--name <name>] [port]`
+    /// @return Empty if an argument is invalid, the reason is logged
+    std::optional<Options> parseArguments(int argc, char* argv[]) {
+        Options options;
+        for (int i = 1; i < argc; i++) {
+            const std::string arg = argv[i];
+            if (arg == "--name") {
+                if (i + 1 >= argc) {
+                    spdlog::error("--name requires a value");
+                    return std::nullopt;
+                }
+                options.name = argv[++i];
+                if (!isValidDeviceName(options.name)) {
+                    spdlog::error("Invalid name: \"{}\", it must be 8 to 32 letters, digits, '_', or '-'",
+                                  options.name);
+                    return std::nullopt;
+                }
+                continue;
+            }
+
+            // The whole argument must be the number. "8765abc" is rejected.
+            int port = 0;
+            const auto [end, error] = std::from_chars(arg.data(), arg.data() + arg.size(), port);
+            if (error != std::errc() || end != arg.data() + arg.size() || port <= 0 || port > 65535) {
+                spdlog::error("Invalid port: {}", arg);
+                return std::nullopt;
+            }
+            options.port = port;
+        }
+        return options;
+    }
+
+    /// Runs the device with logging set up
+    /// @return Process exit code
+    int run(int argc, char* argv[], const std::shared_ptr<DashboardSink>& dashboardSink) {
+        spdlog::info("Behavior Box Device v{}", kDeviceVersion);
+        if (kSimulated) {
+            spdlog::info("[Target: macOS] Simulating hardware with the keyboard.");
+        } else {
+            spdlog::info("[Target: Raspberry Pi] Running on ARM Linux.");
+        }
+
+        auto options = parseArguments(argc, argv);
+        if (!options) {
+            return 1;
+        }
+
+        // Without --name the device names itself, so the name changes on each start
+        if (options->name.empty()) {
+            options->name = generateDeviceName();
+        }
+        spdlog::info("Device name: {}", options->name);
+
+        // The access point is started before the application so the displays show the access point's address. If it
+        // fails the device keeps running on its existing network.
+        if (!kSimulated) {
+            startAccessPoint(options->name);
+        }
+
+        return Application(options->name, options->port, dashboardSink).run();
+    }
 }
 
 int main(int argc, char* argv[]) {
@@ -34,52 +98,8 @@ int main(int argc, char* argv[]) {
         spdlog::async_overflow_policy::overrun_oldest);
     spdlog::set_default_logger(logger);
 
-    spdlog::info("Behavior Box Device v{}", kDeviceVersion);
-    if (kSimulate) {
-        spdlog::info("[Target: macOS] Simulating hardware with the keyboard.");
-    } else {
-        spdlog::info("[Target: Raspberry Pi] Running on ARM Linux.");
-    }
-
-    // Arguments are `[--name <name>] [port]`
-    int port = kDefaultPort;
-    std::string name;
-    for (int i = 1; i < argc; i++) {
-        const std::string arg = argv[i];
-        if (arg == "--name") {
-            if (i + 1 >= argc) {
-                spdlog::error("--name requires a value");
-                spdlog::shutdown();
-                return 1;
-            }
-            name = argv[++i];
-        } else {
-            port = std::atoi(arg.c_str());
-            if (port <= 0 || port > 65535) {
-                spdlog::error("Invalid port: {}", arg);
-                spdlog::shutdown();
-                return 1;
-            }
-        }
-    }
-
-    // Without --name the device names itself, so the name changes on each start
-    if (name.empty()) {
-        name = generateDeviceName();
-    } else if (!isValidDeviceName(name)) {
-        spdlog::error("Invalid name: \"{}\", it must be 8 to 32 letters, digits, '_', or '-'", name);
-        spdlog::shutdown();
-        return 1;
-    }
-    spdlog::info("Device name: {}", name);
-
-    // The access point is started before the application so the displays show the access point's address. If it
-    // fails the device keeps running on its existing network.
-    if (!kSimulate) {
-        startAccessPoint(name);
-    }
-
-    const int result = Application(name, port, kSimulate, dashboardSink).run();
+    const int result = run(argc, argv, dashboardSink);
+    // Flushes the log queue before exiting
     spdlog::shutdown();
     return result;
 }

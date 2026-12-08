@@ -8,7 +8,7 @@ SessionRunner::SessionRunner(Gpio& gpio, DisplayManager& displays, std::filesyst
       reporter_(std::move(reporter)),
       context_(gpio, displays, statistics_) {}
 
-bool SessionRunner::start(Protocol protocol, const nlohmann::json& protocolData, std::string subject) {
+bool SessionRunner::start(Protocol protocol, std::string subject) {
     if (subject.empty()) {
         spdlog::error("[Session] A subject is required to start a session");
         return false;
@@ -16,7 +16,7 @@ bool SessionRunner::start(Protocol protocol, const nlohmann::json& protocolData,
 
     // Check every item has an implementation before touching the hardware
     for (const TimelineItem& item : protocol.items) {
-        if (!createTrial(item)) {
+        if (!isImplemented(item)) {
             spdlog::error("[Session] Timeline item \"{}\" (training stage {}) is not implemented on the device",
                           item.id, item.stage.value_or(0));
             return false;
@@ -28,7 +28,7 @@ bool SessionRunner::start(Protocol protocol, const nlohmann::json& protocolData,
         stop();
     }
 
-    if (!writer_.open(dataRoot_, subject, protocol, protocolData)) {
+    if (!writer_.open(dataRoot_, subject, protocol)) {
         return false;
     }
 
@@ -36,9 +36,8 @@ bool SessionRunner::start(Protocol protocol, const nlohmann::json& protocolData,
                  protocol.items.size(), protocol.loop ? ", looping" : "", subject);
     protocol_ = std::move(protocol);
     subject_ = std::move(subject);
-    sessionPath_ = writer_.sessionPath();
     statistics_ = {};
-    state_ = "running";
+    state_ = SessionState::Running;
     startedAt_ = Clock::now();
     itemIndex_ = 0;
     repetition_ = 0;
@@ -57,7 +56,7 @@ void SessionRunner::stop() {
     spdlog::info("[Session] Stopped \"{}\"", protocol_->name);
     // The interrupted trial is still recorded, it ends now
     finishTrial();
-    finish("stopped");
+    finish(SessionState::Stopped);
 }
 
 void SessionRunner::update() {
@@ -70,8 +69,13 @@ void SessionRunner::update() {
     trial_->update(context_);
 
     if (context_.completed()) {
-        finishTrial();
-        advance();
+        if (finishTrial()) {
+            advance();
+        } else {
+            // Later trials could not be recorded either, e.g. the disk is full. Trials already written are kept.
+            spdlog::error("[Session] Stopping \"{}\", trials can no longer be recorded", protocol_->name);
+            finish(SessionState::Stopped);
+        }
     } else if (statistics_ != before) {
         publishState();
     }
@@ -89,10 +93,10 @@ void SessionRunner::publishState() const {
 
     reporter_({
         {"type", "session_state"},
-        {"state", state_},
+        {"state", sessionStateName(state_)},
         {"protocol_name", protocol_ ? protocol_->name : ""},
         {"subject", subject_},
-        {"session_path", sessionPath_},
+        {"session_path", writer_.sessionPath()},
         {"session_elapsed_ms", elapsedMs()},
         {"trial", trial},
         {"statistics", statistics_},
@@ -113,23 +117,23 @@ void SessionRunner::startTrial() {
     publishState();
 }
 
-void SessionRunner::finishTrial() {
+bool SessionRunner::finishTrial() {
     const TrialRecord record = context_.finish();
     trial_.reset();
 
-    // Intervals aren't counted as trials in the statistics, but are recorded like any other
-    if (record.type == TrialType::Training) {
-        statistics_.n_trials++;
-        if (record.feedbackType == 1) {
-            statistics_.n_correct_trials++;
-        }
+    bool written = true;
+    try {
+        writer_.writeTrial(record);
+    } catch (const std::exception& error) {
+        spdlog::error("[Storage] Unable to record trial {}: {}", record.trialNum, error.what());
+        written = false;
     }
-    writer_.writeTrial(record);
 
+    const auto code = [](std::optional<int> value) { return value ? std::to_string(*value) : "NaN"; };
     spdlog::info("[Session] Trial {} finished after {:.3f}s, choice: {}, feedback: {}", record.trialNum,
-                 record.endTime - record.startTime, record.choice ? std::to_string(*record.choice) : "NaN",
-                 record.feedbackType ? std::to_string(*record.feedbackType) : "NaN");
+                 record.endTime - record.startTime, code(iblCode(record.choice)), code(iblCode(record.feedbackType)));
     trialNum_++;
+    return written;
 }
 
 void SessionRunner::advance() {
@@ -142,7 +146,7 @@ void SessionRunner::advance() {
     if (++itemIndex_ >= protocol_->items.size()) {
         if (!protocol_->loop) {
             spdlog::info("[Session] Completed \"{}\"", protocol_->name);
-            finish("completed");
+            finish(SessionState::Completed);
             return;
         }
         spdlog::info("[Session] Timeline finished, looping");
@@ -151,10 +155,14 @@ void SessionRunner::advance() {
     startTrial();
 }
 
-void SessionRunner::finish(const std::string& state) {
+void SessionRunner::finish(SessionState state) {
     finalElapsed_ = std::chrono::duration_cast<Milliseconds>(Clock::now() - startedAt_);
     context_.reset();
-    writer_.close(state, statistics_);
+    try {
+        writer_.close(state, statistics_);
+    } catch (const std::exception& error) {
+        spdlog::error("[Storage] Unable to close the session: {}", error.what());
+    }
     displays_.setMessageVisible(true);
     state_ = state;
     publishState();

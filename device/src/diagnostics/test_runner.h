@@ -1,14 +1,19 @@
 #pragma once
 
-#include <chrono>
+#include <array>
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 #include "display/display_manager.h"
 #include "hardware/gpio.h"
+#include "timing.h"
 
-// Runs the hardware tests requested from the dashboard
+// Runs the hardware tests requested from the dashboard. Tests are defined in `kTests` in `test_runner.cpp`:
+// - Output tests switch outputs on for the requested duration and pass when it ends
+// - The display test fills every display with white for the requested duration and passes when it ends
+// - Input tests pass once each of their inputs has been activated, or fail after 10 s
 class TestRunner {
 public:
     using Reporter = std::function<void(const std::string& test, const std::string& state)>;
@@ -16,31 +21,42 @@ public:
     /// @param reporter Called with each change of a test's state, "running", "passed", or "failed"
     TestRunner(Gpio& gpio, DisplayManager& displays, Reporter reporter);
 
-    /// Starts a hardware test, restarting it if it is already running
-    /// @param test Command name from `shared/commands.json`, e.g. "test_water_delivery"
-    /// @param durationMs How long an output test stays on, input tests wait up to 10 s regardless
-    /// @return False if `test` isn't a known test
-    bool start(const std::string& test, int durationMs);
+    /// True if `command` names a hardware test, one of `TEST_COMMANDS` in `shared/commands.json`
+    static bool isTest(const std::string& command);
 
-    /// Finishes tests that have passed or timed out, call once per frame
+    /// Starts a hardware test, restarting it if it is already running. An output or display test with a duration
+    /// outside 1 ms to `kMaxPulse` fails without switching anything on.
+    /// @param test A name for which `isTest()` is true, e.g. "test_water_delivery"
+    /// @param durationMs How long an output or display test lasts, ignored by input tests
+    void start(const std::string& test, int durationMs);
+    /// Reports a test as failed without running it
+    void reject(const std::string& test, const std::string& reason);
+    /// Stops every running test, reporting each as failed
+    void cancelAll();
+
+    /// Finishes tests that have passed or timed out. Call once per frame, after `Gpio::poll()`.
     void update();
 
-private:
-    using Clock = std::chrono::steady_clock;
+    // What a test checks
+    enum class Kind { Outputs, Display, Inputs };
 
-    struct ActiveTest {
-        Clock::time_point deadline;
-        std::function<bool()> passed;   // Input tests only, checked every frame
-        std::function<void()> cleanup;  // Output tests only, switches the hardware back off
+    struct Definition {
+        const char* name;
+        Kind kind;
+        std::vector<Output> outputs;  // Outputs tests only
+        std::vector<Input> inputs;    // Inputs tests only, each must be activated at some point, not necessarily together
     };
 
-    /// Switches an output on, passing once `durationMs` is up
-    /// @param set Switches the output under test on or off
-    void startOutputTest(const std::string& test, int durationMs, std::function<void(bool)> set);
-    /// Waits for an input, failing if it isn't triggered before the timeout
-    /// @param passed Checked every frame, true once the input has been triggered
-    void startInputTest(const std::string& test, std::function<bool()> passed);
-    /// Switches off any output under test and reports the result
+private:
+    struct ActiveTest {
+        const Definition* definition;
+        Clock::time_point deadline;
+        std::array<bool, kInputCount> activated{};  // Inputs tests only
+    };
+
+    /// Switches off whatever the test switched on
+    void stop(const Definition& definition);
+    /// Stops the test and reports the result
     void finish(const std::string& test, bool passed);
 
     Gpio& gpio_;

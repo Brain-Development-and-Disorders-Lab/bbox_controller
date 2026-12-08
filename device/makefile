@@ -13,20 +13,31 @@ JSON_DIR := third_party/nlohmann_json
 
 # Source files
 SRCS := $(shell find $(SRC_DIR) -name '*.cpp') $(wildcard $(IXWEBSOCKET_DIR)/ixwebsocket/*.cpp)
-INCLUDES := -I$(SRC_DIR) -I$(IXWEBSOCKET_DIR) -I$(SPDLOG_DIR) -I$(JSON_DIR)
-CXXFLAGS := -std=c++17 -pthread -MMD -MP
+# Vendored headers are system includes, so warnings in them are not reported
+INCLUDES := -I$(SRC_DIR) -isystem $(IXWEBSOCKET_DIR) -isystem $(SPDLOG_DIR) -isystem $(JSON_DIR)
+CXXFLAGS := -std=c++17 -O2 -pthread -MMD -MP
+# Warnings apply to first-party sources only, see the third-party rules below
+WARNINGS := -Wall -Wextra
 
-# System dependencies (SDL3 and SDL3_ttf from Homebrew on macOS, or installed from source on the Pi)
-SDL_CFLAGS := $(shell pkg-config --cflags sdl3 sdl3-ttf)
-SDL_LIBS := $(shell pkg-config --libs sdl3 sdl3-ttf)
+# System dependencies: SDL3, SDL3_ttf, and SDL3_image, from Homebrew on macOS or apt on the Pi
+# Recursively expanded: pkg-config runs only when a build rule uses these, so `make clean` works without SDL installed.
+SDL_CFLAGS = $(shell pkg-config --cflags sdl3 sdl3-ttf sdl3-image)
+SDL_LIBS = $(shell pkg-config --libs sdl3 sdl3-ttf sdl3-image)
+
+# libgpiod C++ bindings, Pi only. Recursively expanded: pkg-config runs only when a Pi rule uses these.
+GPIO_CFLAGS = $(shell pkg-config --cflags libgpiodcxx)
+GPIO_LIBS = $(shell pkg-config --libs libgpiodcxx)
 
 # Runtime assets (fonts) are copied next to the executable
 ASSETS_DIR := assets
 ASSETS := $(shell find $(ASSETS_DIR) -type f)
 
+# Pi-only sources
+PI_ONLY_SRCS := $(SRC_DIR)/hardware/gpio_backend_pi.cpp
+
 # Objects are kept per target so rebuilds only compile changed files
 MAC_DIR := $(BUILD_DIR)/mac
-MAC_OBJS := $(SRCS:%.cpp=$(MAC_DIR)/obj/%.o)
+MAC_OBJS := $(filter-out $(PI_ONLY_SRCS:%.cpp=$(MAC_DIR)/obj/%.o),$(SRCS:%.cpp=$(MAC_DIR)/obj/%.o))
 PI_DIR := $(BUILD_DIR)/pi
 PI_OBJS := $(SRCS:%.cpp=$(PI_DIR)/obj/%.o)
 
@@ -34,9 +45,12 @@ PI_OBJS := $(SRCS:%.cpp=$(PI_DIR)/obj/%.o)
 .PHONY: help
 help:
 	@echo "Available commands:"
-	@echo "  make mac   - Build app for testing on macOS"
-	@echo "  make pi    - Build app for Raspberry Pi"
-	@echo "  make clean - Delete all built objects and files safely"
+	@echo "  make mac         - Build app for testing on macOS"
+	@echo "  make pi          - Build app for Raspberry Pi, on the Pi"
+	@echo "  make pi-trixie   - Build app for Raspberry Pi OS Trixie, using Docker"
+	@echo "  make pi-bookworm - Build app for Raspberry Pi OS Bookworm, using Docker"
+	@echo "  make test        - Build and run the unit tests"
+	@echo "  make clean       - Delete all built objects and files safely"
 
 # Build for MacOS
 .PHONY: mac
@@ -50,25 +64,82 @@ $(MAC_DIR)/$(ASSETS_DIR)/%: $(ASSETS_DIR)/%
 	@mkdir -p $(dir $@)
 	cp $< $@
 
-$(MAC_DIR)/obj/%.o: %.cpp
+# The makefile is a prerequisite of every object: changing the compiler flags recompiles them
+$(MAC_DIR)/obj/%.o: %.cpp makefile
 	@mkdir -p $(dir $@)
-	$(HOST_CXX) $(CXXFLAGS) $(INCLUDES) $(SDL_CFLAGS) -c $< -o $@
+	$(HOST_CXX) $(CXXFLAGS) $(WARNINGS) $(INCLUDES) $(SDL_CFLAGS) -c $< -o $@
 
 # Build for Raspberry Pi
 .PHONY: pi
 pi: $(PI_DIR)/$(TARGET) $(ASSETS:%=$(PI_DIR)/%)
 	@echo "Raspberry Pi Build Complete: $(PI_DIR)/$(TARGET)"
 
-$(PI_DIR)/$(TARGET): $(PI_OBJS)
-	$(HOST_CXX) -pthread $^ $(SDL_LIBS) -o $@
+# BUNDLE_LOCAL_LIBS=1 copies the executable's shared libraries from /usr/local/lib into $(PI_DIR)/lib, and sets the
+# rpath to $ORIGIN/lib.
+# - PI_RPATH precedes SDL_LIBS, whose rpath is /usr/local/lib: the bundled copies are searched first.
+# - PI_DTAGS follows SDL_LIBS, which contains --enable-new-dtags: the last of the two options applies.
+# - DT_RPATH (--disable-new-dtags) applies to the dependencies of bundled libraries, e.g. libgpiod for libgpiodcxx.
+#   DT_RUNPATH does not.
+# The makefile is a prerequisite of the executable: changing these flags relinks it.
+BUNDLE_LOCAL_LIBS ?= 0
+ifeq ($(BUNDLE_LOCAL_LIBS),1)
+    PI_RPATH := -Wl,-rpath,'$$ORIGIN/lib'
+    PI_DTAGS := -Wl,--disable-new-dtags
+endif
+
+$(PI_DIR)/$(TARGET): $(PI_OBJS) makefile
+	$(HOST_CXX) -pthread $(PI_OBJS) $(PI_RPATH) $(SDL_LIBS) $(GPIO_LIBS) $(PI_DTAGS) -o $@
+ifeq ($(BUNDLE_LOCAL_LIBS),1)
+	@mkdir -p $(PI_DIR)/lib
+	for lib in $$(ldd $@ | awk '{print $$1}'); do \
+		if [ -e /usr/local/lib/$$lib ]; then cp -L /usr/local/lib/$$lib $(PI_DIR)/lib/; fi; \
+	done
+endif
 
 $(PI_DIR)/$(ASSETS_DIR)/%: $(ASSETS_DIR)/%
 	@mkdir -p $(dir $@)
 	cp $< $@
 
-$(PI_DIR)/obj/%.o: %.cpp
+$(PI_DIR)/obj/%.o: %.cpp makefile
 	@mkdir -p $(dir $@)
-	$(HOST_CXX) $(CXXFLAGS) -DTARGET_PI $(INCLUDES) $(SDL_CFLAGS) -c $< -o $@
+	$(HOST_CXX) $(CXXFLAGS) $(WARNINGS) -DTARGET_PI $(INCLUDES) $(SDL_CFLAGS) $(GPIO_CFLAGS) -c $< -o $@
+
+# Vendored sources are compiled without warnings
+$(MAC_DIR)/obj/third_party/%.o $(PI_DIR)/obj/third_party/%.o: WARNINGS :=
+
+# Build for Raspberry Pi in Docker. Builds the image from docker/<os>.dockerfile, then runs `make pi` in it on the
+# mounted source, with output in dist/pi-<os>. pi-bookworm sets BUNDLE_LOCAL_LIBS=1.
+DOCKER ?= docker
+DOCKER_PLATFORM := linux/arm64
+# Files compiled at once in the container, e.g. `make pi-trixie JOBS=8`
+JOBS ?= 1
+
+.PHONY: pi-trixie pi-bookworm
+pi-bookworm: DOCKER_MAKE_ARGS := BUNDLE_LOCAL_LIBS=1
+pi-trixie pi-bookworm: pi-%:
+	$(DOCKER) build --platform $(DOCKER_PLATFORM) -t bbox-device-build:$* -f docker/$*.dockerfile docker
+	$(DOCKER) run --rm --platform $(DOCKER_PLATFORM) --user "$$(id -u):$$(id -g)" -v "$(CURDIR)":/device \
+		bbox-device-build:$* make -j$(JOBS) pi PI_DIR=$(BUILD_DIR)/pi-$* $(DOCKER_MAKE_ARGS)
+
+# Unit tests, built for and run on the host. Only sources without SDL or libgpiod are tested, so no system
+# dependencies are needed.
+TEST_DIR := $(BUILD_DIR)/test
+DOCTEST_DIR := third_party/doctest
+TEST_SRCS := $(wildcard tests/*.cpp) $(SRC_DIR)/hardware/gpio.cpp $(SRC_DIR)/session/protocol.cpp \
+             $(SRC_DIR)/session/session_writer.cpp $(SRC_DIR)/storage/storage.cpp $(SRC_DIR)/storage/data_sync.cpp \
+             $(SRC_DIR)/network/device_name.cpp
+TEST_OBJS := $(TEST_SRCS:%.cpp=$(TEST_DIR)/obj/%.o)
+
+.PHONY: test
+test: $(TEST_DIR)/run_tests
+	$(TEST_DIR)/run_tests
+
+$(TEST_DIR)/run_tests: $(TEST_OBJS)
+	$(HOST_CXX) -pthread $^ -o $@
+
+$(TEST_DIR)/obj/%.o: %.cpp makefile
+	@mkdir -p $(dir $@)
+	$(HOST_CXX) $(CXXFLAGS) $(WARNINGS) $(INCLUDES) -isystem $(DOCTEST_DIR) -c $< -o $@
 
 # Clean up
 .PHONY: clean
@@ -76,4 +147,4 @@ clean:
 	rm -rf $(BUILD_DIR)
 	@echo "Cleaned up build artifacts!"
 
--include $(MAC_OBJS:.o=.d) $(PI_OBJS:.o=.d)
+-include $(MAC_OBJS:.o=.d) $(PI_OBJS:.o=.d) $(TEST_OBJS:.o=.d)

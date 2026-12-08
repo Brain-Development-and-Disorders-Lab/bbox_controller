@@ -1,8 +1,11 @@
 #include "session/session_writer.h"
 
+#include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <ctime>
 #include <optional>
+#include <stdexcept>
 
 #include <spdlog/fmt/fmt.h>
 #include <spdlog/spdlog.h>
@@ -48,8 +51,11 @@ namespace {
         std::error_code error;
         for (const auto& entry : std::filesystem::directory_iterator(dateDirectory, error)) {
             const std::string name = entry.path().filename().string();
-            if (entry.is_directory() && !name.empty() && name.find_first_not_of("0123456789") == std::string::npos) {
-                highest = std::max(highest, std::stoi(name));
+            // A folder whose whole name is a number in range, others are not sessions
+            int number = 0;
+            const auto [end, parseError] = std::from_chars(name.data(), name.data() + name.size(), number);
+            if (entry.is_directory() && parseError == std::errc() && end == name.data() + name.size() && number > 0) {
+                highest = std::max(highest, number);
             }
         }
         return highest + 1;
@@ -71,17 +77,13 @@ namespace {
         return quoted + "\"";
     }
 
-    nlohmann::json optionalJson(const std::optional<double>& value) {
-        return value ? nlohmann::json(*value) : nlohmann::json(nullptr);
-    }
-
-    nlohmann::json optionalJson(const std::optional<int>& value) {
+    template <class T>
+    nlohmann::json optionalJson(const std::optional<T>& value) {
         return value ? nlohmann::json(*value) : nlohmann::json(nullptr);
     }
 }
 
-bool SessionWriter::open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol,
-                         const nlohmann::json& protocolData) {
+bool SessionWriter::open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol) {
     const auto now = std::chrono::system_clock::now();
     const std::string startTime = isoTime(now);
     const std::string date = startTime.substr(0, 10);
@@ -90,7 +92,6 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
     const int sessionNumber = nextSessionNumber(dateDirectory);
     const std::string sessionFolder = fmt::format("{:03d}", sessionNumber);
     directory_ = dateDirectory / sessionFolder;
-    sessionPath_ = "Subjects/" + safeName(subject) + "/" + date + "/" + sessionFolder;
 
     // Checked separately, since a later success would clear an earlier error
     for (const auto& folder : {directory_ / kRawCollection, directory_ / "alf"}) {
@@ -102,18 +103,20 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
         }
     }
 
+    // Closed before checking. A write error may only appear when the buffer is flushed.
     std::ofstream protocolFile(directory_ / kRawCollection / kTaskProtocolFile);
-    protocolFile << protocolData.dump(2);
+    protocolFile << protocol.source.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+    protocolFile.close();
 
     taskData_.open(directory_ / kRawCollection / kTaskDataFile);
     trialsTable_.open(directory_ / kTrialsTableFile);
+    trialsTable_ << kTrialsColumns << std::endl;
     if (!protocolFile || !taskData_ || !trialsTable_) {
         spdlog::error("[Storage] Unable to write session files in {}", directory_.string());
         taskData_.close();
         trialsTable_.close();
         return false;
     }
-    trialsTable_ << kTrialsColumns << std::endl;
 
     rewardValveTime_ = 0.0;
     settings_ = {
@@ -125,7 +128,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
         {"SESSION_END_STATE", nullptr},
         {"PROTOCOL_NAME", protocol.name},
         {"PROTOCOL_LOOP", protocol.loop},
-        {"PARAMETERS", protocolData.at("parameters")},
+        {"PARAMETERS", protocol.parameters},
         {"NTRIALS", 0},
         {"NTRIALS_CORRECT", 0},
         {"NREWARDS", 0},
@@ -133,9 +136,14 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
         {"TOTAL_WATER_DELIVERED", nullptr},  // uL, unknown until the water valve is calibrated
         {"TIMEBASE", "Seconds from SESSION_START_TIME, measured with the device's monotonic clock"},
     };
-    writeSettings();
+    if (!writeSettings()) {
+        taskData_.close();
+        trialsTable_.close();
+        return false;
+    }
 
     active_ = true;
+    sessionPath_ = "Subjects/" + safeName(subject) + "/" + date + "/" + sessionFolder;
     spdlog::info("[Storage] Recording session to {}", directory_.string());
     return true;
 }
@@ -163,9 +171,10 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
         {"trial_type", trialTypeName(record.type)},
         {"stage", optionalJson(record.stage)},
         {"parameters", record.parameters},
-        {"response_side", optionalJson(record.choice)},
+        {"response_side", optionalJson(iblCode(record.choice))},
         {"response_time", optionalJson(reactionTime)},
-        {"trial_correct", record.feedbackType ? nlohmann::json(*record.feedbackType == 1) : nlohmann::json(nullptr)},
+        {"trial_correct", record.feedbackType ? nlohmann::json(*record.feedbackType == Feedback::Reward)
+                                              : nlohmann::json(nullptr)},
         {"reward_valve_time", record.rewardValveTime},
         {"reward_amount", optionalJson(record.rewardVolume)},
         {"behavior_data",
@@ -177,12 +186,13 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
              {"Stimuli", record.stimuli},
          }},
     };
-    taskData_ << line.dump() << std::endl;
+    // Invalid UTF-8, e.g. in a file name, is replaced rather than thrown, so a trial is never lost to it
+    taskData_ << line.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << std::endl;
 
     trialsTable_ << fmt::format("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", number(record.startTime),
                                 number(record.endTime), number(record.stimOnTime), number(record.stimOffTime),
-                                number(record.goCueTime), number(record.responseTime), integer(record.choice),
-                                number(record.feedbackTime), integer(record.feedbackType),
+                                number(record.goCueTime), number(record.responseTime), integer(iblCode(record.choice)),
+                                number(record.feedbackTime), integer(iblCode(record.feedbackType)),
                                 number(record.rewardVolume), record.trialNum, text(record.itemId),
                                 record.itemRepetition, text(trialTypeName(record.type)), integer(record.stage),
                                 number(record.rewardValveTime), record.nosePokes, record.leftLeverPresses,
@@ -190,30 +200,45 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
                  << std::endl;
 
     rewardValveTime_ += record.rewardValveTime;
+
+    // Streams do not throw. A full disk or I/O error is detected here. A failed stream stays failed.
+    if (!taskData_ || !trialsTable_) {
+        throw std::runtime_error("unable to write to " + directory_.string());
+    }
 }
 
-void SessionWriter::close(const std::string& state, const Statistics& statistics) {
+void SessionWriter::close(SessionState state, const Statistics& statistics) {
     if (!active_) {
         return;
     }
+    // Set first, so a failure below cannot leave the writer appending to a closed session
+    active_ = false;
     settings_["SESSION_END_TIME"] = isoTime(std::chrono::system_clock::now());
-    settings_["SESSION_END_STATE"] = state;
+    settings_["SESSION_END_STATE"] = sessionStateName(state);
     settings_["NTRIALS"] = statistics.n_trials;
     settings_["NTRIALS_CORRECT"] = statistics.n_correct_trials;
     settings_["NREWARDS"] = statistics.n_rewards;
     settings_["TOTAL_REWARD_VALVE_TIME"] = rewardValveTime_;
-    writeSettings();
+    const bool saved = writeSettings();
 
     taskData_.close();
     trialsTable_.close();
-    active_ = false;
-    spdlog::info("[Storage] Session saved to {}", directory_.string());
+    if (saved && taskData_ && trialsTable_) {
+        spdlog::info("[Storage] Session saved to {}", directory_.string());
+    } else {
+        spdlog::error("[Storage] Session in {} was not saved completely", directory_.string());
+    }
 }
 
-void SessionWriter::writeSettings() {
-    std::ofstream file(directory_ / kRawCollection / kTaskSettingsFile);
-    file << settings_.dump(4);
+bool SessionWriter::writeSettings() {
+    const auto path = directory_ / kRawCollection / kTaskSettingsFile;
+    std::ofstream file(path);
+    file << settings_.dump(4, ' ', false, nlohmann::json::error_handler_t::replace);
+    // Closed before checking. A write error may only appear when the buffer is flushed.
+    file.close();
     if (!file) {
-        spdlog::error("[Storage] Unable to write {}", (directory_ / kRawCollection / kTaskSettingsFile).string());
+        spdlog::error("[Storage] Unable to write {}", path.string());
+        return false;
     }
+    return true;
 }

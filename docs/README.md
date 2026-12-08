@@ -1,23 +1,32 @@
 # Documentation
 
-Reference documentation for the Behavior Box Controller. It describes what the software currently does, as implemented in the source. Usage and setup instructions are in the component READMEs.
+Documentation for the Behavior Box Controller, grouped by task.
+
+## Setting Up and Running a Behavior Box
 
 | Page | Contents |
 | --- | --- |
-| [Architecture](architecture.md) | Purpose, system context, data flow between the applications, and current constraints |
-| [Device](device.md) | Device application: startup, main loop, hardware, displays, networking, commands, hardware tests, simulation |
-| [Dashboard](dashboard.md) | Dashboard application: process structure, interface, device management, stored files |
-| [Sessions and Trials](sessions.md) | How sessions run on the device, the trial interface, statistics, and the implemented trials |
-| [Protocols](protocols.md) | Protocol file handling on both applications: parsing, validation, editing, saving |
-| [Data](data.md) | Session data files on the device and data sync to the dashboard |
-| [Build and Release](build-and-release.md) | Platforms, build systems, dependencies, and the release pipeline |
+| [Setup and Operation](setup-and-operation.md) | Preparing a Raspberry Pi 5, installing, wiring, checking the hardware, running sessions, copying data, problems |
+| [dashboard/README.md](../dashboard/README.md) | Using the dashboard |
+| [device/README.md](../device/README.md) | Device command-line options, simulation mode, troubleshooting |
 
-## Related
+## Building and Developing
 
-| Document | Contents |
+| Page | Contents |
 | --- | --- |
-| [README.md](../README.md) | Project overview, getting started, release downloads |
-| [shared/README.md](../shared/README.md) | WebSocket message reference and protocol file format |
-| [dashboard/README.md](../dashboard/README.md) | Running and extending the dashboard |
-| [device/README.md](../device/README.md) | Building, running, and extending the device |
-| [device/src/session/trials/README.md](../device/src/session/trials/README.md) | Implementing new trials |
+| [Building and Releasing](building-and-releasing.md) | Building the device and dashboard, make targets, versions, releases |
+| [device/README.md](../device/README.md#extending-the-device) | Device source layout and extending the device |
+| [dashboard/README.md](../dashboard/README.md#extending-the-dashboard) | Dashboard source layout and extending the dashboard |
+| [device/src/session/trials/README.md](../device/src/session/trials/README.md) | Adding training stages and trial types |
+
+## Reference
+
+| Page | Contents |
+| --- | --- |
+| [System Architecture](system-architecture.md) | The two applications, how they connect, limitations |
+| [Device Architecture](device-architecture.md) | Device components, main loop, threads, timing, safety behavior |
+| [Dashboard Architecture](dashboard-architecture.md) | Dashboard processes, IPC, interface, device management, stored files |
+| [Sessions and Trials](sessions-and-trials.md) | Session lifecycle, statistics, implemented trials |
+| [Protocols](protocols.md) | Protocol parsing, validation, editing, and saving on both applications |
+| [Data](data.md) | Session data files and data sync |
+| [shared/README.md](../shared/README.md) | WebSocket messages and the protocol file format |

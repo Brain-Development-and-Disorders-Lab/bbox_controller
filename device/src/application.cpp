@@ -75,6 +75,10 @@ int Application::run() {
     // signal handlers are disabled.
     installStopSignalHandlers();
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+    // SDL uses XWayland on compositors without fifo-v1, delaying the second display
+    if (!kSimulated) {
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11");
+    }
     if (!SDL_Init(SDL_INIT_VIDEO) || !TTF_Init()) {
         spdlog::error("[Display] Failed to initialize SDL: {}", SDL_GetError());
         SDL_Quit();

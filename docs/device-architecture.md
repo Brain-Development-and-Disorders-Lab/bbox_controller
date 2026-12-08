@@ -93,7 +93,7 @@ The pin numbers and polarity are listed in [Setup and Operation](setup-and-opera
 * The first display is `Left` and the second is `Right` for stimulus purposes. If only one display is open, `Right` stimuli are not shown.
 * `render()` records when each display's frame was presented, the time `SDL_RenderPresent()` returned. With VSync, presenting the first display waits for its next refresh. The second display has no VSync and is presented immediately after. Stimulus times in the session record are these presentation times, see `DisplayManager::presentedAt()`. The time a stimulus physically appears also includes the display's own latency, which only an external sensor such as a photodiode can measure.
 * When no session is running, each display shows its title, the connection state (*Waiting for connection...* or *Connected to Dashboard*), the device name, and `<IP>:<port>`. The IP is the first active non-loopback IPv4 address, read once at startup. This text is hidden while a session runs.
-* Stimuli are a background fill color and an optional image. Images load from `assets/stimuli/` next to the executable, are scaled to fit with their aspect ratio preserved, and are cached per display. No stimulus images are included in the repository, and no implemented trial shows stimuli.
+* Stimuli are a background fill color and an optional image. Images load from `assets/stimuli/` next to the executable, are scaled to fit with their aspect ratio preserved, and are cached per display. Every image in the folder is loaded when the displays open, so showing one does not wait for it to load. An image added after start-up is loaded the first time it is shown. No stimulus images are included in the repository, and no implemented trial shows stimuli.
 * Fonts (IBM Plex) load from `assets/fonts/`. The device fails to start if they are missing.
 
 ## Network
@@ -128,9 +128,11 @@ The `device_info` message reports the name, version, whether the device is simul
 | `test_led_levers` | Output | Both lever lights on for `parameter` ms |
 | `test_led_port` | Output | Nose light on for `parameter` ms |
 | `test_displays` | Output | Every display filled white for `parameter` ms |
-| `test_input_levers` | Input | Passes once each lever has been seen active (not necessarily together). Fails after 10 s. |
-| `test_input_ir` | Input | Passes once the nose poke is seen active. Fails after 10 s. |
+| `test_input_levers` | Input | Passes once each lever has been activated (not necessarily together). Fails after 10 s. |
+| `test_input_ir` | Input | Passes once the nose poke is activated. Fails after 10 s. |
 
+* Tests are defined in `kTests`, each with the outputs it pulses or the inputs it waits for.
+* Input tests count every accepted activation from `Gpio::inputChanges()`, so a press shorter than a frame is not missed.
 * Output tests pass when their duration ends. A duration outside 1–10,000 ms (`kMaxPulse` in `hardware/channels.h`) is reported `failed` without switching anything on.
 * Sending a test that is already running cancels and restarts it.
 * Tests do not run during a session: a test command sent while one is running is reported `failed`, and starting a session cancels any running tests, reporting each as `failed`.

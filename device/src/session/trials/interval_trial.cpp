@@ -2,7 +2,7 @@
 
 void IntervalTrial::begin(TrialContext& context) {
     context.enterState("interval");
-    timer_.start(duration_);
+    timer_.start(Milliseconds(context.item().durationMs));
 }
 
 void IntervalTrial::update(TrialContext& context) {

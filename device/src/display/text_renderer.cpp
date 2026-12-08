@@ -2,6 +2,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include "display/assets.h"
+
 namespace {
     struct Style {
         const char* file;
@@ -18,16 +20,12 @@ namespace {
         {"IBMPlexSans-Regular.ttf", 22.0f},   // Title
     }};
 
-    // Fonts are copied next to the executable by the makefile
-    std::string fontPath(const char* file) {
-        return std::string(SDL_GetBasePath()) + "assets/fonts/" + file;
-    }
 }
 
 TextRenderer::TextRenderer(SDL_Renderer* renderer, float scale)
     : scale_(scale), engine_(TTF_CreateRendererTextEngine(renderer)) {
     for (size_t i = 0; i < kTextStyleCount; i++) {
-        const std::string path = fontPath(kStyles[i].file);
+        const std::string path = assetPath(std::string("fonts/") + kStyles[i].file).string();
         fonts_[i] = TTF_OpenFont(path.c_str(), kStyles[i].pointSize * scale);
         if (!fonts_[i]) {
             spdlog::error("[Display] Failed to load font {}: {}", path, SDL_GetError());

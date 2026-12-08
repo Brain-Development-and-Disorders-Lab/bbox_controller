@@ -1,9 +1,13 @@
 #include "display/display_manager.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <system_error>
 
 #include <SDL3_image/SDL_image.h>
 #include <spdlog/spdlog.h>
+
+#include "display/assets.h"
 
 namespace {
     // Each simulated display is sized so both fit side by side on a laptop screen
@@ -12,8 +16,8 @@ namespace {
     constexpr int kSimulatorGap = 16;
     constexpr int kMaxDisplays = 2;
 
-    // Stimulus images, copied next to the executable by the makefile
-    constexpr const char* kStimuliDirectory = "assets/stimuli/";
+    // Stimulus images, within `assets/`
+    constexpr const char* kStimuliDirectory = "stimuli";
 
     constexpr SDL_Color kTitleColor = {150, 150, 150, 255};
     constexpr SDL_Color kMessageColor = {255, 255, 255, 255};
@@ -43,7 +47,45 @@ bool DisplayManager::open(bool simulate) {
         spdlog::warn("[Display] VSync is unavailable, stimulus times will be less accurate: {}", SDL_GetError());
     }
     spdlog::info("[Display] Opened {} display(s)", displays_.size());
+    preloadStimuli();
     return true;
+}
+
+void DisplayManager::preloadStimuli() {
+    std::error_code error;
+    int count = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(assetPath(kStimuliDirectory), error)) {
+        // Hidden files, e.g. macOS's .DS_Store, are not images
+        const std::string image = entry.path().filename().string();
+        if (!entry.is_regular_file() || image.front() == '.') {
+            continue;
+        }
+        for (Display& display : displays_) {
+            texture(display, image);
+        }
+        count++;
+    }
+    if (count > 0) {
+        spdlog::info("[Display] Loaded {} stimulus image(s)", count);
+    }
+}
+
+SDL_Texture* DisplayManager::texture(Display& display, const std::string& image) {
+    if (const auto it = display.textures.find(image); it != display.textures.end()) {
+        return it->second;
+    }
+
+    const std::string path = assetPath(std::string(kStimuliDirectory) + "/" + image).string();
+    SDL_Texture* texture = nullptr;
+    if (SDL_Surface* surface = IMG_Load(path.c_str())) {
+        texture = SDL_CreateTextureFromSurface(display.renderer, surface);
+        SDL_DestroySurface(surface);
+    }
+    if (!texture) {
+        spdlog::error("[Display] Failed to load image {}: {}", path, SDL_GetError());
+    }
+    display.textures.emplace(image, texture);
+    return texture;
 }
 
 bool DisplayManager::openSimulated() {
@@ -225,20 +267,8 @@ void DisplayManager::drawImage(Display& display) {
         return;
     }
 
-    auto it = display.textures.find(display.image);
-    if (it == display.textures.end()) {
-        const std::string path = std::string(SDL_GetBasePath()) + kStimuliDirectory + display.image;
-        SDL_Texture* texture = nullptr;
-        if (SDL_Surface* surface = IMG_Load(path.c_str())) {
-            texture = SDL_CreateTextureFromSurface(display.renderer, surface);
-            SDL_DestroySurface(surface);
-        }
-        if (!texture) {
-            spdlog::error("[Display] Failed to load image {}: {}", path, SDL_GetError());
-        }
-        it = display.textures.emplace(display.image, texture).first;
-    }
-    if (!it->second) {
+    SDL_Texture* image = texture(display, display.image);
+    if (!image) {
         return;
     }
 
@@ -248,7 +278,7 @@ void DisplayManager::drawImage(Display& display) {
     SDL_GetCurrentRenderOutputSize(display.renderer, &width, &height);
     float imageWidth = 0.0f;
     float imageHeight = 0.0f;
-    SDL_GetTextureSize(it->second, &imageWidth, &imageHeight);
+    SDL_GetTextureSize(image, &imageWidth, &imageHeight);
     const float scale = std::min(width / imageWidth, height / imageHeight);
     const SDL_FRect destination = {
         (width - imageWidth * scale) / 2.0f,
@@ -256,7 +286,7 @@ void DisplayManager::drawImage(Display& display) {
         imageWidth * scale,
         imageHeight * scale,
     };
-    SDL_RenderTexture(display.renderer, it->second, nullptr, &destination);
+    SDL_RenderTexture(display.renderer, image, nullptr, &destination);
 }
 
 std::vector<DisplayManager::Display*> DisplayManager::select(DisplaySide side) {

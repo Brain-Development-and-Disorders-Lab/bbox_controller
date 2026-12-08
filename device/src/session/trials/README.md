@@ -51,22 +51,20 @@ The dashboard already offers training stages 1 to 6. To implement stage X:
 
 2. Create `stage_0X_trial.cpp` with `begin()` and `update()`. `stage_01_trial.cpp` is a complete example.
 
-3. Register the stage in `createTrial()` in [../trial.cpp](../trial.cpp):
+3. Register the stage in `kStages` in [../trial.cpp](../trial.cpp):
 
    ```cpp
    #include "session/trials/stage_0X_trial.h"
 
    // ...
 
-   switch (*item.stage) {
-       case 1:
-           return std::make_unique<Stage01Trial>();
-       case 2:
-           return std::make_unique<Stage0XTrial>();
-       default:
-           return nullptr;
-   }
+   const std::map<int, Factory> kStages = {
+       {1, make<Stage01Trial>},
+       {X, make<Stage0XTrial>},
+   };
    ```
+
+   A protocol that uses a stage not in `kStages` is rejected when the session starts.
 
 4. Run `make mac`. New `.cpp` files are compiled automatically.
 
@@ -158,7 +156,7 @@ On the device:
 
 1. Add a value to `TrialType` in [../protocol.h](../protocol.h) and its name to `trialTypeName()` and `parseTrialType()` in [../protocol.cpp](../protocol.cpp).
 2. Read any fields specific to the type in `parseProtocol()`, and add them to `TimelineItem`.
-3. Create the trial class in this folder and return it from `createTrial()` in [../trial.cpp](../trial.cpp).
+3. Create the trial class in this folder and return its factory from `factory()` in [../trial.cpp](../trial.cpp), as `IntervalTrial` is. Trials are default-constructed and read their settings from `context.item()` in `begin()`.
 4. Check the places that treat training trials specially. `TrialContext::begin()` sets the no-go choice, and `TrialContext::finish()` counts trials in the statistics, both only for `TrialType::Training`.
 
 In the dashboard:

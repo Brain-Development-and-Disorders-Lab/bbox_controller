@@ -1,78 +1,71 @@
 #include "diagnostics/test_runner.h"
 
 #include <algorithm>
-#include <array>
 #include <utility>
-#include <vector>
 
 #include <spdlog/spdlog.h>
 
 namespace {
     constexpr std::chrono::seconds kInputTestTimeout{10};
 
-    // Matches `TEST_COMMANDS` in `shared/commands.json`
-    constexpr std::array<const char*, 6> kTests = {"test_water_delivery", "test_led_levers", "test_led_port",
-                                                   "test_displays",       "test_input_levers", "test_input_ir"};
+    using Kind = TestRunner::Kind;
+
+    // Every hardware test. Names match `TEST_COMMANDS` in `shared/commands.json`.
+    const std::vector<TestRunner::Definition> kTests = {
+        {"test_water_delivery", Kind::Outputs, {Output::WaterValve}, {}},
+        {"test_led_levers", Kind::Outputs, {Output::LeftLeverLight, Output::RightLeverLight}, {}},
+        {"test_led_port", Kind::Outputs, {Output::NoseLight}, {}},
+        {"test_displays", Kind::Display, {}, {}},
+        {"test_input_levers", Kind::Inputs, {}, {Input::LeftLever, Input::RightLever}},
+        {"test_input_ir", Kind::Inputs, {}, {Input::NosePoke}},
+    };
+
+    const TestRunner::Definition* find(const std::string& name) {
+        const auto it = std::find_if(kTests.begin(), kTests.end(),
+                                     [&](const TestRunner::Definition& test) { return name == test.name; });
+        return it != kTests.end() ? &*it : nullptr;
+    }
 }
 
 bool TestRunner::isTest(const std::string& command) {
-    return std::find(kTests.begin(), kTests.end(), command) != kTests.end();
+    return find(command) != nullptr;
 }
 
 TestRunner::TestRunner(Gpio& gpio, DisplayManager& displays, Reporter reporter)
     : gpio_(gpio), displays_(displays), reporter_(std::move(reporter)) {}
 
 void TestRunner::start(const std::string& test, int durationMs) {
+    const Definition* definition = find(test);
+    if (!definition) {
+        return;
+    }
+
     // Restarting a test cancels the previous run
-    if (auto it = active_.find(test); it != active_.end()) {
-        if (it->second.cleanup) {
-            it->second.cleanup();
-        }
+    if (const auto it = active_.find(test); it != active_.end()) {
+        stop(*it->second.definition);
         active_.erase(it);
     }
 
-    // Bounded so a mistyped duration cannot hold the water valve open
-    const bool inputTest = test == "test_input_levers" || test == "test_input_ir";
-    if (!inputTest && (durationMs < 1 || Milliseconds(durationMs) > kMaxPulse)) {
-        reject(test, fmt::format("duration {} ms is outside 1 to {} ms", durationMs, kMaxPulse.count()));
-        return;
-    }
+    ActiveTest active{definition, Clock::now() + kInputTestTimeout};
+    if (definition->kind != Kind::Inputs) {
+        // Bounded so a mistyped duration cannot hold the water valve open
+        const Milliseconds duration(durationMs);
+        if (durationMs < 1 || duration > kMaxPulse) {
+            reject(test, fmt::format("duration {} ms is outside 1 to {} ms", durationMs, kMaxPulse.count()));
+            return;
+        }
+        active.deadline = Clock::now() + duration;
 
-    // GPIO outputs are pulsed, so they switch off at the end of the duration rather than at the next frame. This
-    // matters for the water valve, whose open time sets the volume delivered.
-    const auto duration = std::chrono::milliseconds(durationMs);
-    if (test == "test_water_delivery") {
-        startOutputTest(test, durationMs, [this, duration]() { gpio_.pulse(Output::WaterValve, duration); },
-                        [this]() { gpio_.write(Output::WaterValve, false); });
-    } else if (test == "test_led_levers") {
-        startOutputTest(
-            test, durationMs,
-            [this, duration]() {
-                gpio_.pulse(Output::LeftLeverLight, duration);
-                gpio_.pulse(Output::RightLeverLight, duration);
-            },
-            [this]() {
-                gpio_.write(Output::LeftLeverLight, false);
-                gpio_.write(Output::RightLeverLight, false);
-            });
-    } else if (test == "test_led_port") {
-        startOutputTest(test, durationMs, [this, duration]() { gpio_.pulse(Output::NoseLight, duration); },
-                        [this]() { gpio_.write(Output::NoseLight, false); });
-    } else if (test == "test_displays") {
-        startOutputTest(test, durationMs, [this]() { displays_.setTestPattern(true); },
-                        [this]() { displays_.setTestPattern(false); });
-    } else if (test == "test_input_levers") {
-        // Both levers need to be pressed at some point, not necessarily together
-        startInputTest(test, [this, left = false, right = false]() mutable {
-            left = left || gpio_.read(Input::LeftLever);
-            right = right || gpio_.read(Input::RightLever);
-            return left && right;
-        });
-    } else if (test == "test_input_ir") {
-        startInputTest(test, [this]() { return gpio_.read(Input::NosePoke); });
-    } else {
-        return;
+        // GPIO outputs are pulsed, so they switch off at the end of the duration rather than at the next frame. This
+        // matters for the water valve, whose open time sets the volume delivered.
+        for (const Output output : definition->outputs) {
+            gpio_.pulse(output, duration);
+        }
+        if (definition->kind == Kind::Display) {
+            displays_.setTestPattern(true);
+        }
     }
+    active_[test] = active;
 
     spdlog::info("[Test] Started {}", test);
     reporter_(test, "running");
@@ -97,11 +90,24 @@ void TestRunner::update() {
     // Collect first, since finishing a test modifies `active_`
     std::vector<std::pair<std::string, bool>> finished;
     for (auto& [test, active] : active_) {
-        if (active.passed && active.passed()) {
-            finished.emplace_back(test, true);
+        const Definition& definition = *active.definition;
+        if (definition.kind == Kind::Inputs) {
+            // Every accepted change, so a press shorter than a frame still counts
+            for (const InputChange& change : gpio_.inputChanges()) {
+                if (change.active) {
+                    active.activated[static_cast<size_t>(change.input)] = true;
+                }
+            }
+            const auto& activated = active.activated;
+            const bool passed = std::all_of(definition.inputs.begin(), definition.inputs.end(), [&](Input input) {
+                return activated[static_cast<size_t>(input)] || gpio_.read(input);
+            });
+            if (passed || now >= active.deadline) {
+                finished.emplace_back(test, passed);
+            }
         } else if (now >= active.deadline) {
-            // Output tests pass once their duration is up, input tests fail if not triggered
-            finished.emplace_back(test, !active.passed);
+            // Output and display tests pass once their duration is up
+            finished.emplace_back(test, true);
         }
     }
 
@@ -110,21 +116,19 @@ void TestRunner::update() {
     }
 }
 
-void TestRunner::startOutputTest(const std::string& test, int durationMs, const std::function<void()>& start,
-                                 std::function<void()> stop) {
-    start();
-    active_[test] = {Clock::now() + std::chrono::milliseconds(durationMs), nullptr, std::move(stop)};
-}
-
-void TestRunner::startInputTest(const std::string& test, std::function<bool()> passed) {
-    active_[test] = {Clock::now() + kInputTestTimeout, std::move(passed), nullptr};
+void TestRunner::stop(const Definition& definition) {
+    // A pulse ends on its own, this switches it off early when the test is cancelled
+    for (const Output output : definition.outputs) {
+        gpio_.write(output, false);
+    }
+    if (definition.kind == Kind::Display) {
+        displays_.setTestPattern(false);
+    }
 }
 
 void TestRunner::finish(const std::string& test, bool passed) {
-    auto it = active_.find(test);
-    if (it->second.cleanup) {
-        it->second.cleanup();
-    }
+    const auto it = active_.find(test);
+    stop(*it->second.definition);
     active_.erase(it);
 
     if (passed) {

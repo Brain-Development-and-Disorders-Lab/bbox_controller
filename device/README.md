@@ -137,7 +137,7 @@ Commands from the dashboard are handled in `Application::handleMessage()` in [sr
 2. Add the command name to [shared/commands.json](../shared/commands.json).
 3. Document the command and any reply in [shared/README.md](../shared/README.md).
 
-Hardware tests are added in [src/diagnostics/test_runner.cpp](src/diagnostics/test_runner.cpp): the name in `kTests`, and a branch in `TestRunner::start()`. Output tests switch an output on for the duration sent by the dashboard. Input tests wait up to 10 seconds for an input to be triggered.
+Hardware tests are added to `kTests` in [src/diagnostics/test_runner.cpp](src/diagnostics/test_runner.cpp), with the outputs to switch on or the inputs to wait for, and to `TEST_COMMANDS` in [shared/commands.json](../shared/commands.json). Output tests switch an output on for the duration sent by the dashboard. Input tests wait up to 10 seconds for an input to be triggered.
 
 ### Messages to the Dashboard
 

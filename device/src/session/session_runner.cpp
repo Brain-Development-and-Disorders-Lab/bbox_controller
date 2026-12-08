@@ -16,7 +16,7 @@ bool SessionRunner::start(Protocol protocol, const nlohmann::json& protocolData,
 
     // Check every item has an implementation before touching the hardware
     for (const TimelineItem& item : protocol.items) {
-        if (!createTrial(item)) {
+        if (!isImplemented(item)) {
             spdlog::error("[Session] Timeline item \"{}\" (training stage {}) is not implemented on the device",
                           item.id, item.stage.value_or(0));
             return false;

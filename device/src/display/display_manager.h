@@ -37,7 +37,8 @@ public:
     /// Shows or hides the title and message, hidden while a session runs so only stimuli are shown
     void setMessageVisible(bool visible);
 
-    /// Shows an image scaled to fit, drawn over any fill
+    /// Shows an image scaled to fit, drawn over any fill. Images in `assets/stimuli` when the displays opened are
+    /// already loaded.
     /// @param image File name in `assets/stimuli`, PNG or BMP
     void showImage(DisplaySide side, const std::string& image);
     /// Sets the background color behind any image
@@ -71,7 +72,8 @@ private:
         SDL_Color background = {0, 0, 0, 255};
         std::string image;
 
-        // Loaded on first use, a failed load is cached as null so it is only reported once
+        // Loaded when the displays open, or on first use if added later. A failed load is cached as null so it is
+        // only reported once.
         std::map<std::string, SDL_Texture*> textures;
     };
 
@@ -85,7 +87,13 @@ private:
     bool addDisplay(SDL_Window* window, SDL_Renderer* renderer);
     /// Draws the title and message lines
     void drawMessage(Display& display) const;
-    /// Draws the current image, loading and caching its texture on first use
+    /// Loads every image in `assets/stimuli` on every display, so a stimulus is not delayed by loading it the first
+    /// time it is shown
+    void preloadStimuli();
+    /// The display's texture for an image, loading and caching it if needed
+    /// @return Null if the image could not be loaded
+    SDL_Texture* texture(Display& display, const std::string& image);
+    /// Draws the current image
     void drawImage(Display& display);
 
     /// Displays matching `side`, a missing right display is skipped

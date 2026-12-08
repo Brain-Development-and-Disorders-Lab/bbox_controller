@@ -1,8 +1,5 @@
 # Setup and Operation
 
-* **Last Updated:** December 1, 2026
-* **Versions Covered:** Dashboard 1.4.0, Device 1.4.0
-
 Setting up a behavior box and a dashboard computer, checking the hardware, and running sessions. These steps use release builds on Raspberry Pi OS Trixie or later. Building from source is covered in [Building and Releasing](building-and-releasing.md). The device is started by hand from a terminal on the Pi. It does not start on boot.
 
 ## What You Need
@@ -12,7 +9,7 @@ Setting up a behavior box and a dashboard computer, checking the hardware, and r
 | Raspberry Pi 5 | Other Pi models are not supported |
 | microSD card | Holds the OS and all session data. Data stays on the Pi until it is synced, and is never deleted by the software. |
 | One or two displays | HDMI or DSI. Connected before the device starts. |
-| Keyboard and mouse for the Pi | `Esc` on the Pi's keyboard is the only way to quit the device while its fullscreen windows are open |
+| Keyboard and mouse for the Pi | `Esc` on the Pi's keyboard quits the device while its fullscreen windows are open. See [Shut Down](#10-shut-down). |
 | Behavior box wiring | Levers, nose poke, lights, and water valve connected to the GPIO pins in [Wiring](#wiring) |
 | Dashboard computer | macOS or Windows, with Wi-Fi |
 | Internet access for the Pi during installation | Ethernet, or Wi-Fi before the device first runs. See [Network](#network). |
@@ -68,7 +65,7 @@ cd ~/bbox-device-<version>-pi-arm64
 
 On startup the device:
 
-1. Switches the Pi's Wi-Fi to an access point named `<name>`, with `<name>` as the password. Any other Wi-Fi connection is dropped.
+1. Switches the Pi's Wi-Fi to an access point named `<name>`, with `<name>` as the password. See [Network](#network).
 2. Claims the GPIO pins. If this fails, the device exits. See [Problems](#problems).
 3. Opens a fullscreen window on each display, showing *Waiting for connection...*, the device name, and its address. With NetworkManager's default hotspot settings, the address is `10.42.0.1:8765`.
 
@@ -98,7 +95,7 @@ Do this after installing a box, after any wiring change, and after updating the 
 1. Enter the subject.
 2. Click *Choose a protocol file...*, select a protocol, check it, and click *Confirm*. Protocols are created with *New Protocol*. See [dashboard/README.md](../dashboard/README.md#protocols).
 3. Click *Start Session*. The tab icon pulses green, and *Session Statistics* updates as trials run.
-4. The session ends when the protocol's timeline finishes, or when *Stop Session* is clicked. Pressing `Esc` on the Pi also stops the session, saves it, and quits the device.
+4. The session ends when the protocol's timeline finishes, or when *Stop Session* is clicked.
 
 The session is saved on the Pi as it runs, one trial at a time. If the dashboard disconnects, the session continues. Reconnect to see its progress.
 
@@ -111,14 +108,14 @@ The file contents are described in [Data](data.md).
 ## 10. Shut Down
 
 1. Stop any running session, or let it finish, and sync the data.
-2. Press `Esc` on the Pi's keyboard. The device switches every output off and quits.
+2. Press `Esc` on the Pi's keyboard. The device stops any running session, saves it, switches every output off, and quits.
 3. Shut the Pi down from the desktop menu, or with `sudo poweroff`, before removing power. Removing power while a session is running loses the trial in progress, and can corrupt the microSD card.
 
-If the device is stopped by `kill -9`, by a crash, or by removing power, the GPIO outputs keep their last state. The water valve can be left open. Start the device again, or power off the Pi, to switch them off.
+If the device is stopped by `kill -9`, by a crash, or by removing power, the outputs can stay on, including the water valve. Start the device again, or power off the Pi, to switch them off.
 
 ## Network
 
-The access point stays up after the device quits. While it is up, the Pi has no internet access over Wi-Fi. To reach the internet, for example to install an update:
+Starting the access point replaces the Pi's existing Wi-Fi connection. The access point stays up after the device quits. While it is up, the Pi has no internet access over Wi-Fi. To reach the internet, for example to install an update:
 
 * Connect an Ethernet cable, or
 * Stop the access point with `nmcli connection down bbox-hotspot`, then join a Wi-Fi network from the desktop's network menu.
@@ -135,7 +132,7 @@ The dashboard and device versions should match. The dashboard shows the device's
 
 ## Wiring
 
-Pins use BCM numbering. Every input has the Pi's internal pull-up resistor enabled, and is debounced in software. An input must hold its new level for the debounce period, 10 ms by default (`kInputDebounce` in [device/src/hardware/channels.h](../device/src/hardware/channels.h)), to count as a change.
+Pins use BCM numbering. Every input has the Pi's internal pull-up resistor enabled and is [debounced](device-architecture.md#input-debounce).
 
 | BCM pin | Channel | Active when |
 | --- | --- | --- |
@@ -156,9 +153,7 @@ The pins and polarity are set in [device/src/hardware/pins.h](../device/src/hard
 | `[GPIO] Unable to claim the GPIO pins`, and the device exits | The user is not in the `gpio` group, or another process holds a pin. `gpioinfo` lists each pin's consumer. |
 | `[GPIO] /dev/gpiochip0 is "...", not "pinctrl-rp1"` | The Pi is not a Raspberry Pi 5, or its kernel numbers the header chip differently. `gpiodetect` lists the chips. Update the OS. |
 | `error while loading shared libraries` | A library from step 1.3 is not installed. |
-| `[Display] Failed to load font` | The device was not started from its release folder. `cd` into it first. |
 | `[Networking] nmcli failed to start the access point` | The device keeps running on the Pi's current network, at the address shown on the displays. Check `nmcli` works for the current user. |
 | The dashboard shows *Connection Failed* | The dashboard computer is not on the box's Wi-Fi network, or the device is not running. |
-| An input is active while idle, or an output is on while idle | Wrong polarity. See [Wiring](#wiring). |
 
-Further messages are listed in [device/README.md](../device/README.md#troubleshooting) and [dashboard/README.md](../dashboard/README.md#troubleshooting).
+Other device messages are listed in [device/README.md](../device/README.md#troubleshooting) and dashboard problems in [dashboard/README.md](../dashboard/README.md#troubleshooting).

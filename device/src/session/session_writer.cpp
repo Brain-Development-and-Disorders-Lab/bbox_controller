@@ -103,7 +103,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
         }
     }
 
-    // Closed before checking, since a write error may only show when the buffer is flushed
+    // Closed before checking. A write error may only appear when the buffer is flushed.
     std::ofstream protocolFile(directory_ / kRawCollection / kTaskProtocolFile);
     protocolFile << protocol.source.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
     protocolFile.close();
@@ -201,8 +201,7 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
 
     rewardValveTime_ += record.rewardValveTime;
 
-    // Streams do not throw, so a full disk or I/O error is only seen here. Once failed, a stream stays failed, so
-    // every later trial is reported too.
+    // Streams do not throw. A full disk or I/O error is detected here. A failed stream stays failed.
     if (!taskData_ || !trialsTable_) {
         throw std::runtime_error("unable to write to " + directory_.string());
     }
@@ -235,7 +234,7 @@ bool SessionWriter::writeSettings() {
     const auto path = directory_ / kRawCollection / kTaskSettingsFile;
     std::ofstream file(path);
     file << settings_.dump(4, ' ', false, nlohmann::json::error_handler_t::replace);
-    // Closed before checking, since a write error may only show when the buffer is flushed
+    // Closed before checking. A write error may only appear when the buffer is flushed.
     file.close();
     if (!file) {
         spdlog::error("[Storage] Unable to write {}", path.string());

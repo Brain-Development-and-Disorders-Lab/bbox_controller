@@ -20,7 +20,7 @@ namespace {
 Storage::Storage() : Storage(defaultRoot()) {}
 
 Storage::Storage(std::filesystem::path root) : root_(std::move(root)) {
-    // Created now rather than by the first session, so its free space can be reported to dashboards
+    // Created at start-up. Its free space is reported to dashboards before the first session.
     std::error_code error;
     std::filesystem::create_directories(root_, error);
     if (error) {

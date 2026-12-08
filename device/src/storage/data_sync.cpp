@@ -36,19 +36,15 @@ void DataSync::update() {
         return;
     }
 
-    size_t bytes = 0;
-    while (!pending_.empty() && bytes < kBytesPerUpdate) {
+    if (!pending_.empty()) {
         const std::string name = std::move(pending_.front());
         pending_.pop_front();
-
-        const auto contents = storage_.read(name);
-        if (!contents) {
-            continue;
+        // A file that can't be read is logged by `Storage` and skipped
+        if (const auto contents = storage_.read(name)) {
+            // Invalid UTF-8 in the contents is replaced when the message is serialized, see `DeviceServer::broadcast()`
+            send_({{"type", "data_file"}, {"name", name}, {"contents", *contents}});
+            sent_++;
         }
-        bytes += contents->size();
-        // Invalid UTF-8 in the contents is replaced when the message is serialized, see `DeviceServer::broadcast()`
-        send_({{"type", "data_file"}, {"name", name}, {"contents", *contents}});
-        sent_++;
     }
 
     if (pending_.empty()) {

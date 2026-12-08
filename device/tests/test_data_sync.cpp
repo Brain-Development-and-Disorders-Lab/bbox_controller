@@ -50,10 +50,11 @@ namespace {
     };
 }
 
-TEST_CASE("DataSync sends every file not excluded, then completes") {
+TEST_CASE("DataSync sends every file not excluded, one per update, then completes") {
     TemporaryRoot root;
     root.write("Subjects/M001/2026-01-01/001/alf/trials.csv", "a,b\n1,2\n");
     root.write("Subjects/M001/2026-01-01/002/alf/trials.csv", "c,d\n");
+    root.write("Subjects/M001/2026-01-01/003/alf/trials.csv", "e,f\n");
     root.write("Subjects/M001/2026-01-02/001/alf/trials.csv", "recording");
     root.write("Subjects/M001/2026-01-02/001/raw_task_data_00/settings.json", "{}");
 
@@ -66,10 +67,15 @@ TEST_CASE("DataSync sends every file not excluded, then completes") {
     CHECK(recorder.messages.empty());
 
     sync.update();
+    CHECK(recorder.files().size() == 1);
+    CHECK(recorder.messages[0]["contents"] == "c,d\n");
+    CHECK_FALSE(recorder.completed());
+
+    sync.update();
     CHECK_FALSE(sync.active());
     // Neither the excluded file nor the files of the session being recorded
-    CHECK(recorder.files() == std::vector<std::string>{"Subjects/M001/2026-01-01/002/alf/trials.csv"});
-    CHECK(recorder.messages[0]["contents"] == "c,d\n");
+    CHECK(recorder.files() == std::vector<std::string>{"Subjects/M001/2026-01-01/002/alf/trials.csv",
+                                                       "Subjects/M001/2026-01-01/003/alf/trials.csv"});
     CHECK(recorder.completed());
 
     // Nothing more once complete
@@ -78,74 +84,30 @@ TEST_CASE("DataSync sends every file not excluded, then completes") {
     CHECK(recorder.messages.size() == count);
 }
 
-TEST_CASE("DataSync spreads a large sync over several updates") {
-    TemporaryRoot root;
-    const std::string large(DataSync::kBytesPerUpdate * 3 / 4, 'x');
-    root.write("a.txt", large);
-    root.write("b.txt", large);
-    root.write("c.txt", large);
-
-    const Storage storage(root.path);
-    Recorder recorder;
-    DataSync sync(storage, recorder.sender());
-    sync.start({}, "");
-
-    // The first file leaves room under the limit, so a second is sent before stopping
-    sync.update();
-    CHECK(recorder.files().size() == 2);
-    CHECK_FALSE(recorder.completed());
-    CHECK(sync.active());
-
-    sync.update();
-    CHECK(recorder.files().size() == 3);
-    CHECK(recorder.completed());
-    CHECK_FALSE(sync.active());
-}
-
-TEST_CASE("DataSync sends a file larger than the limit on its own") {
-    TemporaryRoot root;
-    root.write("a.txt", std::string(DataSync::kBytesPerUpdate * 2, 'x'));
-    root.write("b.txt", "small");
-
-    const Storage storage(root.path);
-    Recorder recorder;
-    DataSync sync(storage, recorder.sender());
-    sync.start({}, "");
-
-    sync.update();
-    CHECK(recorder.files().size() == 1);
-    sync.update();
-    CHECK(recorder.files().size() == 2);
-    CHECK(recorder.completed());
-}
-
 TEST_CASE("DataSync restarts when a new sync is requested") {
     TemporaryRoot root;
-    const std::string large(DataSync::kBytesPerUpdate, 'x');
-    root.write("a.txt", large);
-    root.write("b.txt", large);
+    root.write("a.txt", "a");
+    root.write("b.txt", "b");
 
     const Storage storage(root.path);
     Recorder recorder;
     DataSync sync(storage, recorder.sender());
     sync.start({}, "");
     sync.update();
-    REQUIRE(recorder.files().size() == 1);
-    const std::string first = recorder.files()[0];
+    REQUIRE(recorder.files() == std::vector<std::string>{"a.txt"});
 
     // The dashboard now has the first file
-    sync.start({first}, "");
+    sync.start({"a.txt"}, "");
     while (sync.active()) {
         sync.update();
     }
-    CHECK(recorder.files().size() == 2);
-    CHECK(recorder.files()[1] != first);
+    CHECK(recorder.files() == std::vector<std::string>{"a.txt", "b.txt"});
     CHECK(recorder.completed());
 }
 
 TEST_CASE("DataSync completes with nothing to send") {
     TemporaryRoot root;
-    const Storage storage(root.path / "missing");
+    const Storage storage(root.path);
     Recorder recorder;
     DataSync sync(storage, recorder.sender());
 

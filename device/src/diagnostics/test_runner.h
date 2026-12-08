@@ -7,6 +7,7 @@
 
 #include "display/display_manager.h"
 #include "hardware/gpio.h"
+#include "timing.h"
 
 // Runs the hardware tests requested from the dashboard
 class TestRunner {
@@ -26,8 +27,6 @@ public:
     void update();
 
 private:
-    using Clock = std::chrono::steady_clock;
-
     struct ActiveTest {
         Clock::time_point deadline;
         std::function<bool()> passed;   // Input tests only, checked every frame

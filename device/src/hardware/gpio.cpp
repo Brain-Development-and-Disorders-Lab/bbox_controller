@@ -1,6 +1,7 @@
 #include "hardware/gpio.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace {
     /// How soon a failed switch-off at the end of a pulse is retried
@@ -15,24 +16,57 @@ namespace {
     constexpr Milliseconds kPulseSpin{2};
 }
 
-Gpio::Gpio() {
+Gpio::Gpio(std::unique_ptr<GpioBackend> backend) : backend_(std::move(backend)) {
     for (size_t i = 0; i < kInputCount; i++) {
         debouncers_[i] = Debouncer(kInputDebounce[i]);
     }
 }
 
 Gpio::~Gpio() {
-    // Normally already stopped by the derived class, which owns the hardware `setOutput()` uses
-    stopPulses();
+    {
+        std::lock_guard lock(mutex_);
+        stopping_ = true;
+    }
+    wake_.notify_one();
+    if (pulseThread_.joinable()) {
+        pulseThread_.join();
+    }
+    // With the thread stopped, a failed switch-off is retried in place by `write()`
+    resetOutputs();
+}
+
+bool Gpio::open() {
+    std::array<bool, kInputCount> levels{};
+    {
+        std::lock_guard lock(mutex_);
+        if (!backend_->open(levels)) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < kInputCount; i++) {
+        debouncers_[i].reset(levels[i]);
+    }
+    return true;
 }
 
 void Gpio::poll() {
-    // Taken before reading, so every edge up to `settleTime` (allowing for `edgeLatency_`) is read below
-    const Clock::time_point settleTime = Clock::now() - edgeLatency_;
-    readEdges();
+    edges_.clear();
+    Clock::time_point settleTime;
+    {
+        std::lock_guard lock(mutex_);
+        // Taken before reading, so every edge up to `settleTime` (allowing for the backend's edge latency) is read
+        settleTime = Clock::now() - backend_->edgeLatency();
+        backend_->readEdges(edges_);
+    }
 
-    inputChanges_.swap(pendingChanges_);
-    pendingChanges_.clear();
+    // An edge can complete the change before it, so changes are accepted while adding edges as well as after
+    inputChanges_.clear();
+    for (const InputEdge& edge : edges_) {
+        Debouncer& debouncer = debouncers_[static_cast<size_t>(edge.input)];
+        if (const auto time = debouncer.edge(edge.active, edge.time)) {
+            inputChanges_.push_back({edge.input, debouncer.active(), *time});
+        }
+    }
     for (size_t i = 0; i < kInputCount; i++) {
         if (const auto time = debouncers_[i].settle(settleTime)) {
             inputChanges_.push_back({static_cast<Input>(i), debouncers_[i].active(), *time});
@@ -106,31 +140,9 @@ std::vector<OutputChange> Gpio::takeOutputChanges() {
     return changes;
 }
 
-void Gpio::setInitialLevel(Input input, bool active) {
-    debouncers_[static_cast<size_t>(input)].reset(active);
-}
-
-void Gpio::inputEdge(Input input, bool active, Clock::time_point time) {
-    Debouncer& debouncer = debouncers_[static_cast<size_t>(input)];
-    if (const auto changed = debouncer.edge(active, time)) {
-        pendingChanges_.push_back({input, debouncer.active(), *changed});
-    }
-}
-
-void Gpio::stopPulses() {
-    {
-        std::lock_guard lock(mutex_);
-        stopping_ = true;
-    }
-    wake_.notify_one();
-    if (pulseThread_.joinable()) {
-        pulseThread_.join();
-    }
-}
-
 std::optional<Clock::time_point> Gpio::apply(Output output, bool on) {
     const size_t i = static_cast<size_t>(output);
-    if (!setOutput(output, on)) {
+    if (!backend_->setOutput(output, on)) {
         return std::nullopt;
     }
     const Clock::time_point time = Clock::now();
@@ -160,7 +172,7 @@ void Gpio::runPulses() {
         }
         const Clock::time_point now = Clock::now();
         if (now < *next - kPulseSpin) {
-            // Also woken by a new pulse, a cancelled one, or `stopPulses()`: the loop re-checks the deadlines
+            // Also woken by a new pulse, a cancelled one, or the destructor: the loop re-checks the deadlines
             wake_.wait_until(lock, std::min(*next - kPulseSpin, now + kPulseStep));
             continue;
         }

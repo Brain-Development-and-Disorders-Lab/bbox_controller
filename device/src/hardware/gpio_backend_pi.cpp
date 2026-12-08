@@ -1,7 +1,5 @@
-// Pi build only, libgpiod is not available on macOS
-#ifdef TARGET_PI
-
-#include "hardware/pi_gpio.h"
+// Pi build only, the makefile leaves this file out of the macOS build since libgpiod is not available there
+#include "hardware/gpio_backend_pi.h"
 
 #include <exception>
 #include <string>
@@ -31,17 +29,13 @@ namespace {
     }
 }
 
-PiGpio::PiGpio() : events_(kReadBufferSize) {
-    edgeLatency_ = kEdgeLatency;
+PiGpioBackend::PiGpioBackend() : events_(kReadBufferSize) {}
+
+Clock::duration PiGpioBackend::edgeLatency() const {
+    return kEdgeLatency;
 }
 
-PiGpio::~PiGpio() {
-    stopPulses();
-    // Released pins keep their last value, outputs are switched off first
-    resetOutputs();
-}
-
-bool PiGpio::open() {
+bool PiGpioBackend::open(std::array<bool, kInputCount>& levels) {
     gpiod::line::offsets inputOffsets;
     try {
         gpiod::chip chip(pins::kChipPath);
@@ -72,7 +66,6 @@ bool PiGpio::open() {
                                                     .set_output_value(gpiod::line::value::INACTIVE));
         }
 
-        std::lock_guard lock(mutex_);
         request_ = builder.do_request();
 
         // Edge events start once the request is made. An edge between the request and this read is both queued and
@@ -80,7 +73,7 @@ bool PiGpio::open() {
         // change for it.
         const auto values = request_->get_values(inputOffsets);
         for (size_t i = 0; i < kInputCount; i++) {
-            setInitialLevel(static_cast<Input>(i), values[i] == gpiod::line::value::ACTIVE);
+            levels[i] = values[i] == gpiod::line::value::ACTIVE;
         }
     } catch (const std::exception& error) {
         // Common causes: the user is not in the `gpio` group, or a pin is claimed by another process
@@ -92,7 +85,7 @@ bool PiGpio::open() {
     return true;
 }
 
-bool PiGpio::setOutput(Output output, bool on) {
+bool PiGpioBackend::setOutput(Output output, bool on) {
     if (!request_) {
         return false;
     }
@@ -112,8 +105,7 @@ bool PiGpio::setOutput(Output output, bool on) {
     }
 }
 
-void PiGpio::readEdges() {
-    std::lock_guard lock(mutex_);
+void PiGpioBackend::readEdges(std::vector<InputEdge>& edges) {
     if (!request_) {
         return;
     }
@@ -136,7 +128,8 @@ void PiGpio::readEdges() {
 
                 const Clock::time_point time(
                     std::chrono::duration_cast<Clock::duration>(std::chrono::nanoseconds(event.timestamp_ns().ns())));
-                inputEdge(static_cast<Input>(*i), event.type() == gpiod::edge_event::event_type::RISING_EDGE, time);
+                edges.push_back(
+                    {static_cast<Input>(*i), event.type() == gpiod::edge_event::event_type::RISING_EDGE, time});
             }
         }
         readFailing_ = false;
@@ -149,4 +142,3 @@ void PiGpio::readEdges() {
     }
 }
 
-#endif

@@ -11,7 +11,7 @@
 #include "diagnostics/test_runner.h"
 #include "display/display_manager.h"
 #include "hardware/gpio.h"
-#include "hardware/mock_gpio.h"
+#include "hardware/gpio_backend_sim.h"
 #include "network/device_server.h"
 #include "session/session_runner.h"
 #include "storage/storage.h"
@@ -52,8 +52,9 @@ private:
     bool simulate_;
     std::chrono::system_clock::time_point startedAt_ = std::chrono::system_clock::now();
     std::string address_;
-    std::unique_ptr<Gpio> gpio_;
-    MockGpio* mockGpio_ = nullptr;  // Set when simulating, for keyboard input
+    // Set when simulating, for keyboard input. Declared before `gpio_`, whose initializer sets it.
+    SimulatedGpioBackend* simulator_ = nullptr;
+    Gpio gpio_;
     DisplayManager displays_;
     DeviceServer server_;
     Storage storage_;

@@ -2,7 +2,7 @@
 
 #include <array>
 
-#include "hardware/gpio.h"
+#include "hardware/channels.h"
 
 // Raspberry Pi 5 wiring of the box's inputs and outputs
 namespace pins {

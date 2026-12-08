@@ -20,7 +20,7 @@
 #include "version.h"
 
 #ifdef TARGET_PI
-    #include "hardware/pi_gpio.h"
+    #include "hardware/gpio_backend_pi.h"
 #endif
 
 namespace {
@@ -45,13 +45,17 @@ namespace {
         }
     }
 
-    std::unique_ptr<Gpio> createGpio(bool simulate) {
+    /// The Pi's GPIO pins, or the simulator when simulating or not built for the Pi
+    /// @param simulator Set to the simulator backend if it is the one returned
+    std::unique_ptr<GpioBackend> createGpioBackend([[maybe_unused]] bool simulate, SimulatedGpioBackend*& simulator) {
         #ifdef TARGET_PI
             if (!simulate) {
-                return std::make_unique<PiGpio>();
+                return std::make_unique<PiGpioBackend>();
             }
         #endif
-        return std::make_unique<MockGpio>();
+        auto backend = std::make_unique<SimulatedGpioBackend>();
+        simulator = backend.get();
+        return backend;
     }
 }
 
@@ -59,18 +63,14 @@ Application::Application(std::string name, int port, bool simulate, std::shared_
     : name_(std::move(name)),
       simulate_(simulate),
       address_(localIpAddress() + ":" + std::to_string(port)),
-      gpio_(createGpio(simulate)),
+      gpio_(createGpioBackend(simulate, simulator_)),
       server_(port, std::move(logSink)),
-      tests_(*gpio_, displays_,
+      tests_(gpio_, displays_,
              [this](const std::string& test, const std::string& state) {
                  server_.broadcast({{"type", "test_state"}, {"test", test}, {"state", state}});
              }),
-      session_(*gpio_, displays_, storage_.root(),
-               [this](const nlohmann::json& message) { server_.broadcast(message); }) {
-    if (simulate_) {
-        mockGpio_ = static_cast<MockGpio*>(gpio_.get());
-    }
-}
+      session_(gpio_, displays_, storage_.root(),
+               [this](const nlohmann::json& message) { server_.broadcast(message); }) {}
 
 int Application::run() {
     // The device installs its own stop signal handlers, see `installStopSignalHandlers()`
@@ -82,7 +82,7 @@ int Application::run() {
     }
 
     // Startup fails if the GPIO pins cannot be claimed
-    if (!gpio_->open() || !displays_.open(simulate_) || !server_.start()) {
+    if (!gpio_.open() || !displays_.open(simulate_) || !server_.start()) {
         displays_.close();
         TTF_Quit();
         SDL_Quit();
@@ -100,7 +100,7 @@ int Application::run() {
                 handleEvent(event);
             }
 
-            gpio_->poll();
+            gpio_.poll();
 
             for (const auto& message : server_.takeMessages()) {
                 handleMessage(message);
@@ -131,7 +131,7 @@ int Application::run() {
         spdlog::error("[Session] Failed to stop the session: {}", error.what());
         result = 1;
     }
-    gpio_->resetOutputs();
+    gpio_.resetOutputs();
     server_.stop();
     displays_.close();
     TTF_Quit();
@@ -155,7 +155,7 @@ void Application::handleEvent(const SDL_Event& event) {
 
     // When simulating, held keys represent the device inputs and lights
     const bool keyDown = event.type == SDL_EVENT_KEY_DOWN;
-    if (!mockGpio_ || !(keyDown || event.type == SDL_EVENT_KEY_UP) || event.key.repeat) {
+    if (!simulator_ || !(keyDown || event.type == SDL_EVENT_KEY_UP) || event.key.repeat) {
         return;
     }
 
@@ -164,9 +164,9 @@ void Application::handleEvent(const SDL_Event& event) {
             continue;
         }
         if (const auto* input = std::get_if<Input>(&control.channel)) {
-            mockGpio_->simulate(*input, keyDown);
+            simulator_->simulate(*input, keyDown);
         } else {
-            mockGpio_->write(std::get<Output>(control.channel), keyDown);
+            gpio_.write(std::get<Output>(control.channel), keyDown);
         }
     }
 }
@@ -272,10 +272,10 @@ nlohmann::json Application::deviceInfo() const {
 void Application::publishInputState() {
     nlohmann::json state;
     for (size_t i = 0; i < kInputCount; i++) {
-        state[kInputNames[i]] = gpio_->read(static_cast<Input>(i));
+        state[kInputNames[i]] = gpio_.read(static_cast<Input>(i));
     }
     for (size_t i = 0; i < kOutputCount; i++) {
-        state[kOutputNames[i]] = gpio_->state(static_cast<Output>(i));
+        state[kOutputNames[i]] = gpio_.state(static_cast<Output>(i));
     }
 
     if (state != lastInputState_) {
@@ -285,12 +285,12 @@ void Application::publishInputState() {
 }
 
 void Application::render() {
-    if (mockGpio_) {
+    if (simulator_) {
         displays_.render([this](size_t index, SDL_Renderer* renderer, TextRenderer& text) {
             const float bannerHeight = drawSimulationBanner(renderer, text);
             // Input status is shared by both displays, so only show it on the primary
             if (index == 0) {
-                drawStatusView(renderer, text, *gpio_, bannerHeight);
+                drawStatusView(renderer, text, gpio_, bannerHeight);
             }
         });
     } else {

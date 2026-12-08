@@ -2,51 +2,18 @@
 
 #include <array>
 #include <condition_variable>
-#include <cstddef>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <thread>
 #include <vector>
 
+#include "hardware/channels.h"
 #include "hardware/debouncer.h"
-#include "timing.h"
+#include "hardware/gpio_backend.h"
 
-// Digital inputs read from the behavior box
-enum class Input { LeftLever, RightLever, NosePoke };
-constexpr size_t kInputCount = 3;
-
-// Digital outputs driven by the device
-enum class Output { LeftLeverLight, RightLeverLight, NoseLight, WaterValve };
-constexpr size_t kOutputCount = 4;
-
-// Names used in messages to the dashboard, matching `InputChannel` in `dashboard/types/index.d.ts`
-constexpr std::array<const char*, kInputCount> kInputNames = {"left_lever", "right_lever", "nose_poke"};
-constexpr std::array<const char*, kOutputCount> kOutputNames = {
-    "left_lever_light", "right_lever_light", "nose_light", "water_valve"};
-
-/// Debounce period of each input, in the order of the `Input` enum. An input must hold a new level for this long to
-/// change, so shorter presses or beam breaks are ignored. Zero disables debouncing for that input.
-constexpr std::array<Milliseconds, kInputCount> kInputDebounce = {
-    Milliseconds(10),  // Left lever
-    Milliseconds(10),  // Right lever
-    Milliseconds(10),  // Nose poke
-};
-
-// A debounced input change, timed at its first edge
-struct InputChange {
-    Input input;
-    bool active;
-    Clock::time_point time;
-};
-
-// An output switched on or off, timed when the hardware was set
-struct OutputChange {
-    Output output;
-    bool on;
-    Clock::time_point time;
-};
-
-// Hardware-independent access to the box's inputs and outputs.
+// The box's inputs and outputs, the same on every platform. The hardware itself is a `GpioBackend`: the Raspberry
+// Pi's GPIO pins, or the simulator.
 //
 // Inputs are debounced from timestamped edges, see `Debouncer`. Outputs are set immediately, and a pulse is switched
 // off by a background thread at its deadline rather than at the next frame. Every output change is logged with its
@@ -55,16 +22,16 @@ struct OutputChange {
 // Inputs are main-thread only. Outputs may be used from any thread.
 class Gpio {
 public:
-    Gpio();
-    /// Derived classes must call `stopPulses()` in their destructor, the pulse thread calls `setOutput()`
-    virtual ~Gpio();
+    explicit Gpio(std::unique_ptr<GpioBackend> backend);
+    /// Stops the pulse thread and switches every output off, since released pins keep their last value
+    ~Gpio();
 
     Gpio(const Gpio&) = delete;
     Gpio& operator=(const Gpio&) = delete;
 
     /// Claims the hardware and reads the inputs' starting levels, called once before the main loop starts
     /// @return False if the hardware can't be used, the reason is logged
-    virtual bool open() { return true; }
+    bool open();
 
     /// Reads the input edges since the last call and accepts the changes that have settled. Called once per frame,
     /// before anything reads an input.
@@ -91,26 +58,6 @@ public:
     /// Output changes since the last call, in time order. Up to `kOutputLogSize` are kept, the oldest are dropped.
     std::vector<OutputChange> takeOutputChanges();
 
-protected:
-    /// Sets the output's pin. Called with `mutex_` held, from the main thread or the pulse thread.
-    /// @return False if the pin couldn't be set, the reason is logged
-    virtual bool setOutput(Output output, bool on) = 0;
-    /// Reads the hardware's input edges and passes each to `inputEdge()`, called by `poll()`
-    virtual void readEdges() {}
-
-    /// Sets an input's level with no change in progress, e.g. from a read in `open()`
-    void setInitialLevel(Input input, bool active);
-    /// Adds an edge, in time order, from `readEdges()` or a simulated input
-    void inputEdge(Input input, bool active, Clock::time_point time);
-    /// Stops the pulse thread, leaving the outputs as they are
-    void stopPulses();
-
-    /// Edges timestamped before `poll()` may still be on their way from the kernel, so changes are settled this long
-    /// before the time `poll()` started
-    Clock::duration edgeLatency_{};
-    /// Guards the outputs, the output log, and the hardware
-    mutable std::mutex mutex_;
-
 private:
     static constexpr size_t kOutputLogSize = 1024;
 
@@ -122,11 +69,15 @@ private:
     /// The pulse thread: switches pulsed outputs off at their deadlines, and retries failed switch-offs
     void runPulses();
 
+    // Declared first so it is destroyed last, after the pulse thread has stopped
+    std::unique_ptr<GpioBackend> backend_;
+    /// Guards the backend, the outputs, and the output log
+    mutable std::mutex mutex_;
+
     // Main thread only
     std::array<Debouncer, kInputCount> debouncers_;
+    std::vector<InputEdge> edges_;  // Reused by `poll()`
     std::vector<InputChange> inputChanges_;
-    // Accepted by `inputEdge()` since the last `poll()`, moved to `inputChanges_` by the next
-    std::vector<InputChange> pendingChanges_;
 
     // Guarded by `mutex_`
     std::array<bool, kOutputCount> outputs_{};

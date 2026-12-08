@@ -15,7 +15,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential cmake git pkg-config curl ca-certificates xz-utils \
         libdrm-dev libgbm-dev libegl-dev libgles-dev \
-        libwayland-dev libxkbcommon-dev wayland-protocols libx11-dev libxext-dev \
+        libwayland-dev libxkbcommon-dev wayland-protocols libx11-dev libxext-dev libxrandr-dev \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /tmp/build-deps

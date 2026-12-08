@@ -318,7 +318,7 @@ const DeviceTab = (props: DeviceTabProps) => {
                   )}
                   <StatusIndicator status={testIndicatorStatus(testStates[command])} />
                   <div style={{ width: "2px" }} />
-                  <Button text={"Test"} size={"small"} disabled={device.status !== "connected" || (command === "test_displays" && !isDisplaySettingsValid)} onClick={() => sendTestCommand(command, hasDuration ? testDuration(command) : 0)} />
+                  <Button text={"Test"} size={"small"} disabled={device.status !== "connected" || testStates[command] === "running" || (command === "test_displays" && !isDisplaySettingsValid)} onClick={() => sendTestCommand(command, hasDuration ? testDuration(command) : 0)} />
                 </div>
               </div>
             ))}

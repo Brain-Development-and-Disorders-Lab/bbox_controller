@@ -6,7 +6,7 @@ Overview of the device application in `device/src/` for maintainers. The source 
 
 * `Application` owns every component and runs the main loop. `main.cpp` sets up logging, parses `[--name <name>] [port]`, and on the Pi starts the Wi-Fi access point before creating `Application`.
 * `Gpio` is the single interface to the box's three inputs and four outputs. It debounces inputs, pulses outputs, and logs output changes with their times. It owns a `GpioBackend`: `PiGpioBackend` (Pi build, Raspberry Pi 5 only) or `SimulatedGpioBackend` (every other build, driven by `Simulator` from the keyboard). Pin numbers are in `hardware/pins.h`.
-* `DisplayManager` draws up to two displays. The first is `Left` and the second `Right`. Only the first uses VSync. The main loop runs once per refresh of the first display.
+* `DisplayManager` draws up to two displays. The first is `Left` and the second `Right`. Only the first uses VSync. The main loop runs once per refresh of the first display. Between `startStimuli()` and `stopStimuli()` it draws the background and [gratings](stimuli.md), otherwise the device's status.
 * `DeviceServer` runs the WebSocket server and queues incoming messages. `DashboardSink` forwards log records to connected dashboards and keeps the last 200 for replay on connection.
 * `SessionRunner` runs a protocol's timeline. Trials act through `TrialContext`, and `SessionWriter` records them.
 * `TestRunner` runs hardware tests, `DataSync` sends data files.

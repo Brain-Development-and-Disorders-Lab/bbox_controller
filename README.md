@@ -39,7 +39,7 @@ Ready-to-use builds are attached to each [release](https://github.com/Brain-Deve
 | `bbox-dashboard-<version>-mac-arm64.dmg` | Dashboard on Macs with Apple silicon (M1 or later) |
 | `bbox-dashboard-<version>-mac-x64.dmg` | Dashboard on Macs with Intel processors |
 | `bbox-dashboard-<version>-win-x64.exe` | Dashboard on Windows |
-| `bbox-device-<version>-pi-arm64.tar.gz` | Device on a behavior box's Raspberry Pi 5, running 64-bit Raspberry Pi OS Trixie or later |
+| `bbox-device-<version>-pi-arm64.tar.gz` | Device on a behavior box's Raspberry Pi 5, running 64-bit Raspberry Pi OS Trixie |
 | `bbox-device-<version>-mac-arm64.tar.gz` | Device in simulation mode on Macs with Apple silicon |
 
 `SHA256SUMS.txt` in each release lists the checksum of every file.

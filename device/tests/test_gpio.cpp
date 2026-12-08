@@ -80,7 +80,7 @@ TEST_CASE("Gpio switches a pulse off at its deadline") {
     REQUIRE(changes.size() == 2);
     const auto length = changes[1].time - changes[0].time;
     CHECK(length >= kDuration);
-    // The bound allows for a shared CI runner stalling for tens of milliseconds
+    // The upper bound of 100 ms leaves margin for scheduling delays on shared CI runners
     CHECK(length < kDuration + Milliseconds(100));
 }
 

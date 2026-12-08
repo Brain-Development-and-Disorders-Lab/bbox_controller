@@ -13,7 +13,7 @@
 // WebSocket server the dashboard connects to
 class DeviceServer {
 public:
-    /// @param logSink Has dashboards added and removed as they connect, so they receive the log
+    /// @param logSink Has dashboards added and removed as they connect and disconnect. Connected dashboards receive the log.
     DeviceServer(int port, std::shared_ptr<DashboardSink> logSink);
     ~DeviceServer();
 

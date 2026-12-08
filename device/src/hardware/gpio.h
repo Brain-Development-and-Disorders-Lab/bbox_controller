@@ -16,14 +16,14 @@
 // Pi's GPIO pins, or the simulator.
 //
 // Inputs are debounced from timestamped edges, see `Debouncer`. Outputs are set immediately, and a pulse is switched
-// off by a background thread at its deadline rather than at the next frame. Every output change is logged with its
+// off by a background thread at its deadline, between frames. Every output change is logged with its
 // time for the session record.
 //
 // Inputs are main-thread only. Outputs may be used from any thread.
 class Gpio {
 public:
     explicit Gpio(std::unique_ptr<GpioBackend> backend);
-    /// Stops the pulse thread and switches every output off, since released pins keep their last value
+    /// Stops the pulse thread and switches every output off. Released pins keep their last value.
     ~Gpio();
 
     Gpio(const Gpio&) = delete;
@@ -41,7 +41,7 @@ public:
     /// True while the input is active, e.g. a lever is pressed, as of the last `poll()`
     bool read(Input input) const { return debouncers_[static_cast<size_t>(input)].active(); }
     /// The changes accepted by the last `poll()`, in time order for each input. A change may have begun in an earlier
-    /// frame, since it is only accepted once it has lasted the debounce period.
+    /// frame. A change is accepted once it has lasted the debounce period.
     const std::vector<InputChange>& inputChanges() const { return inputChanges_; }
 
     /// True while the output is switched on
@@ -71,7 +71,7 @@ private:
     /// The pulse thread: switches pulsed outputs off at their deadlines, and retries failed switch-offs
     void runPulses();
 
-    // Declared first so it is destroyed last, after the pulse thread has stopped
+    // Declared first. It is destroyed last, after the pulse thread has stopped.
     std::unique_ptr<GpioBackend> backend_;
     /// Guards the backend, the outputs, and the output log
     mutable std::mutex mutex_;

@@ -6,7 +6,7 @@ How to build the device and the dashboard from source, run them together for dev
 
 | Application | Platform | Release build | Build from source |
 | --- | --- | --- | --- |
-| Device | Raspberry Pi 5, Raspberry Pi OS Trixie (64-bit) or later | Yes | [Raspberry Pi OS Trixie](#raspberry-pi-os-trixie), or [in Docker](#building-for-the-pi-in-docker) |
+| Device | Raspberry Pi 5, Raspberry Pi OS Trixie (64-bit) | Yes | [Raspberry Pi OS Trixie](#raspberry-pi-os-trixie), or [in Docker](#building-for-the-pi-in-docker) |
 | Device | Raspberry Pi 5, Raspberry Pi OS Bookworm (64-bit) | No | [Raspberry Pi OS Bookworm](#raspberry-pi-os-bookworm), or [in Docker](#building-for-the-pi-in-docker) |
 | Device | macOS on Apple silicon, simulation mode only | Yes | [macOS](#macos) |
 | Dashboard | macOS (Apple silicon and Intel), Windows (x64) | Yes | [Dashboard](#dashboard) |
@@ -31,7 +31,7 @@ Alternatively, download *Source code (tar.gz)* from a [release](https://github.c
 | Dependency | macOS | Pi, Trixie | Pi, Bookworm |
 | --- | --- | --- | --- |
 | C++17 compiler, `make`, `pkg-config` | Xcode Command Line Tools, Homebrew `pkg-config` | `build-essential pkg-config` | `build-essential pkg-config` |
-| SDL3, SDL3_ttf, SDL3_image | Homebrew `sdl3 sdl3_ttf sdl3_image` | `libsdl3-dev libsdl3-ttf-dev libsdl3-image-dev` | Build from source |
+| SDL3, SDL3_ttf | Homebrew `sdl3 sdl3_ttf` | `libsdl3-dev libsdl3-ttf-dev` | Build from source |
 | libgpiod 2 with C++ bindings | Not used | `libgpiod-dev` | Build from source. Bookworm packages libgpiod 1, which is not compatible. |
 | IXWebSocket, spdlog, nlohmann/json, doctest (unit tests only) | Included in `device/third_party/` | Included | Included |
 
@@ -40,7 +40,7 @@ Alternatively, download *Source code (tar.gz)* from a [release](https://github.c
 Install the Xcode Command Line Tools with `xcode-select --install` if they are not already installed, then:
 
 ```bash
-brew install sdl3 sdl3_ttf sdl3_image pkg-config
+brew install sdl3 sdl3_ttf pkg-config
 cd ~/bbox_controller/device
 make mac
 ./dist/mac/behavior_box_device
@@ -50,11 +50,11 @@ The macOS build always runs in simulation mode. See [device/README.md](../device
 
 ### Raspberry Pi OS Trixie
 
-These steps apply to Raspberry Pi OS Trixie and later only. Build on the Pi:
+These steps apply to Raspberry Pi OS Trixie only. Build on the Pi:
 
 ```bash
 sudo apt update
-sudo apt install build-essential pkg-config libsdl3-dev libsdl3-ttf-dev libsdl3-image-dev libgpiod-dev
+sudo apt install build-essential pkg-config libsdl3-dev libsdl3-ttf-dev libgpiod-dev
 cd ~/bbox_controller/device
 make pi
 ./dist/pi/behavior_box_device --name <name>
@@ -64,7 +64,7 @@ The Pi must be prepared as in [Setup and Operation](setup-and-operation.md#1-pre
 
 ### Raspberry Pi OS Bookworm
 
-These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SDL3 or libgpiod 2. These steps build SDL3, SDL3_ttf, SDL3_image, and libgpiod from source and install them to `/usr/local`. Steps 2 to 5 download and build in `~/build-deps`, which can be deleted afterwards. Release builds do not run on Bookworm.
+These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SDL3 or libgpiod 2. These steps build SDL3, SDL3_ttf, and libgpiod from source and install them to `/usr/local`. Steps 2 to 4 download and build in `~/build-deps`, which can be deleted afterwards. Release builds do not run on Bookworm.
 
 1. Install the build tools and display libraries:
 
@@ -75,7 +75,7 @@ These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SD
      libwayland-dev libxkbcommon-dev wayland-protocols libx11-dev libxext-dev
    ```
 
-2. Build and install SDL3. SDL_ttf and SDL_image require SDL 3.2.6 or later.
+2. Build and install SDL3. SDL_ttf requires SDL 3.2.6 or later.
 
    ```bash
    mkdir -p ~/build-deps && cd ~/build-deps
@@ -96,17 +96,7 @@ These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SD
    sudo cmake --install SDL_ttf/build
    ```
 
-4. Build and install SDL3_image:
-
-   ```bash
-   cd ~/build-deps
-   git clone --depth 1 --branch release-3.2.6 https://github.com/libsdl-org/SDL_image.git
-   cmake -S SDL_image -B SDL_image/build -DCMAKE_BUILD_TYPE=Release
-   cmake --build SDL_image/build -j4
-   sudo cmake --install SDL_image/build
-   ```
-
-5. Build and install libgpiod 2 with its C++ bindings:
+4. Build and install libgpiod 2 with its C++ bindings:
 
    ```bash
    cd ~/build-deps
@@ -118,23 +108,21 @@ These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SD
    sudo make install
    ```
 
-6. Refresh the library cache and check the versions:
+5. Refresh the library cache and check the versions:
 
    ```bash
    sudo ldconfig
-   pkg-config --modversion sdl3 sdl3-ttf sdl3-image libgpiodcxx
+   pkg-config --modversion sdl3 sdl3-ttf libgpiodcxx
    ```
 
-   This prints four versions, the last starting with `2.`.
+   This prints three versions, the last starting with `2.`.
 
-7. Build the device:
+6. Build the device:
 
    ```bash
    cd ~/bbox_controller/device
    make pi
    ```
-
-Newer `release-3.x` tags of SDL, SDL_ttf, and SDL_image, and newer 2.x releases of libgpiod, can be used in place of the versions above. Each SDL_ttf and SDL_image release sets a minimum SDL version (`SDL_REQUIRED_VERSION` in its `CMakeLists.txt`), and the SDL tag must meet it.
 
 ### Building for the Pi in Docker
 
@@ -143,7 +131,7 @@ Builds the Pi version on another computer with Docker. Run from `device/` with D
 | Command | Image | Output | Requirements on the Pi |
 | --- | --- | --- | --- |
 | `make pi-trixie` | `docker/trixie.dockerfile`: Debian Trixie packages | `dist/pi-trixie/` | Runtime packages from [Setup and Operation](setup-and-operation.md#1-prepare-the-pi) |
-| `make pi-bookworm` | `docker/bookworm.dockerfile`: SDL3, SDL3_ttf, SDL3_image, and libgpiod built from source | `dist/pi-bookworm/`, with those libraries in `lib/` | None. The executable loads the libraries from `lib/` next to it. |
+| `make pi-bookworm` | `docker/bookworm.dockerfile`: SDL3, SDL3_ttf, and libgpiod built from source | `dist/pi-bookworm/`, with those libraries in `lib/` | None. The executable loads the libraries from `lib/` next to it. |
 
 * Each target builds the image, then runs `make pi` in it on the mounted `device/` folder. Output files are owned by the current user.
 * The first run builds the image. Later runs reuse it and compile only changed files.

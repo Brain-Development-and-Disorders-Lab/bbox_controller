@@ -3,8 +3,8 @@
 #include "hardware/gpio_backend.h"
 
 // Simulator backend for macOS: inputs change through `simulate()`, e.g. from simulator keys, and outputs only exist
-// as `Gpio`'s state. Simulated inputs are debounced like the hardware's, so a key must be held for the input's
-// debounce period.
+// as `Gpio`'s state. Simulated inputs are debounced like the hardware's. A key registers once held for the
+// input's debounce period.
 class SimulatedGpioBackend final : public GpioBackend {
 public:
     /// Sets an input as if its sensor had changed now. Main thread only, like `Gpio::poll()`.

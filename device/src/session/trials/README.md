@@ -8,7 +8,7 @@ The implemented trials and their behavior are listed in [Sessions and Trials](..
 
 `SessionRunner` creates a new trial object for every repetition of a timeline item, so member variables start fresh each trial. The sequence of calls is described in [Trial Cycle](../../../../docs/sessions-and-trials.md#trial-cycle).
 
-`update()` runs once per display frame. It must check state and return, never wait or sleep. Use `Timer` for anything time-based. A trial is written as a state machine: an `enum class Phase` member, a `Timer`, and a `switch` in `update()`.
+`update()` runs once per display frame and returns without waiting or sleeping. `Timer` provides time-based checks. A trial is written as a state machine: an `enum class Phase` member, a `Timer`, and a `switch` in `update()`.
 
 ## Adding a Training Stage
 
@@ -63,7 +63,7 @@ The dashboard already offers training stages 1 to 6. To implement stage X:
 
 * Inputs: `pressed()`, `pressedAt()`, `released()`, `held()`, `anyLeverPressed()`
 * Outputs: `setOutput()`, `pulse()`, `pulsing()`
-* Displays: `showImage()`, `fillDisplay()`, `clearDisplays()`
+* Displays: `showGrating()`, `clearDisplays()`
 * Task events: `enterState()`, `goCue()`, `respond()`, `deliverWater()`, `errorFeedback()`
 * Timing: `parameters()`, `item()`, `elapsed()`, `randomDuration()`, `complete()`
 

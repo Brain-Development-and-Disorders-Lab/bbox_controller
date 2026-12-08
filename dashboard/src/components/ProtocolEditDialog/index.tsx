@@ -48,7 +48,7 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
   const [isSaving, setIsSaving] = useState(false);
   const [saveErrors, setSaveErrors] = useState<string[]>([]);
 
-  // Start from the loaded protocol or a new one each time the dialog opens
+  // Starts from the loaded protocol or a new one each time the dialog opens
   useEffect(() => {
     if (props.isOpen) {
       setDraft(props.loaded?.protocol ?? createProtocol(""));
@@ -85,7 +85,7 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
     }
   };
 
-  // Swap the selected item with its neighbour, `offset` places away
+  // Swaps the selected item with the item `offset` places away
   const handleTrialMove = (offset: number) => {
     const target = selectedIndex + offset;
     if (target < 0 || target >= items.length) return;
@@ -96,7 +96,7 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
     setSelectedIndex(target);
   };
 
-  // Insert after the selected item
+  // Inserts after the selected item
   const handleTrialAdd = (item: TimelineItem) => {
     const index = selectedIndex < 0 ? items.length : selectedIndex + 1;
     setItems([...items.slice(0, index), item, ...items.slice(index)]);

@@ -8,13 +8,13 @@ SessionRunner::SessionRunner(Gpio& gpio, DisplayManager& displays, std::filesyst
       reporter_(std::move(reporter)),
       context_(gpio, displays, statistics_) {}
 
-bool SessionRunner::start(Protocol protocol, std::string subject) {
+bool SessionRunner::start(Protocol protocol, std::string subject, const DisplaySettings& displaySettings) {
     if (subject.empty()) {
         spdlog::error("[Session] A subject is required to start a session");
         return false;
     }
 
-    // Check every item has an implementation before touching the hardware
+    // Every item must have an implementation before the hardware is used
     for (const TimelineItem& item : protocol.items) {
         if (!isImplemented(item)) {
             spdlog::error("[Session] Timeline item \"{}\" (training stage {}) is not implemented on the device",
@@ -28,7 +28,20 @@ bool SessionRunner::start(Protocol protocol, std::string subject) {
         stop();
     }
 
-    if (!writer_.open(dataRoot_, subject, protocol)) {
+    // The recording includes each display's patch size, set by `startStimuli()`
+    if (!displays_.startStimuli(displaySettings)) {
+        spdlog::error("[Session] Unable to prepare the displays, the session was not started");
+        return false;
+    }
+    nlohmann::json display = {{"settings", displaySettings}, {"refresh_hz", displays_.refreshHz()}};
+    for (const auto& [side, name] : {std::pair{DisplaySide::Left, "left"}, std::pair{DisplaySide::Right, "right"}}) {
+        display["geometry"][name] = nullptr;
+        if (const auto geometry = displays_.patchGeometry(side)) {
+            display["geometry"][name] = *geometry;
+        }
+    }
+    if (!writer_.open(dataRoot_, subject, protocol, display)) {
+        displays_.stopStimuli();
         return false;
     }
 
@@ -42,9 +55,6 @@ bool SessionRunner::start(Protocol protocol, std::string subject) {
     itemIndex_ = 0;
     repetition_ = 0;
     trialNum_ = 0;
-
-    // Only stimuli are shown while running
-    displays_.setMessageVisible(false);
     startTrial();
     return true;
 }
@@ -54,7 +64,7 @@ void SessionRunner::stop() {
         return;
     }
     spdlog::info("[Session] Stopped \"{}\"", protocol_->name);
-    // The interrupted trial is still recorded, it ends now
+    // The interrupted trial is recorded and ends now
     finishTrial();
     finish(SessionState::Stopped);
 }
@@ -72,7 +82,7 @@ void SessionRunner::update() {
         if (finishTrial()) {
             advance();
         } else {
-            // Later trials could not be recorded either, e.g. the disk is full. Trials already written are kept.
+            // Recording failed, e.g. the disk is full. Trials already written are kept.
             spdlog::error("[Session] Stopping \"{}\", trials can no longer be recorded", protocol_->name);
             finish(SessionState::Stopped);
         }
@@ -163,7 +173,7 @@ void SessionRunner::finish(SessionState state) {
     } catch (const std::exception& error) {
         spdlog::error("[Storage] Unable to close the session: {}", error.what());
     }
-    displays_.setMessageVisible(true);
+    displays_.stopStimuli();
     state_ = state;
     publishState();
 }

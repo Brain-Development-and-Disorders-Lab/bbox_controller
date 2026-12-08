@@ -29,8 +29,8 @@ void Stage01Trial::update(TrialContext& context) {
             break;
 
         case Phase::Response: {
-            // A press is accepted once it has lasted the debounce period, so one that began in the last moments of
-            // the ITI is only seen after the cue. It began before the cue, so it is not a response.
+            // A press is accepted once it has lasted the debounce period. A press that began shortly before the cue
+            // can be accepted after it. `pressAfterCue()` excludes presses that began before the cue.
             const auto left = pressAfterCue(context, Input::LeftLever);
             const auto right = pressAfterCue(context, Input::RightLever);
             if (left || right) {
@@ -47,7 +47,7 @@ void Stage01Trial::update(TrialContext& context) {
         }
 
         case Phase::Reward:
-            // Finish once the valve has closed, so the full reward is delivered
+            // The trial completes when the valve has closed
             if (!context.waterFlowing()) {
                 context.complete();
             }

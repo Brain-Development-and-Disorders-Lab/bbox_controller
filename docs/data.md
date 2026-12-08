@@ -33,7 +33,7 @@ Each trial is written when it finishes, so a crash loses only the trial in progr
 
 ### Task Settings
 
-`SUBJECT_NAME`, `SESSION_DATE`, `SESSION_NUMBER`, `SESSION_START_TIME`, `SESSION_END_TIME`, `SESSION_END_STATE` (`completed` or `stopped`), `PROTOCOL_NAME`, `PROTOCOL_LOOP`, `PARAMETERS`, `NTRIALS`, `NTRIALS_CORRECT`, `NREWARDS`, `TOTAL_REWARD_VALVE_TIME`, `TOTAL_WATER_DELIVERED`, `TIMEBASE`. Counts are the [session statistics](sessions-and-trials.md#statistics).
+`SUBJECT_NAME`, `SESSION_DATE`, `SESSION_NUMBER`, `SESSION_START_TIME`, `SESSION_END_TIME`, `SESSION_END_STATE` (`completed` or `stopped`), `PROTOCOL_NAME`, `PROTOCOL_LOOP`, `PARAMETERS`, `DISPLAY` (the [display settings](stimuli.md#recording) and patch sizes), `NTRIALS`, `NTRIALS_CORRECT`, `NREWARDS`, `TOTAL_REWARD_VALVE_TIME`, `TOTAL_WATER_DELIVERED`, `TIMEBASE`. Counts are the [session statistics](sessions-and-trials.md#statistics).
 
 Water volume is not calculated. `TOTAL_WATER_DELIVERED`, `reward_amount`, and `rewardVolume` are always empty (`null` in JSON, `NaN` in the CSV).
 
@@ -66,11 +66,11 @@ Times have six decimal places. Text columns are quoted.
 * CSV times and `behavior_data`'s `Trial start timestamp` and `Trial end timestamp` are seconds from session start.
 * `States timestamps`, `Events timestamps`, and `Stimuli` times are seconds from trial start. Each state is a list of `[start, end]` pairs.
 * Events are named `<channel>_on` / `<channel>_off` for every input and output change, plus `go_cue` and `error_feedback`. Output changes during a trial that the trial did not make, such as with simulator keys, are recorded too.
-* Input events are timed at the edge that started the change, from the kernel's timestamp. Changes are accepted one [debounce](device-architecture.md#input-debounce) period after their last edge, so a change that began just before a trial started is recorded in that trial at a negative time. Changes that began before the session started are not recorded.
+* Input events are timed at the edge that started the change, from the kernel's timestamp. Changes are accepted one [debounce](device-architecture.md#input-debounce) period after their last edge. A change that began just before a trial started is recorded in that trial at a negative time. Changes that began before the session started are not recorded.
 * `response_times` is the time of the press that made the response.
-* Output events are timed when the pin was set. A pulse, such as the water valve, ends at its deadline rather than at the next frame.
-* Each `Stimuli` entry has `action` (`image`, `fill`, or `clear`), `display` (`left`, `right`, or `both`), `requested_time` (when the trial requested it), and `time` (when the frame showing it was presented, the latest of the displays for `both`). `time` is `null` if the stimulus was never presented, for example when it was requested in a trial's last frame or for a display that is not connected.
-* `stimOn_times` and `stimOff_times` use the presentation times. A stimulus still showing when the trial ends sets `stimOff_times` to the trial's end, before the clear is presented. The display's own latency is not measured. Only an external sensor such as a photodiode can measure it.
+* Output events are timed when the pin was set. A pulse, such as the water valve, is timed at its deadline.
+* Each `Stimuli` entry has `action` (`grating`, with the [`grating`](stimuli.md#gratings) shown, or `clear`), `display` (`left`, `right`, or `both`), `requested_time` (when the trial requested it), and `time` (when the frame showing it was presented, the latest of the displays for `both`). `time` is `null` if the stimulus was never presented, for example when it was requested in a trial's last frame or for a display that is not connected.
+* `stimOn_times` and `stimOff_times` use the presentation times. A stimulus still showing when the trial ends sets `stimOff_times` to the trial's end, before the clear is presented. The display's own latency is not measured.
 * `choice` is -1 for left, 1 for right, 0 for a training trial with no response, and `NaN` for intervals.
 * `feedbackType` is 1 for reward, -1 for error feedback, and `NaN` if none was given.
 * Missing values are `NaN` in the CSV and `null` in JSON.

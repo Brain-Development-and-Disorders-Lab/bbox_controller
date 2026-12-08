@@ -1,4 +1,4 @@
-// Pi build only, the makefile leaves this file out of the macOS build since libgpiod is not available there
+// Pi build only. The makefile leaves this file out of the macOS build, which has no libgpiod.
 #include "hardware/gpio_backend_pi.h"
 
 #include <exception>
@@ -9,13 +9,12 @@
 #include "hardware/pins.h"
 
 namespace {
-    /// Edge events the kernel holds for the request between reads, its maximum. The kernel drops the oldest event
-    /// when full, which only a burst of bounces far longer than a frame could cause.
+    /// Maximum edge events the kernel holds for the request between reads. When full, the kernel drops the oldest event.
     constexpr size_t kKernelEventBufferSize = 1024;
     /// Events read from the kernel per call
     constexpr size_t kReadBufferSize = 64;
     /// The kernel timestamps an edge in its interrupt handler and queues it from a threaded handler shortly after.
-    /// Settling waits this long so an edge already timestamped but not yet queued is not missed.
+    /// Settling waits this long to include an edge that is timestamped but not yet queued.
     constexpr Milliseconds kEdgeLatency{1};
 
     /// The input on a line offset, empty for an output
@@ -69,14 +68,14 @@ bool PiGpioBackend::open(std::array<bool, kInputCount>& levels) {
         request_ = builder.do_request();
 
         // Edge events start once the request is made. An edge between the request and this read is both queued and
-        // reflected in the level read here, so the debouncer sees a burst ending at the starting level and reports no
+        // reflected in the level read here. The debouncer sees a burst ending at the starting level and reports no
         // change for it.
         const auto values = request_->get_values(inputOffsets);
         for (size_t i = 0; i < kInputCount; i++) {
             levels[i] = values[i] == gpiod::line::value::ACTIVE;
         }
     } catch (const std::exception& error) {
-        // Common causes: the user is not in the `gpio` group, or a pin is claimed by another process
+        // Causes include the user not being in the `gpio` group, and a pin claimed by another process
         spdlog::error("[GPIO] Unable to claim the GPIO pins: {}", error.what());
         return false;
     }
@@ -96,7 +95,7 @@ bool PiGpioBackend::setOutput(Output output, bool on) {
         writeFailing_[i] = false;
         return true;
     } catch (const std::exception& error) {
-        // A failed pulse switch-off is retried every millisecond, so only the first failure is logged
+        // A failed pulse switch-off is retried every millisecond. Only the first failure is logged.
         if (!writeFailing_[i]) {
             spdlog::error("[GPIO] Unable to switch {} {}: {}", kOutputNames[i], on ? "on" : "off", error.what());
             writeFailing_[i] = true;

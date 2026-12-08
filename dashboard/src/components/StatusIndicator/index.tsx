@@ -6,7 +6,7 @@ import { StatusIndicatorProps } from "../../../types";
 
 const STATUS_COLORS = { good: Colors.GREEN3, neutral: Colors.ORANGE3, bad: Colors.RED3 };
 
-// Blue when there is no status yet
+// Blue when no status is set
 const StatusIndicator = (props: StatusIndicatorProps) => {
   const color = props.status ? STATUS_COLORS[props.status] : Colors.BLUE3;
 

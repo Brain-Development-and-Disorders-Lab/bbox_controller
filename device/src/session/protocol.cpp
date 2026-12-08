@@ -95,7 +95,7 @@ Protocol parseProtocol(const nlohmann::json& data) {
             }
         }
 
-        // Overrides are a partial set of parameters, so merge them over the protocol's before converting
+        // Overrides are a partial set of parameters, merged over the protocol's before converting
         nlohmann::json parameters = defaults;
         if (entry.contains("parameters")) {
             parameters.update(entry.at("parameters"));

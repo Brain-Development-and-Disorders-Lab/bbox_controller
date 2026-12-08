@@ -14,9 +14,9 @@
 #include "session/protocol.h"
 #include "session/session_data.h"
 
-// Everything a trial can observe and control. Each trial starts with all outputs off and blank displays.
+// Everything a trial can observe and control. Each trial starts with all outputs off and no gratings shown.
 //
-// Inputs are checked once per frame, so `pressed()` stays true for the whole frame a press was accepted in. Every
+// Inputs are checked once per frame. `pressed()` stays true for the whole frame a press was accepted in. Every
 // input change, output change, and stimulus is recorded with when it actually happened, not with the frame it was
 // handled in:
 // - Input changes at their first edge, from the kernel's timestamps (see `Gpio` and `Debouncer`)
@@ -54,12 +54,10 @@ public:
 
     // ----- Displays -----
 
-    /// Shows an image, the first stimulus shown sets `stimOn_times`
-    /// @param image File name in `assets/stimuli`, PNG or BMP
-    void showImage(DisplaySide side, const std::string& image);
-    /// Fills with a color, the first stimulus shown sets `stimOn_times`
-    void fillDisplay(DisplaySide side, SDL_Color color);
-    /// Clears the stimuli, the first clear after a stimulus sets `stimOff_times`
+    /// Shows a grating, the first stimulus shown sets `stimOn_times`
+    /// @throws std::invalid_argument if the grating is invalid, see `validate()`
+    void showGrating(DisplaySide side, const Grating& grating);
+    /// Clears the gratings, the first clear after a stimulus sets `stimOff_times`
     void clearDisplays(DisplaySide side = DisplaySide::Both);
 
     // ----- Task events, recorded with IBL's trials definitions -----
@@ -113,7 +111,7 @@ private:
     /// Resets the hardware, closes the trial's record, and counts it in the statistics if it completed
     /// @return The completed record, the context is left empty until the next `begin()`
     TrialRecord finish();
-    /// Switches everything off and clears the displays
+    /// Switches everything off and clears the gratings
     void reset();
 
     /// Ends the open state, if any, at `trialTime`

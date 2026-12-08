@@ -75,7 +75,7 @@ While connected, *Device Information* shows the software version, platform (*Sim
 | File | Location | Notes |
 | --- | --- | --- |
 | `settings.json` | Electron `userData` folder | `dataDirectory`, `protocolDirectory`, `devicesDirectory`, all absolute paths. Missing keys take their defaults. Re-read on every use. |
-| `devices.json` | `devicesDirectory` | `{ "devices": [{ id, name, network: { ip, port } }] }` |
+| `devices.json` | `devicesDirectory` | `{ "devices": [{ id, name, network: { ip, port }, displaySettings }] }`. `displaySettings` is optional, the defaults are used when it is absent. |
 | Protocol files | `protocolDirectory` by default | Any location can be chosen in the file dialogs |
 | Synced data | `dataDirectory` | Same layout as the device's data root |
 

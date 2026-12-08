@@ -71,14 +71,14 @@ namespace {
             return 1;
         }
 
-        // Without --name the device names itself, so the name changes on each start
+        // Without --name a new name is generated on each start
         if (options->name.empty()) {
             options->name = generateDeviceName();
         }
         spdlog::info("Device name: {}", options->name);
 
-        // The access point is started before the application so the displays show the access point's address. If it
-        // fails the device keeps running on its existing network.
+        // Started before the application. The displays show the access point's address. If it fails, the device
+        // keeps running on its existing network.
         if (!kSimulated) {
             startAccessPoint(options->name);
         }

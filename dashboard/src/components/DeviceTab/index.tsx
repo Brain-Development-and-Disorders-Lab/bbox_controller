@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Card, Colors, Tag, TextArea } from "@blueprintjs/core";
 
 // Custom components
+import DisplaySettingsDialog from "../DisplaySettingsDialog";
 import StatusIndicator from "../StatusIndicator";
 import ProtocolEditDialog from "../ProtocolEditDialog";
 import ProtocolLoadDialog from "../ProtocolLoadDialog";
@@ -24,6 +25,9 @@ import {
 
 // Protocol format
 import { fileNameFromPath, parseProtocol, timelineItemLabel } from "../../lib/protocol";
+
+// Display settings
+import { displaySettingsErrors } from "../../lib/display";
 
 // Utility libraries
 import consola from "consola";
@@ -70,7 +74,7 @@ const STATISTICS_ROWS: { key: keyof SessionStatistics; label: string }[] = [
 // How often the session and trial timers redraw while running
 const TIMER_INTERVAL_MS = 250;
 
-// Untested tests keep the indicator's default color
+// Tests with no result use the indicator's default color
 const testIndicatorStatus = (state?: DeviceTestState["state"]): StatusIndicatorProps["status"] => {
   if (state === "running") return "neutral";
   if (state === "passed") return "good";
@@ -86,7 +90,7 @@ const formatTime = (timestamp: number) => {
 };
 
 const formatLog = (log: DeviceLog) => {
-  // Pad the level to the longest name ("critical") so messages start in the same column
+  // Pads the level to the longest name (`critical`) to align messages
   const level = `[${log.level}]`.padEnd(10);
   return `${formatTime(log.timestamp)}\t${level} ${log.message}`;
 };
@@ -103,16 +107,23 @@ const formatEvent = (event: string) => `----- ${event} at ${formatTime(Date.now(
 const DeviceTab = (props: DeviceTabProps) => {
   const { device } = props;
 
+  // ----- Display settings -----
+
+  // Invalid settings disable *Start Session* and the display test. The dialog saves only valid settings.
+  const { displaySettings } = device;
+  const isDisplaySettingsValid = displaySettingsErrors(displaySettings).length === 0;
+  const [isDisplaySettingsOpen, setIsDisplaySettingsOpen] = useState(false);
+
   // ----- Session -----
 
   const [subject, setSubject] = useState("");
   const [loadedProtocol, setLoadedProtocol] = useState<LoadedProtocol>();
 
-  // Kept after the review closes so the dialog doesn't empty mid-transition
+  // Retained after the review closes. The dialog keeps its content during the close transition.
   const [pendingFile, setPendingFile] = useState<PendingProtocolFile>();
   const [isReviewOpen, setIsReviewOpen] = useState(false);
 
-  // `isEditing` is kept after closing for the same reason
+  // `isEditing` is retained after closing, as above
   const [protocolDialog, setProtocolDialog] = useState({ isOpen: false, isEditing: false });
 
   const handleProtocolOpenClick = async () => {
@@ -134,7 +145,12 @@ const DeviceTab = (props: DeviceTabProps) => {
   // The device confirms with `session_state`, which enables stopping
   const startSession = () => {
     if (!loadedProtocol) return;
-    window.dashboardAPI.deviceCommand(device, { command: "session_start", subject: subject.trim(), protocol: loadedProtocol.protocol });
+    window.dashboardAPI.deviceCommand(device, {
+      command: "session_start",
+      subject: subject.trim(),
+      protocol: loadedProtocol.protocol,
+      display_settings: displaySettings,
+    });
   };
 
   const stopSession = () => window.dashboardAPI.deviceCommand(device, { command: "session_stop" });
@@ -189,7 +205,8 @@ const DeviceTab = (props: DeviceTabProps) => {
 
   const sendTestCommand = (command: string, parameter: number) => {
     if (TEST_COMMANDS.includes(command)) {
-      window.dashboardAPI.deviceCommand(device, { command, parameter });
+      const display = command === "test_displays" ? { display_settings: displaySettings } : {};
+      window.dashboardAPI.deviceCommand(device, { command, parameter, ...display });
     } else {
       consola.error("Unknown test command:", command);
     }
@@ -208,7 +225,7 @@ const DeviceTab = (props: DeviceTabProps) => {
     });
   }, [device.id]);
 
-  // Keep the console scrolled to the newest line, unless the user has scrolled up
+  // Scrolls the console to the newest line unless the user has scrolled up
   useEffect(() => {
     if (consoleRef.current && consoleAtBottom.current) {
       consoleRef.current.scrollTop = consoleRef.current.scrollHeight;
@@ -222,7 +239,7 @@ const DeviceTab = (props: DeviceTabProps) => {
     }
   };
 
-  // Clear everything on a new connection, and mark connection changes in the console
+  // Clears state on a new connection and marks connection changes in the console
   const previousStatus = useRef(device.status);
   useEffect(() => {
     const previous = previousStatus.current;
@@ -262,11 +279,13 @@ const DeviceTab = (props: DeviceTabProps) => {
         <div style={{ display: "flex", flexDirection: "row", gap: "8px" }}>
           <Button text={"New Protocol"} icon={"add"} size={"small"} disabled={!_.isUndefined(loadedProtocol)} onClick={() => setProtocolDialog({ isOpen: true, isEditing: false })} />
           <Button text={"Edit Protocol"} icon={"edit"} size={"small"} disabled={_.isUndefined(loadedProtocol) || isSessionRunning} onClick={() => setProtocolDialog({ isOpen: true, isEditing: true })} />
-          <Button text={"Start Session"} icon={"play"} intent={"success"} size={"small"} disabled={device.status !== "connected" || _.isUndefined(loadedProtocol) || subject.trim() === "" || isSessionRunning} onClick={startSession} />
+          <Button text={"Display Settings"} icon={"presentation"} size={"small"} onClick={() => setIsDisplaySettingsOpen(true)} />
+          <Button text={"Start Session"} icon={"play"} intent={"success"} size={"small"} disabled={device.status !== "connected" || _.isUndefined(loadedProtocol) || subject.trim() === "" || !isDisplaySettingsValid || isSessionRunning} onClick={startSession} />
           <Button text={"Stop Session"} icon={"stop"} intent={"danger"} size={"small"} disabled={device.status !== "connected" || !isSessionRunning} onClick={stopSession} />
         </div>
+        {!isDisplaySettingsValid && <p style={{ marginBottom: "0px", fontSize: "12px", color: "red" }}>The display settings are invalid. Open <b>Display Settings</b> to correct them.</p>}
       </Card>
-      
+
       {/* Status Group */}
       <div style={{ display: "flex", flexDirection: "row", gap: "8px" }}>
         {/* Input Status */}
@@ -299,7 +318,7 @@ const DeviceTab = (props: DeviceTabProps) => {
                   )}
                   <StatusIndicator status={testIndicatorStatus(testStates[command])} />
                   <div style={{ width: "2px" }} />
-                  <Button text={"Test"} size={"small"} disabled={device.status !== "connected"} onClick={() => sendTestCommand(command, hasDuration ? testDuration(command) : 0)} />
+                  <Button text={"Test"} size={"small"} disabled={device.status !== "connected" || (command === "test_displays" && !isDisplaySettingsValid)} onClick={() => sendTestCommand(command, hasDuration ? testDuration(command) : 0)} />
                 </div>
               </div>
             ))}
@@ -347,6 +366,13 @@ const DeviceTab = (props: DeviceTabProps) => {
         loaded={protocolDialog.isEditing ? loadedProtocol : undefined}
         onClose={() => setProtocolDialog((current) => ({ ...current, isOpen: false }))}
         onSave={setLoadedProtocol}
+      />
+      <DisplaySettingsDialog
+        isOpen={isDisplaySettingsOpen}
+        settings={displaySettings}
+        isLocked={isSessionRunning}
+        onClose={() => setIsDisplaySettingsOpen(false)}
+        onSave={props.onDisplaySettingsSave}
       />
       <ProtocolLoadDialog isOpen={isReviewOpen} file={pendingFile} onClose={() => setIsReviewOpen(false)} onConfirm={onProtocolConfirm} />
     </div>

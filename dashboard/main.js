@@ -32,10 +32,10 @@ const sendCommandToDevice = (id, command) => {
 
 // ----- Device messages -----
 
-// Not strict, so a device can add fields without breaking older dashboards
+// Not strict: unknown fields are ignored
 const count = z.int().nonnegative();
 const DeviceMessageSchema = z.discriminatedUnion("type", [
-  // Sent to every connected dashboard whenever the device's number of connections changes
+  // Sent to every connected dashboard when the device's connection count changes
   z.object({
     type: z.literal("device_info"),
     version: z.string(),
@@ -61,7 +61,7 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("input_state"),
     state: z.record(z.string(), z.boolean()),
   }),
-  // Elapsed times are measured when the device sends the message
+  // Elapsed times are measured at send time on the device
   z.object({
     type: z.literal("session_state"),
     state: z.enum(["idle", "running", "completed", "stopped"]),
@@ -96,7 +96,7 @@ const deviceMessageHandlers = {
   log: (id, { level, timestamp, message }) => notifyDashboard("device-log", { id, level, timestamp, message }),
   test_state: (id, { test, state }) => notifyDashboard("device-test-state", { id, test, state }),
   input_state: (id, { state }) => notifyDashboard("device-input-state", { id, state }),
-  // Stamped on arrival so the renderer can run its timers between updates
+  // Adds `received_at`, the arrival time in milliseconds since the epoch
   session_state: (id, { type, ...state }) => notifyDashboard("device-session-state", { id, received_at: Date.now(), ...state }),
   data_file: (id, file) => receiveDataFile(id, file),
   data_sync_complete: (id, { error }) => completeDataSync(id, error),
@@ -108,7 +108,7 @@ ipcMain.on("device-connect", (event, device) => {
   const url = `ws://${device.network.ip}:${device.network.port}`;
   consola.start(`Connecting to: ${url}`);
 
-  // Replace any existing connection, otherwise its socket would leak
+  // Closes any existing connection for this device
   const existing = connectedDevices.get(device.id);
   if (existing) {
     existing.removeAllListeners();
@@ -185,10 +185,10 @@ ipcMain.on("device-command", (event, device, command) => {
 });
 
 // ----- Data sync -----
-// Device files are named relative to its data root, e.g. `Subjects/<subject>/<date>/<number>/...`,
-// and are written to the same paths under the data directory setting, the "sync folder". The dashboard lists the files it
-// already has under `Subjects`, and the device sends each missing file followed by
-// `data_sync_complete`. The device keeps its own copies.
+// Device files are named relative to the device data root, e.g. `Subjects/<subject>/<date>/<number>/...`.
+// They are written to the same relative paths under the data directory setting (the "sync folder").
+// The dashboard sends the files it already has under `Subjects`. The device sends each missing file, then
+// `data_sync_complete`, and keeps its own copies.
 
 const DATA_SYNC_TIMEOUT_MS = 30000;
 
@@ -220,7 +220,7 @@ ipcMain.handle("device-data-sync", async (event, device) => {
   });
 });
 
-// Device data lives under this folder, other files in the sync folder are ignored
+// Device data folder within the sync folder. Other files in the sync folder are not listed.
 const DATA_SUBJECTS_FOLDER = "Subjects";
 
 // Paths of every file under `directory/Subjects`, relative to `directory` and `/`-separated, as the device names them
@@ -229,7 +229,7 @@ const listFiles = async (directory) => {
   try {
     entries = await readdir(path.join(directory, DATA_SUBJECTS_FOLDER), { recursive: true, withFileTypes: true });
   } catch (error) {
-    // Nothing has been synced to this folder yet
+    // The folder does not exist yet
     if (error.code === "ENOENT") return [];
     throw error;
   }
@@ -244,7 +244,7 @@ const resetDataSyncTimer = (id, sync) => {
   sync.timer = setTimeout(() => finishDataSync(id, { status: "error", message: "Device stopped responding during sync" }), DATA_SYNC_TIMEOUT_MS);
 };
 
-// Never writes outside the sync folder or over an existing file
+// Writes inside the sync folder only, and does not overwrite existing files
 const receiveDataFile = (id, { name, contents }) => {
   const sync = dataSyncs.get(id);
   if (!sync) {
@@ -346,15 +346,14 @@ ipcMain.handle("protocol-save", async (event, defaultPath, contents) => {
 
 // ----- Stored files -----
 
-// Write then rename, so a failed write can't corrupt the existing file
+// Writes a temporary file, then renames it over `filePath`
 const writeFileAtomic = async (filePath, contents) => {
   const tempPath = `${filePath}.tmp`;
   await writeFile(tempPath, contents, "utf8");
   await rename(tempPath, filePath);
 };
 
-// Reads a JSON file and checks it against `schema`. An invalid file is moved
-// aside, so the next save doesn't overwrite it and it can be recovered by hand.
+// Reads a JSON file and validates it against `schema`. An invalid file is renamed to `<file>.invalid-<timestamp>`.
 const readJsonFile = async (filePath, schema) => {
   let contents;
   try {
@@ -380,15 +379,14 @@ const readJsonFile = async (filePath, schema) => {
   return { status: "loaded", data: parsed.data };
 };
 
-// Creates a directory before a dialog opens in it. On failure the dialog falls
-// back to its own default location, so the error is only logged.
+// Creates a directory before a dialog opens in it. A failure is logged and the dialog uses its default location.
 const prepareDirectory = async (directory) => {
   await mkdir(directory, { recursive: true }).catch((error) => consola.warn(`Could not create directory: ${directory}`, error));
   return directory;
 };
 
 // ----- Settings -----
-// Stored in a fixed location, since it holds the locations of the other files
+// Stored in `settings.json` in the user data folder
 
 const settingsFilePath = () => path.join(app.getPath("userData"), "settings.json");
 
@@ -406,8 +404,7 @@ const SettingsSchema = z.object({
   devicesDirectory: absolutePath,
 });
 
-// Read on each use rather than cached, so there is no copy to fall out of date.
-// Missing settings use their defaults, so files from older versions still load.
+// Read from disk on each call. Missing keys take their default values.
 const loadSettings = async () => {
   const defaults = defaultSettings();
   const result = await readJsonFile(settingsFilePath(), SettingsSchema.partial());
@@ -426,13 +423,12 @@ ipcMain.handle("settings-save", async (event, updated) => {
 
   const previous = (await loadSettings()).settings;
   if (parsed.data.devicesDirectory !== previous.devicesDirectory) {
-    // The renderer reloads the device list after the move, which would drop live connections
+    // Rejected while connected: the renderer reloads the device list after the move
     if (connectedDevices.size > 0) {
       return { status: "error", message: "Disconnect all devices before changing the devices directory" };
     }
 
-    // Copy, rather than move, so the old directory is left intact. A devices file
-    // already in the new directory is used as is, so a directory can be shared.
+    // Copies `devices.json` and leaves the old file in place. A devices file already in the new directory is kept.
     try {
       await mkdir(parsed.data.devicesDirectory, { recursive: true });
       await copyFile(devicesFilePath(previous), devicesFilePath(parsed.data), constants.COPYFILE_EXCL);
@@ -471,6 +467,8 @@ ipcMain.handle("directory-choose", async (event, title, defaultPath) => {
 
 const devicesFilePath = (settings) => path.join(settings.devicesDirectory, "devices.json");
 
+// Display setting ranges are checked in the renderer, see `src/lib/display.ts`
+const DisplaySchema = z.object({ eye_distance_cm: z.number(), radius_deg: z.number() });
 const DevicesFileSchema = z.object({
   devices: z.array(
     z.object({
@@ -480,6 +478,14 @@ const DevicesFileSchema = z.object({
         ip: z.string().min(1),
         port: z.int().min(1).max(65535),
       }),
+      // Optional, the renderer uses the defaults when absent
+      displaySettings: z.object({
+        left: DisplaySchema,
+        right: DisplaySchema,
+        brightness_percent: z.number(),
+        border_width_deg: z.number(),
+        border_color: z.enum(["black", "white"]),
+      }).optional(),
     })
   ),
 });
@@ -534,7 +540,7 @@ const createWindow = () => {
 };
 
 app.whenReady().then(() => {
-  // macOS ignores the window icon, and packaged builds use the bundle icon
+  // Dock icon for unpackaged macOS runs
   if (process.platform === "darwin" && !app.isPackaged) app.dock.setIcon(path.join(import.meta.dirname, "icon-mac.png"));
   createWindow();
   app.on("activate", () => {

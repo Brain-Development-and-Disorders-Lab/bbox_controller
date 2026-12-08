@@ -13,16 +13,16 @@ JSON_DIR := third_party/nlohmann_json
 
 # Source files
 SRCS := $(shell find $(SRC_DIR) -name '*.cpp') $(wildcard $(IXWEBSOCKET_DIR)/ixwebsocket/*.cpp)
-# Vendored headers are system includes, so warnings in them are not reported
+# Vendored headers are system includes. Warnings in them are not reported.
 INCLUDES := -I$(SRC_DIR) -isystem $(IXWEBSOCKET_DIR) -isystem $(SPDLOG_DIR) -isystem $(JSON_DIR)
 CXXFLAGS := -std=c++17 -O2 -pthread -MMD -MP
 # Warnings apply to first-party sources only, see the third-party rules below
 WARNINGS := -Wall -Wextra
 
-# System dependencies: SDL3, SDL3_ttf, and SDL3_image, from Homebrew on macOS or apt on the Pi
-# Recursively expanded: pkg-config runs only when a build rule uses these, so `make clean` works without SDL installed.
-SDL_CFLAGS = $(shell pkg-config --cflags sdl3 sdl3-ttf sdl3-image)
-SDL_LIBS = $(shell pkg-config --libs sdl3 sdl3-ttf sdl3-image)
+# System dependencies: SDL3 and SDL3_ttf, from Homebrew on macOS or apt on the Pi
+# Recursively expanded: pkg-config runs only when a build rule uses these. `make clean` works without SDL installed.
+SDL_CFLAGS = $(shell pkg-config --cflags sdl3 sdl3-ttf)
+SDL_LIBS = $(shell pkg-config --libs sdl3 sdl3-ttf)
 
 # libgpiod C++ bindings, Pi only. Recursively expanded: pkg-config runs only when a Pi rule uses these.
 GPIO_CFLAGS = $(shell pkg-config --cflags libgpiodcxx)
@@ -35,7 +35,7 @@ ASSETS := $(shell find $(ASSETS_DIR) -type f)
 # Pi-only sources
 PI_ONLY_SRCS := $(SRC_DIR)/hardware/gpio_backend_pi.cpp
 
-# Objects are kept per target so rebuilds only compile changed files
+# Objects are kept per target. Rebuilds compile only changed files.
 MAC_DIR := $(BUILD_DIR)/mac
 MAC_OBJS := $(filter-out $(PI_ONLY_SRCS:%.cpp=$(MAC_DIR)/obj/%.o),$(SRCS:%.cpp=$(MAC_DIR)/obj/%.o))
 PI_DIR := $(BUILD_DIR)/pi
@@ -121,11 +121,11 @@ pi-trixie pi-bookworm: pi-%:
 	$(DOCKER) run --rm --platform $(DOCKER_PLATFORM) --user "$$(id -u):$$(id -g)" -v "$(CURDIR)":/device \
 		bbox-device-build:$* make -j$(JOBS) pi PI_DIR=$(BUILD_DIR)/pi-$* $(DOCKER_MAKE_ARGS)
 
-# Unit tests, built for and run on the host. Only sources without SDL or libgpiod are tested, so no system
-# dependencies are needed.
+# Unit tests, built for and run on the host. Only sources without SDL or libgpiod dependencies are included, so no
+# system dependencies are needed.
 TEST_DIR := $(BUILD_DIR)/test
 DOCTEST_DIR := third_party/doctest
-TEST_SRCS := $(wildcard tests/*.cpp) $(SRC_DIR)/hardware/gpio.cpp $(SRC_DIR)/session/protocol.cpp \
+TEST_SRCS := $(wildcard tests/*.cpp) $(SRC_DIR)/hardware/gpio.cpp $(SRC_DIR)/session/protocol.cpp $(SRC_DIR)/display/grating.cpp \
              $(SRC_DIR)/session/session_writer.cpp $(SRC_DIR)/storage/storage.cpp $(SRC_DIR)/storage/data_sync.cpp \
              $(SRC_DIR)/network/device_name.cpp
 TEST_OBJS := $(TEST_SRCS:%.cpp=$(TEST_DIR)/obj/%.o)

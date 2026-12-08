@@ -27,7 +27,7 @@ const SettingsDialog = (props: SettingsDialogProps) => {
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
 
-  // Reload each time the dialog opens, so it always starts from the stored settings
+  // Reloads the stored settings each time the dialog opens
   useEffect(() => {
     if (!props.isOpen) return;
     setErrors([]);
@@ -47,7 +47,7 @@ const SettingsDialog = (props: SettingsDialogProps) => {
     if (directory) setDraft((current) => current && { ...current, [key]: directory });
   };
 
-  // Leaves a locked setting as stored, the main process would refuse the change
+  // A locked setting keeps its stored value. The main process rejects changes to it.
   const handleResetClick = () => {
     if (!defaults || !stored) return;
     setDraft(props.isDevicesDirectoryLocked ? { ...defaults, devicesDirectory: stored.devicesDirectory } : defaults);

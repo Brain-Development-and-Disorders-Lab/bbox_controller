@@ -27,7 +27,7 @@ void Simulator::handleKey(const SDL_KeyboardEvent& event) {
 
 void Simulator::drawOverlay(size_t index, SDL_Renderer* renderer, TextRenderer& text) const {
     const float bannerHeight = drawSimulationBanner(renderer, text);
-    // Input status is shared by both displays, so only show it on the primary
+    // The input status is shown on the primary display only
     if (index == 0) {
         drawStatusView(renderer, text, gpio_, bannerHeight);
     }

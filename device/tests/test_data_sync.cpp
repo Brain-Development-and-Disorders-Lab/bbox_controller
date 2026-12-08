@@ -96,7 +96,7 @@ TEST_CASE("DataSync restarts when a new sync is requested") {
     sync.update();
     REQUIRE(recorder.files() == std::vector<std::string>{"a.txt"});
 
-    // The dashboard now has the first file
+    // Excluding the first file, as when the dashboard already has it
     sync.start({"a.txt"}, "");
     while (sync.active()) {
         sync.update();

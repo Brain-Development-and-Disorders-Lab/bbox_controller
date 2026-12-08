@@ -34,7 +34,7 @@ bool TestRunner::isTest(const std::string& command) {
 TestRunner::TestRunner(Gpio& gpio, DisplayManager& displays, Reporter reporter)
     : gpio_(gpio), displays_(displays), reporter_(std::move(reporter)) {}
 
-void TestRunner::start(const std::string& test, int durationMs) {
+void TestRunner::start(const std::string& test, int durationMs, const DisplaySettings& displaySettings) {
     const Definition* definition = find(test);
     if (!definition) {
         return;
@@ -56,8 +56,8 @@ void TestRunner::start(const std::string& test, int durationMs) {
         }
         active.deadline = Clock::now() + duration;
 
-        // GPIO outputs are pulsed, so they switch off at the end of the duration rather than at the next frame. This
-        // matters for the water valve, whose open time sets the volume delivered.
+        // Outputs are pulsed and switch off at the deadline, between frames. The water valve's open time sets the
+        // volume delivered.
         for (const Output output : definition->outputs) {
             if (!gpio_.pulse(output, duration)) {
                 // Switches off any output of the test already on
@@ -67,7 +67,16 @@ void TestRunner::start(const std::string& test, int durationMs) {
             }
         }
         if (definition->kind == Kind::Display) {
-            displays_.setTestPattern(true);
+            // Every other grating parameter is the default
+            Grating right;
+            right.orientation = Orientation::Horizontal;
+            right.direction = Direction::Up;
+            if (!displays_.startStimuli(displaySettings)) {
+                reject(test, "unable to prepare the displays");
+                return;
+            }
+            displays_.showGrating(DisplaySide::Left, Grating{});
+            displays_.showGrating(DisplaySide::Right, right);
         }
     }
     active_[test] = active;
@@ -92,7 +101,7 @@ void TestRunner::cancelAll() {
 void TestRunner::update() {
     const auto now = Clock::now();
 
-    // Collect first, since finishing a test modifies `active_`
+    // Finished tests are collected first. `finish()` modifies `active_`.
     std::vector<std::pair<std::string, bool>> finished;
     for (auto& [test, active] : active_) {
         const Definition& definition = *active.definition;
@@ -122,12 +131,12 @@ void TestRunner::update() {
 }
 
 void TestRunner::stop(const Definition& definition) {
-    // A pulse ends on its own, this switches it off early when the test is cancelled
+    // Switches the outputs off ahead of their pulse deadlines when a test is cancelled
     for (const Output output : definition.outputs) {
         gpio_.write(output, false);
     }
     if (definition.kind == Kind::Display) {
-        displays_.setTestPattern(false);
+        displays_.stopStimuli();
     }
 }
 

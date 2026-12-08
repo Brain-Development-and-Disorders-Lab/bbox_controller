@@ -4,7 +4,7 @@ This folder holds definitions used by both the device and the dashboard.
 
 | File | Contents |
 | --- | --- |
-| `commands.json` | Names of the commands the dashboard can send. The dashboard reads `TEST_COMMANDS` to decide which test commands to send. |
+| `commands.json` | Names of the commands the dashboard can send. The dashboard sends only the test commands listed under `TEST_COMMANDS`. |
 | `protocols/example.json` | An example protocol file |
 
 ## Messages
@@ -24,13 +24,13 @@ A message with a missing or mistyped field is logged as `[Networking] Invalid me
 
 | Command | Fields | Description |
 | --- | --- | --- |
-| `session_start` | `subject` (string), `protocol` (protocol file object) | Starts a session. The device first checks the protocol, the subject, and that every timeline item is implemented. If any check fails it logs an error, sends no reply, and leaves a running session running. Otherwise it stops any running session, which sends that session's final `session_state`, then creates the session files and sends `session_state` as the first trial starts. If the files cannot be created it logs an error and the new session does not start. Errors reach the dashboard only as `log` messages. |
+| `session_start` | `subject` (string), `protocol` (protocol file object), `display_settings` ([display settings](../docs/stimuli.md#display-settings) object) | Starts a session. The device first checks the protocol, the display settings, the subject, and that every timeline item is implemented. If any check fails it logs an error, sends no reply, and leaves a running session running. Otherwise it stops any running session, which sends that session's final `session_state`, then creates the session files and sends `session_state` as the first trial starts. If the displays cannot be prepared or the files cannot be created, it logs an error and the new session does not start. Errors reach the dashboard only as `log` messages. |
 | `session_stop` | None | Stops the running session. The trial in progress is recorded. |
 | `data_sync` | `exclude` (array of strings) | Requests every data file not named in `exclude`. Names are paths relative to the device's data folder, such as `Subjects/M001/2026-10-22/001/alf/_ibl_trials.table.csv`. The device replies with `data_file` messages followed by `data_sync_complete`. See [Data Sync](../docs/data.md#data-sync). |
 | `test_water_delivery` | `parameter` (integer, ms) | Opens the water valve for `parameter` milliseconds |
 | `test_led_levers` | `parameter` (integer, ms) | Turns both lever lights on for `parameter` milliseconds |
 | `test_led_port` | `parameter` (integer, ms) | Turns the nose light on for `parameter` milliseconds |
-| `test_displays` | `parameter` (integer, ms) | Fills every display with white for `parameter` milliseconds |
+| `test_displays` | `parameter` (integer, ms), `display_settings` ([display settings](../docs/stimuli.md#display-settings) object) | Shows a [test grating](../docs/stimuli.md#display-test) on each display for `parameter` milliseconds |
 | `test_input_levers` | `parameter` (ignored) | Passes once each lever has been pressed, not necessarily together, or fails after 10 seconds |
 | `test_input_ir` | `parameter` (ignored) | Passes once the nose poke is triggered, or fails after 10 seconds |
 
@@ -46,7 +46,7 @@ Output tests pass when their duration ends. Sending a test command while that te
 | `input_state` | `state` | The state of every input and output, as an object of booleans keyed `left_lever`, `right_lever`, `nose_poke`, `left_lever_light`, `right_lever_light`, `nose_light`, and `water_valve`. Sent when any of them changes. |
 | `session_state` | `state`, `protocol_name`, `subject`, `session_path`, `session_elapsed_ms`, `trial`, `statistics` | The session's progress. Sent when a trial starts, when statistics change, and when the session ends. See below. |
 | `data_file` | `name`, `contents` | One data file, in reply to `data_sync`. `name` is its path relative to the data folder, and `contents` is the file's text. Invalid UTF-8 is replaced with U+FFFD. |
-| `data_sync_complete` | `error` (optional) | All files for a `data_sync` have been sent. The dashboard reports the sync as failed if `error` is present. The device does not currently send it. |
+| `data_sync_complete` | `error` (optional) | All files for a `data_sync` have been sent. The dashboard reports the sync as failed if `error` is present. The device does not send it. |
 
 #### `session_state` Fields
 

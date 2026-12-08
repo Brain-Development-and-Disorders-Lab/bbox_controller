@@ -12,6 +12,16 @@ export type Device = {
   };
   // Reported by the device when connected
   info?: DeviceInfo;
+  displaySettings: DisplaySettings;
+};
+
+// Grating display settings, fixed for a session. Keys are snake_case to match the device. See `src/lib/display.ts`.
+export type DisplaySettings = {
+  left: { eye_distance_cm: number; radius_deg: number };
+  right: { eye_distance_cm: number; radius_deg: number };
+  brightness_percent: number;
+  border_width_deg: number;
+  border_color: "black" | "white";
 };
 
 // Sent by the device when the dashboard connects
@@ -25,8 +35,8 @@ export type DeviceInfo = {
   storage_free_bytes: number;
 };
 
-// Persisted subset of `Device`
-export type StoredDevice = Pick<Device, "id" | "name" | "network">;
+// Persisted subset of `Device`. `fromStoredDevice()` in `App.tsx` uses the default display settings when they are absent.
+export type StoredDevice = Pick<Device, "id" | "name" | "network"> & Partial<Pick<Device, "displaySettings">>;
 
 export type DevicesLoadResult =
   | { status: "loaded"; devices: StoredDevice[] }
@@ -82,7 +92,7 @@ export type SessionStatistics = {
   n_rewards: number;
 };
 
-// Elapsed times were measured when the device sent the update, `received_at` is when it arrived
+// Elapsed times are measured at send time on the device. `received_at` is the arrival time in milliseconds since the epoch.
 export type DeviceSessionState = {
   id: Device["id"];
   received_at: number;
@@ -98,9 +108,9 @@ export type DeviceSessionState = {
 
 // Commands sent to the device, documented in `shared/README.md`. Device messages are validated in `main.js`.
 export type DeviceCommand =
-  // Hardware tests, named in `shared/commands.json`
-  | { command: string; parameter: number }
-  | { command: "session_start"; subject: string; protocol: Protocol }
+  // Hardware tests, named in `shared/commands.json`. Only `test_displays` has display settings.
+  | { command: string; parameter: number; display_settings?: DisplaySettings }
+  | { command: "session_start"; subject: string; protocol: Protocol; display_settings: DisplaySettings }
   | { command: "session_stop" };
 
 // `failed` names files that could not be written
@@ -211,6 +221,18 @@ export type SettingsSaveResult =
 
 export type DeviceTabProps = {
   device: Device;
+  // Called with the display settings saved in the dialog
+  onDisplaySettingsSave: (settings: DisplaySettings) => void;
+};
+
+export type DisplaySettingsDialogProps = {
+  isOpen: boolean;
+  settings: DisplaySettings;
+  // Read-only while a session is running
+  isLocked: boolean;
+  onClose: () => void;
+  // Called with valid settings only
+  onSave: (settings: DisplaySettings) => void;
 };
 
 export type EmptyStateProps = {

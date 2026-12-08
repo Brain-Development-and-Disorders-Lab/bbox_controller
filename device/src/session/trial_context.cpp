@@ -66,14 +66,10 @@ bool TrialContext::pulsing(Output output) const {
     return gpio_.pulsing(output);
 }
 
-void TrialContext::showImage(DisplaySide side, const std::string& image) {
-    displays_.showImage(side, image);
-    recordStimulus(side, {{"action", "image"}, {"image", image}});
-}
-
-void TrialContext::fillDisplay(DisplaySide side, SDL_Color color) {
-    displays_.fill(side, color);
-    recordStimulus(side, {{"action", "fill"}, {"color", {color.r, color.g, color.b, color.a}}});
+void TrialContext::showGrating(DisplaySide side, const Grating& grating) {
+    validate(grating);
+    displays_.showGrating(side, grating);
+    recordStimulus(side, {{"action", "grating"}, {"grating", grating}});
 }
 
 void TrialContext::clearDisplays(DisplaySide side) {
@@ -149,12 +145,12 @@ void TrialContext::begin(const TimelineItem& item, int trialNum, int itemRepetit
     record_.stage = item.stage;
     record_.parameters = item.parameters;
     record_.startTime = sessionTime();
-    // Training trials without a response are no-go trials, intervals have no choice to make
+    // Training trials without a response are no-go trials. Intervals have no choice.
     if (item.type == TrialType::Training) {
         record_.choice = Choice::NoGo;
     }
 
-    // Changes before the trial, including switching everything off above, belong to no trial
+    // Output changes before the trial, including the switch-off by `reset()`, belong to no trial
     gpio_.takeOutputChanges();
     pressedAt_.fill(std::nullopt);
     releasedAt_.fill(std::nullopt);
@@ -206,11 +202,10 @@ void TrialContext::sample() {
 }
 
 TrialRecord TrialContext::finish() {
-    // Switch everything off first so those changes are recorded as part of this trial
+    // The switch-off is recorded as part of this trial
     reset();
     recordOutputs();
-    // Stimuli requested in this frame are never shown, `reset()` cleared them before the next frame. Their `time`
-    // stays null.
+    // Stimuli requested in this frame are cleared by `reset()` before any frame shows them. Their `time` stays null.
     pendingStimuli_.clear();
 
     closeState(trialTime());
@@ -219,8 +214,8 @@ TrialRecord TrialContext::finish() {
         record_.stimOffTime = record_.endTime;
     }
 
-    // Only training trials that finished on their own are counted. Intervals, and a trial interrupted by stopping the
-    // session, are recorded like any other but not counted.
+    // Only training trials that completed are counted. Intervals and trials interrupted by stopping the session are
+    // recorded but not counted.
     if (record_.type == TrialType::Training && completed_) {
         statistics_.n_trials++;
         if (record_.feedbackType == Feedback::Reward) {
@@ -265,11 +260,11 @@ void TrialContext::recordStimulus(DisplaySide side, nlohmann::json stimulus) {
 }
 
 void TrialContext::recordPresented() {
-    // Stimuli are pending in request order, so the presented ones are at the front
+    // Stimuli are pending in request order. The presented ones are at the front.
     const uint64_t frames = displays_.frameCount();
     auto it = pendingStimuli_.begin();
     for (; it != pendingStimuli_.end() && frames > it->frame; ++it) {
-        // Empty if no display is open on that side, the stimulus was never shown
+        // Empty if no display is open on that side. The stimulus was not shown.
         const auto presented = displays_.presentedAt(it->side);
         if (!presented) {
             continue;

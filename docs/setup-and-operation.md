@@ -1,6 +1,6 @@
 # Setup and Operation
 
-Setting up a behavior box and a dashboard computer, checking the hardware, and running sessions. These steps use release builds on Raspberry Pi OS Trixie or later. Building from source is covered in [Building and Releasing](building-and-releasing.md). The device is started by hand from a terminal on the Pi. It does not start on boot.
+Setting up a behavior box and a dashboard computer, checking the hardware, and running sessions. These steps use release builds on Raspberry Pi OS Trixie. Building from source is covered in [Building and Releasing](building-and-releasing.md). Release builds do not run on Raspberry Pi OS Bookworm. On Bookworm, the device is built as in [Raspberry Pi OS Bookworm](building-and-releasing.md#raspberry-pi-os-bookworm) or [in Docker](building-and-releasing.md#building-for-the-pi-in-docker), in place of step 3 of [Prepare the Pi](#1-prepare-the-pi) and [Install the Device](#2-install-the-device). The device is started by hand from a terminal on the Pi. It does not start on boot.
 
 ## What You Need
 
@@ -16,13 +16,13 @@ Setting up a behavior box and a dashboard computer, checking the hardware, and r
 
 ## 1. Prepare the Pi
 
-1. Flash **Raspberry Pi OS (64-bit), Trixie or later, with desktop** to the microSD card with Raspberry Pi Imager. The access point needs NetworkManager and permission to manage network connections, which the desktop image's default user has.
+1. Flash **Raspberry Pi OS (64-bit), Trixie, with desktop** to the microSD card with Raspberry Pi Imager. The access point needs NetworkManager and permission to manage network connections, which the desktop image's default user has.
 2. Boot the Pi, complete the first-boot setup, and connect it to the internet.
 3. Update the system and install the libraries the device needs:
 
    ```bash
    sudo apt update && sudo apt full-upgrade
-   sudo apt install libsdl3-0 libsdl3-ttf0 libsdl3-image0 libgpiod3
+   sudo apt install libsdl3-0 libsdl3-ttf0 libgpiod3
    ```
 
 4. Confirm the user can access the GPIO pins. `groups` must list `gpio`. The user created during setup is in this group. For any other user, run `sudo usermod -aG gpio <user>` and log in again.
@@ -87,7 +87,7 @@ Do this after installing a box, after any wiring change, and after updating the 
 
 1. **Idle state.** With nothing touching the box, every row of *Input Status* is inactive. A row that is active while idle has the wrong polarity. See [Wiring](#wiring).
 2. **Water valve.** Set the duration next to *Test Water Delivery* to `100` ms and run it. Check the valve opens briefly, then increase the duration to measure flow. The valve stays open for the full duration.
-3. **Outputs.** Run *Test Lever Lights*, *Test Nose Light*, and *Test Displays*. Each switches on for the duration entered (default 1000 ms), and its indicator turns green when the duration ends. The indicator turns green whether or not the hardware responded. Watch the box to confirm each output.
+3. **Outputs.** Run *Test Lever Lights*, *Test Nose Light*, and *Test Displays*. Each switches on for the duration entered (default 1000 ms), and its indicator turns green when the duration ends. The indicator turns green whether or not the hardware responded. Watch the box to confirm each output. *Test Displays* shows a vertical grating drifting toward the nose on the left display and a horizontal grating drifting up on the right display, using the values in *Display Settings* (see [Stimuli](stimuli.md#display-settings)).
 4. **Inputs.** Run *Test Levers* and press each lever within 10 seconds. Run *Test IR* and break the nose poke beam within 10 seconds. Each indicator turns green when the inputs are seen, or red after 10 seconds without them. *Input Status* also shows each press as it happens.
 
 ## 8. Run a Session
@@ -128,7 +128,7 @@ The device starts the access point again the next time it runs.
 2. Download and extract the new release as in [Install the Device](#2-install-the-device). Each version extracts to its own folder, and session data in `~/bbox_data` is not affected.
 3. Start the device from the new folder, then check the hardware again (step 7).
 
-The dashboard and device versions should match. The dashboard shows the device's version under *Device Information*.
+The dashboard and device versions must match. The dashboard shows the device's version under *Device Information*.
 
 ## Wiring
 

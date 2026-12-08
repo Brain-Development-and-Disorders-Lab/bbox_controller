@@ -35,7 +35,7 @@ namespace {
         return fmt::format("{}.{:06d}", buffer, micros);
     }
 
-    // Subject names become folder names, so replace anything that isn't safe in a path
+    // Subject names are used as folder names. Characters that are unsafe in a path are replaced with `_`.
     std::string safeName(std::string name) {
         for (char& c : name) {
             if (std::string("\\/:*?\"<>|").find(c) != std::string::npos) {
@@ -51,7 +51,7 @@ namespace {
         std::error_code error;
         for (const auto& entry : std::filesystem::directory_iterator(dateDirectory, error)) {
             const std::string name = entry.path().filename().string();
-            // A folder whose whole name is a number in range, others are not sessions
+            // Only folders whose whole name is a positive integer are sessions
             int number = 0;
             const auto [end, parseError] = std::from_chars(name.data(), name.data() + name.size(), number);
             if (entry.is_directory() && parseError == std::errc() && end == name.data() + name.size() && number > 0) {
@@ -83,7 +83,8 @@ namespace {
     }
 }
 
-bool SessionWriter::open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol) {
+bool SessionWriter::open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol,
+                         const nlohmann::json& display) {
     const auto now = std::chrono::system_clock::now();
     const std::string startTime = isoTime(now);
     const std::string date = startTime.substr(0, 10);
@@ -93,7 +94,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
     const std::string sessionFolder = fmt::format("{:03d}", sessionNumber);
     directory_ = dateDirectory / sessionFolder;
 
-    // Checked separately, since a later success would clear an earlier error
+    // Each folder's error is checked separately. A later success clears the error code.
     for (const auto& folder : {directory_ / kRawCollection, directory_ / "alf"}) {
         std::error_code error;
         std::filesystem::create_directories(folder, error);
@@ -103,7 +104,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
         }
     }
 
-    // Closed before checking. A write error may only appear when the buffer is flushed.
+    // Closed before checking. A write error can appear when the buffer is flushed.
     std::ofstream protocolFile(directory_ / kRawCollection / kTaskProtocolFile);
     protocolFile << protocol.source.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
     protocolFile.close();
@@ -129,6 +130,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
         {"PROTOCOL_NAME", protocol.name},
         {"PROTOCOL_LOOP", protocol.loop},
         {"PARAMETERS", protocol.parameters},
+        {"DISPLAY", display},
         {"NTRIALS", 0},
         {"NTRIALS_CORRECT", 0},
         {"NREWARDS", 0},
@@ -153,7 +155,7 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
         return;
     }
 
-    // Bpod stores each state as a list of [start, end] pairs, since a state can be entered more than once
+    // As in Bpod, each state is a list of [start, end] pairs, one per entry into the state
     nlohmann::json states = nlohmann::json::object();
     for (const auto& [state, interval] : record.states) {
         states[state].push_back({interval[0], interval[1]});
@@ -186,7 +188,7 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
              {"Stimuli", record.stimuli},
          }},
     };
-    // Invalid UTF-8, e.g. in a file name, is replaced rather than thrown, so a trial is never lost to it
+    // Invalid UTF-8, e.g. in a file name, is replaced and does not throw
     taskData_ << line.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << std::endl;
 
     trialsTable_ << fmt::format("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", number(record.startTime),
@@ -211,7 +213,7 @@ void SessionWriter::close(SessionState state, const Statistics& statistics) {
     if (!active_) {
         return;
     }
-    // Set first, so a failure below cannot leave the writer appending to a closed session
+    // Set first. The writer is inactive even if a step below fails.
     active_ = false;
     settings_["SESSION_END_TIME"] = isoTime(std::chrono::system_clock::now());
     settings_["SESSION_END_STATE"] = sessionStateName(state);
@@ -234,7 +236,7 @@ bool SessionWriter::writeSettings() {
     const auto path = directory_ / kRawCollection / kTaskSettingsFile;
     std::ofstream file(path);
     file << settings_.dump(4, ' ', false, nlohmann::json::error_handler_t::replace);
-    // Closed before checking. A write error may only appear when the buffer is flushed.
+    // Closed before checking. A write error can appear when the buffer is flushed.
     file.close();
     if (!file) {
         spdlog::error("[Storage] Unable to write {}", path.string());

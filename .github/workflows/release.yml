@@ -83,7 +83,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install SDL
-        run: brew install sdl3 sdl3_ttf sdl3_image pkg-config
+        run: brew install sdl3 sdl3_ttf pkg-config
 
       - name: Test
         working-directory: device
@@ -117,8 +117,8 @@ jobs:
   device-pi:
     name: Device (Raspberry Pi)
     needs: verify-version
-    # Built natively on 64-bit ARM in Debian Trixie, which packages SDL3, so the binary runs on Raspberry Pi OS Trixie
-    # and later. SDL and libgpiod are not included, see docs/setup-and-operation.md.
+    # Built natively on 64-bit ARM in Debian Trixie, which packages SDL3. The binary is for Raspberry Pi OS Trixie. SDL
+    # and libgpiod are not included, see docs/setup-and-operation.md.
     runs-on: ubuntu-24.04-arm
     container: debian:trixie
     steps:
@@ -126,7 +126,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates build-essential pkg-config \
-            libsdl3-dev libsdl3-ttf-dev libsdl3-image-dev libgpiod-dev
+            libsdl3-dev libsdl3-ttf-dev libgpiod-dev
 
       - uses: actions/checkout@v4
 

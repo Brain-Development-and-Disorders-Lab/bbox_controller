@@ -52,7 +52,7 @@ While connected, *Device Information* shows the device's software version, platf
 
 | Section | Description |
 | --- | --- |
-| Session controls | Subject, protocol, and *Start Session* and *Stop Session* buttons |
+| Session controls | Subject, protocol, and *Display Settings*, *Start Session*, and *Stop Session* buttons. *Display Settings* opens the grating size, brightness, and border for each display, with the sizes they give. They are saved with the device, and read-only while a session runs. See [Stimuli](../docs/stimuli.md#display-settings). |
 | Input Status | Live state of each lever, light, nose poke, and the water valve |
 | Test Status | Hardware tests. Output tests run for the duration entered next to them. Input tests pass when the input is triggered within 10 seconds. |
 | Session Statistics | Trial counts, presses, nose pokes, and rewards for the current session, the active trial, elapsed times, and the session's folder on the device |
@@ -91,7 +91,7 @@ Click *Settings*, next to *Add Device*, to choose where the dashboard stores fil
 | Protocol Directory | Where protocol files are opened from and saved to | `Documents/Behavior Box/Protocols` |
 | Devices Directory | Where `devices.json` is stored | The application's user data folder |
 
-When the devices directory changes, the current `devices.json` is copied to the new directory and the old copy is left in place. If the new directory already has a `devices.json`, that device list is loaded instead, so several computers can share one device list. The devices directory can only be changed while every device is disconnected.
+When the devices directory changes, the current `devices.json` is copied to the new directory and the old copy is left in place. If the new directory already has a `devices.json`, that device list is loaded instead. The devices directory can only be changed while every device is disconnected.
 
 Settings are saved in `settings.json` in the application's user data folder. A setting missing from the file uses its default. A `settings.json` or `devices.json` that is not valid JSON or fails validation is renamed with an `.invalid-<timestamp>` suffix, and the defaults are used.
 
@@ -118,6 +118,7 @@ dashboard/
     ├── App.tsx              Device list, device information, and device tabs
     ├── components/          Interface components, one folder each
     └── lib/
+        ├── display.ts       Display settings defaults, validation, and display sizes
         ├── protocol.ts      Protocol defaults, validation, and serialization
         └── util.ts          Shared helpers
 ```
@@ -132,7 +133,7 @@ The interface uses React with [Blueprint](https://blueprintjs.com/) components. 
 
 To receive a new message type from the device:
 
-1. In `main.js`, add a schema for the message to `DeviceMessageSchema` and a handler to `deviceMessageHandlers`. The handler usually forwards the message to the interface with `notifyDashboard("<channel>", payload)`.
+1. In `main.js`, add a schema for the message to `DeviceMessageSchema` and a handler to `deviceMessageHandlers`. The handler forwards the message to the interface with `notifyDashboard("<channel>", payload)`.
 2. In `preload.js`, add a subscription function, for example `onDeviceExample: (callback) => subscribe("device-example", callback)`.
 3. In `types/index.d.ts`, add the payload type and the function to `DashboardAPI`.
 4. In a component, subscribe in a `useEffect` and return the unsubscribe function it gives back.

@@ -80,7 +80,7 @@ TEST_CASE("SessionWriter records a session in numbered folders") {
     TemporaryRoot root;
     SessionWriter writer;
 
-    REQUIRE(writer.open(root.path, "M/001", protocol()));
+    REQUIRE(writer.open(root.path, "M/001", protocol(), nullptr));
     CHECK(writer.active());
 
     // Unsafe characters in the subject are replaced
@@ -90,7 +90,7 @@ TEST_CASE("SessionWriter records a session in numbered folders") {
     writer.close(SessionState::Completed, {});
 
     SessionWriter second;
-    REQUIRE(second.open(root.path, "M/001", protocol()));
+    REQUIRE(second.open(root.path, "M/001", protocol(), nullptr));
     CHECK(second.sessionPath().substr(second.sessionPath().size() - 4) == "/002");
     second.close(SessionState::Completed, {});
 }
@@ -98,7 +98,7 @@ TEST_CASE("SessionWriter records a session in numbered folders") {
 TEST_CASE("SessionWriter writes each trial to the trials table and task data") {
     TemporaryRoot root;
     SessionWriter writer;
-    REQUIRE(writer.open(root.path, "M001", protocol()));
+    REQUIRE(writer.open(root.path, "M001", protocol(), nullptr));
     const fs::path session = root.path / writer.sessionPath();
 
     writer.writeTrial(rewardedTrial());
@@ -138,7 +138,7 @@ TEST_CASE("SessionWriter writes each trial to the trials table and task data") {
 TEST_CASE("SessionWriter records the end state and totals when closed") {
     TemporaryRoot root;
     SessionWriter writer;
-    REQUIRE(writer.open(root.path, "M001", protocol()));
+    REQUIRE(writer.open(root.path, "M001", protocol(), nullptr));
     const fs::path settingsFile = root.path / writer.sessionPath() / "raw_task_data_00/_bbox_taskSettings.raw.json";
 
     const auto initial = readJson(settingsFile);
@@ -173,14 +173,14 @@ TEST_CASE("SessionWriter records the end state and totals when closed") {
 TEST_CASE("SessionWriter keeps the last session's path when opening fails") {
     TemporaryRoot root;
     SessionWriter writer;
-    REQUIRE(writer.open(root.path, "M001", protocol()));
+    REQUIRE(writer.open(root.path, "M001", protocol(), nullptr));
     const std::string first = writer.sessionPath();
     writer.close(SessionState::Completed, {});
 
     // A file where the subject's folder should be
     const fs::path blocked = root.path / "Subjects" / "M002";
     std::ofstream(blocked) << "";
-    CHECK_FALSE(writer.open(root.path, "M002", protocol()));
+    CHECK_FALSE(writer.open(root.path, "M002", protocol(), nullptr));
     CHECK_FALSE(writer.active());
     CHECK(writer.sessionPath() == first);
 }
@@ -188,7 +188,7 @@ TEST_CASE("SessionWriter keeps the last session's path when opening fails") {
 TEST_CASE("SessionWriter numbers sessions past folders that are not sessions") {
     TemporaryRoot root;
     SessionWriter writer;
-    REQUIRE(writer.open(root.path, "M001", protocol()));
+    REQUIRE(writer.open(root.path, "M001", protocol(), nullptr));
     writer.close(SessionState::Completed, {});
     const fs::path dateDirectory = (root.path / writer.sessionPath()).parent_path();
 
@@ -196,7 +196,7 @@ TEST_CASE("SessionWriter numbers sessions past folders that are not sessions") {
     fs::create_directories(dateDirectory / "99999999999999999999");
     fs::create_directories(dateDirectory / "notes");
 
-    REQUIRE(writer.open(root.path, "M001", protocol()));
+    REQUIRE(writer.open(root.path, "M001", protocol(), nullptr));
     CHECK(writer.sessionPath().substr(writer.sessionPath().size() - 4) == "/002");
     writer.close(SessionState::Completed, {});
 }
@@ -204,7 +204,7 @@ TEST_CASE("SessionWriter numbers sessions past folders that are not sessions") {
 TEST_CASE("SessionWriter reports a trial it could not write") {
     TemporaryRoot root;
     SessionWriter writer;
-    REQUIRE(writer.open(root.path, "M001", protocol()));
+    REQUIRE(writer.open(root.path, "M001", protocol(), nullptr));
 
     // A file size limit stands in for a full disk: writes past it fail with EFBIG instead of raising SIGXFSZ
     rlimit original{};

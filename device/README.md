@@ -50,7 +50,7 @@ Hold a key to activate the matching input or output. Simulated inputs are [debou
 
 The water valve has no key. It is shown in the panel when a trial or test opens it.
 
-To run a macOS release build instead of building, install SDL with `brew install sdl3 sdl3_ttf sdl3_image`, extract `bbox-device-<version>-mac-arm64.tar.gz`, and run `./behavior_box_device` from the extracted folder.
+To run a macOS release build instead of building, install SDL with `brew install sdl3 sdl3_ttf`, extract `bbox-device-<version>-mac-arm64.tar.gz`, and run `./behavior_box_device` from the extracted folder.
 
 ## Troubleshooting
 
@@ -60,11 +60,11 @@ Messages appear in the terminal and in the dashboard's *Console*. Pi setup probl
 | --- | --- |
 | `[Networking] Failed to listen` | The port is in use, for example by another copy of the device. Stop it or choose another port. |
 | `[Display] Failed to load font` | `assets/fonts/` is not next to the executable. Run the executable from the build or release folder. |
-| `[GPIO] ... lost N edge(s)` | More than 1024 edges arrived between two frames. Presses or releases on that input may be missing from the record. Check the input's wiring and grounding. |
+| `[GPIO] ... lost N edge(s)` | More than 1024 edges arrived between two frames. Presses or releases on that input can be missing from the record. Check the input's wiring and grounding. |
 | `[GPIO] Unable to read input edges`, `[GPIO] Unable to switch ... on` or `off` | Reading or setting a GPIO line failed. Only the first failure is logged. Stop the session, restart the device, and check the water valve and lights by hand. |
 | `[Storage] Unable to record trial N` | A trial could not be written, for example when the disk is full. The session stops and trials already written are kept. Free space. |
 | `[Storage] Unable to create`, `Unable to write session files`, or `Unable to write ..._bbox_taskSettings.raw.json` | The data folder `~/bbox_data` cannot be written. Check permissions and free space. |
-| `[Networking] Invalid message for command "..."` | A message had a field of the wrong type, or `session_start` carried an invalid protocol. The message is ignored. The reason follows the command name. |
+| `[Networking] Invalid message for command "..."` | A message had a field of the wrong type, or `session_start` carried an invalid protocol, or `session_start` or `test_displays` carried invalid display settings. The message is ignored. The reason follows the command name. |
 | `[Session] Timeline item "..." (training stage N) is not implemented on the device` | The protocol uses a training stage with no implementation. See [Implemented Trials](../docs/sessions-and-trials.md#implemented-trials). |
 
 ## Source Layout
@@ -77,7 +77,7 @@ src/
 ├── platform.h              Whether the build simulates the hardware
 ├── timing.h                The clock used for every recorded time
 ├── diagnostics/            Hardware tests requested from the dashboard
-├── display/                Stimulus display windows and text rendering
+├── display/                Stimulus display windows, gratings, and text rendering
 ├── hardware/               GPIO interface, input debounce, output pulses, pin numbers, simulated and Pi backends
 ├── network/                WebSocket server, log forwarding, device name, and Wi-Fi access point
 ├── session/                Protocol parsing, session running, data recording
@@ -120,7 +120,7 @@ Inputs and outputs are listed in [src/hardware/channels.h](src/hardware/channels
 
 ### Stimuli
 
-Trials show images by file name. Images are loaded from `assets/stimuli/` next to the executable, so place PNG or BMP files in `device/assets/stimuli/` and rebuild. Images are scaled to fit the display and centered.
+Trials show gratings with `TrialContext::showGrating()`. See [Stimuli](../docs/stimuli.md).
 
 ### Version
 

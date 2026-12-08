@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -10,6 +9,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "display/grating.h"
 #include "display/text_renderer.h"
 #include "timing.h"
 
@@ -18,6 +18,9 @@ enum class DisplaySide { Left, Right, Both };
 
 // Stimulus displays, on the Pi each connected display gets a fullscreen window. When simulating, two windows stand
 // in for the Pi's primary (L) and secondary (R) displays.
+//
+// Outside sessions and display tests the displays are black with a title and message. `startStimuli()` replaces
+// them with a gray background at the session's brightness, on which gratings are shown.
 class DisplayManager {
 public:
     // Called after each display's content is drawn, for debug overlays. `index` is 0 for the primary display.
@@ -34,20 +37,23 @@ public:
     /// Sets the lines of text centered on every display, below its title
     void setMessage(std::vector<std::string> lines);
 
-    /// Shows or hides the title and message, hidden while a session runs so only stimuli are shown
-    void setMessageVisible(bool visible);
-
-    /// Shows an image scaled to fit, drawn over any fill. Images in `assets/stimuli` when the displays opened are
-    /// already loaded.
-    /// @param image File name in `assets/stimuli`, PNG or BMP
-    void showImage(DisplaySide side, const std::string& image);
-    /// Sets the background color behind any image
-    void fill(DisplaySide side, SDL_Color color);
-    /// Removes the image and resets the background to black
+    /// Hides the title and message, fills every display with the background, and prepares each display's grating
+    /// patch. Ends any previous stimuli.
+    /// @return False if a display's patch could not be created, the stimuli are then stopped
+    bool startStimuli(const DisplaySettings& settings);
+    /// Removes the stimuli and shows the title and message again
+    void stopStimuli();
+    /// Shows a grating in the display's patch, replacing any grating there. Its phase advances from the first frame
+    /// showing it. Ignored outside `startStimuli()` and `stopStimuli()`.
+    void showGrating(DisplaySide side, const Grating& grating);
+    /// Removes the gratings, leaving the background
     void clearStimuli(DisplaySide side = DisplaySide::Both);
 
-    /// Fills every display with white for the display test, hiding everything else
-    void setTestPattern(bool enabled);
+    /// The display's patch size, empty outside `startStimuli()` and `stopStimuli()`, or if the display is not open
+    /// @param side `Left` or `Right`
+    std::optional<PatchGeometry> patchGeometry(DisplaySide side) const;
+    /// The primary display's refresh rate, which sets the gratings' temporal frequency
+    double refreshHz() const { return refreshHz_; }
 
     /// Draws and presents a frame on every display, paced to the primary display's refresh rate
     /// @param overlay Drawn last on each display, for debug overlays
@@ -68,13 +74,15 @@ private:
         std::string title;
         Clock::time_point presentedAt;  // When the last frame was presented
 
-        // Current stimulus, black with no image when cleared
-        SDL_Color background = {0, 0, 0, 255};
-        std::string image;
+        // Created by `startStimuli()`. The patch is a square of `patchSize` pixels centered on the display.
+        PatchGeometry geometry;
+        int patchSize = 0;
+        SDL_Texture* rowTexture = nullptr;     // patchSize x 1, stretched down the patch for vertical gratings
+        SDL_Texture* columnTexture = nullptr;  // 1 x patchSize, stretched across the patch for horizontal gratings
+        SDL_Texture* maskTexture = nullptr;    // Transparent inside the circle, the border and background outside it
 
-        // Loaded when the displays open, or on first use if added later. A failed load is cached as null and reported
-        // once.
-        std::map<std::string, SDL_Texture*> textures;
+        std::optional<Grating> grating;
+        uint64_t gratingOnset = 0;  // `frames_` when shown
     };
 
     /// Opens two windows side by side on the Mac's main screen
@@ -87,20 +95,26 @@ private:
     bool addDisplay(SDL_Window* window, SDL_Renderer* renderer);
     /// Draws the title and message lines
     void drawMessage(Display& display) const;
-    /// Loads every image in `assets/stimuli` on every display. Showing a stimulus does not wait for it to load.
-    void preloadStimuli();
-    /// The display's texture for an image, loading and caching it if needed
-    /// @return Null if the image could not be loaded
-    SDL_Texture* texture(Display& display, const std::string& image);
-    /// Draws the current image
-    void drawImage(Display& display);
+    /// Creates the display's grating textures for `settings_`
+    /// @param placement The display's settings in `settings_`
+    /// @return False if a texture could not be created, the reason is logged
+    bool createPatch(Display& display, const DisplaySettings::Display& placement);
+    /// Destroys the display's grating textures
+    void destroyPatch(Display& display);
+    /// Draws the display's grating for the current frame
+    /// @param forwardIsRight True for the left display
+    void drawGrating(Display& display, bool forwardIsRight);
 
     /// Displays matching `side`, a missing right display is skipped
     std::vector<Display*> select(DisplaySide side);
 
     std::vector<Display> displays_;
     std::vector<std::string> message_;
-    bool messageVisible_ = true;
-    bool testPattern_ = false;
+    std::optional<DisplaySettings> settings_;  // Set between `startStimuli()` and `stopStimuli()`
+    double refreshHz_ = 60.0;
     uint64_t frames_ = 0;
+
+    // Sized and filled each frame by `drawGrating()`
+    std::vector<uint8_t> levels_;
+    std::vector<uint32_t> pixels_;
 };

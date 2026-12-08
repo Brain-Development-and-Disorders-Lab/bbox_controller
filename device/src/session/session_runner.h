@@ -27,9 +27,10 @@ public:
     /// @param dataRoot Where sessions are recorded, see `Storage`
     SessionRunner(Gpio& gpio, DisplayManager& displays, std::filesystem::path dataRoot, Reporter reporter);
 
-    /// Starts recording and running the first trial, stopping any running session first
-    /// @return False if the subject is empty, a timeline item isn't implemented, or the session can't be recorded
-    bool start(Protocol protocol, std::string subject);
+    /// Starts the display stimuli, recording, and the first trial, stopping any running session first
+    /// @return False if the subject is empty, a timeline item isn't implemented, the displays can't be prepared, or the
+    /// session can't be recorded
+    bool start(Protocol protocol, std::string subject, const DisplaySettings& displaySettings);
     /// Ends the session early, recording the interrupted trial
     void stop();
 

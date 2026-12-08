@@ -9,6 +9,7 @@ import { Device, DeviceEditDialogProps } from "../../../types";
 
 // Utility functions
 import { isSameAddress, isValidIPAddress, isValidPort } from "../../lib/util";
+import { DEFAULT_DISPLAY_SETTINGS } from "../../lib/display";
 
 // Defaults for a newly added device
 const DEFAULT_ADDRESS = "localhost";
@@ -47,6 +48,7 @@ const DeviceEditDialog = (props: DeviceEditDialogProps) => {
       },
       status: device?.status ?? "disconnected",
       info: device?.info,
+      displaySettings: device?.displaySettings ?? DEFAULT_DISPLAY_SETTINGS,
     };
 
     props.onSave(updated);

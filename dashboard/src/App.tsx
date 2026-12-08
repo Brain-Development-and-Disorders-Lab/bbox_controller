@@ -16,13 +16,18 @@ import { Device, DeviceUpdate, Settings, StoredDevice } from "../types";
 
 // Utility functions
 import { DEVICE_ICON, formatBytes } from "./lib/util";
+import { DEFAULT_DISPLAY_SETTINGS } from "./lib/display";
 
 // Utility libraries
 import _ from "lodash";
 
 // Stored devices have no runtime state until connected
-const fromStoredDevice = (stored: StoredDevice): Device => ({ ...stored, status: "disconnected" });
-const toStoredDevice = ({ id, name, network }: Device): StoredDevice => ({ id, name, network });
+const fromStoredDevice = (stored: StoredDevice): Device => ({
+  ...stored,
+  status: "disconnected",
+  displaySettings: stored.displaySettings ?? DEFAULT_DISPLAY_SETTINGS,
+});
+const toStoredDevice = ({ id, name, network, displaySettings }: Device): StoredDevice => ({ id, name, network, displaySettings });
 
 // Tab icon reflects the device state, pulsing while connecting or running a session
 const tabIconStyle = (status: Device["status"], isRunning: boolean) => {
@@ -59,7 +64,7 @@ const App = () => {
     });
   }, []);
 
-  // Replaces every device, so only call this while all devices are disconnected
+  // Replaces every device. Valid only while all devices are disconnected.
   const loadDevices = async () => {
     const result = await window.dashboardAPI.devicesLoad();
     setDevices(result.devices.map(fromStoredDevice));
@@ -73,7 +78,7 @@ const App = () => {
     }
   };
 
-  // Load once on mount. Settings come first, since they say where the devices are stored.
+  // Runs once on mount. Loads settings first, then devices from the devices directory setting.
   useEffect(() => {
     window.dashboardAPI.settingsLoad().then((result) => {
       if (result.status === "error") {
@@ -100,7 +105,7 @@ const App = () => {
     }
   };
 
-  // Functional update, since the IPC listener registered on mount would otherwise see stale state
+  // Functional update: the IPC listener registered on mount closes over the initial state
   const setDeviceStatus = (id: Device["id"], status: Device["status"]) => {
     setDevices((current) => current.map((device) => device.id === id ? { ...device, status } : device));
   };
@@ -194,15 +199,21 @@ const App = () => {
     if (isNew) setSelectedDeviceId(updated.id);
   };
 
-  // Only disconnected devices can be edited, so there is no connection to close
+  // Replaces the device's display settings, keeping its other fields
+  const onDisplaySettingsSave = (id: Device["id"], displaySettings: Device["displaySettings"]) => {
+    const update = (current: Device[]) => current.map((device) => device.id === id ? { ...device, displaySettings } : device);
+    setDevices(update);
+    storeDevices(update(devices));
+  };
+
+  // Only disconnected devices can be edited
   const onDeviceRemove = (removed: Device) => {
     const remove = (current: Device[]) => current.filter((device) => device.id !== removed.id);
     setDevices(remove);
     storeDevices(remove(devices));
   };
 
-  // The new devices directory may hold a different device list. Settings can only
-  // change it while every device is disconnected, so reloading drops no connections.
+  // The new devices directory can hold a different device list. Settings change it only while every device is disconnected.
   const onSettingsSave = (saved: Settings, previous: Settings) => {
     if (saved.devicesDirectory !== previous.devicesDirectory) loadDevices();
   };
@@ -214,8 +225,7 @@ const App = () => {
   useEffect(() => {
     if (!containerRef.current) return;
     
-    // Stretch the last column to fill the container. Observe once on mount, and only
-    // update state when the width actually changes, otherwise this re-renders forever.
+    // Stretches the last column to fill the container. Observes once on mount and updates state only when the width changes.
     const observer = new ResizeObserver((entries) => {
       for (let entry of entries) {
         const containerWidth = entry.contentRect.width;
@@ -384,7 +394,7 @@ const App = () => {
                     </div>
                   }
                   panelClassName={"device-tab-panel"}
-                  panel={<DeviceTab device={device} />}
+                  panel={<DeviceTab device={device} onDisplaySettingsSave={(displaySettings) => onDisplaySettingsSave(device.id, displaySettings)} />}
                 />
               );
             })}

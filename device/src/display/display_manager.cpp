@@ -1,23 +1,15 @@
 #include "display/display_manager.h"
 
 #include <algorithm>
-#include <filesystem>
-#include <system_error>
 
-#include <SDL3_image/SDL_image.h>
 #include <spdlog/spdlog.h>
 
-#include "display/assets.h"
-
 namespace {
-    // Each simulated display is sized so both fit side by side on a laptop screen
+    // Simulated display size in pixels. Both windows fit side by side on a laptop screen.
     constexpr int kSimulatorWidth = 720;
     constexpr int kSimulatorHeight = 450;
     constexpr int kSimulatorGap = 16;
     constexpr int kMaxDisplays = 2;
-
-    // Stimulus images, within `assets/`
-    constexpr const char* kStimuliDirectory = "stimuli";
 
     constexpr SDL_Color kTitleColor = {150, 150, 150, 255};
     constexpr SDL_Color kMessageColor = {255, 255, 255, 255};
@@ -26,6 +18,11 @@ namespace {
     /// True if the display at `index` is on `side`: the first display is left, the second right
     bool matches(DisplaySide side, size_t index) {
         return side == DisplaySide::Both || (side == DisplaySide::Left) == (index == 0);
+    }
+
+    /// An opaque gray pixel in `SDL_PIXELFORMAT_ARGB8888` or `SDL_PIXELFORMAT_XRGB8888`
+    constexpr uint32_t grayPixel(uint8_t level) {
+        return 0xFF000000u | level * 0x010101u;
     }
 }
 
@@ -46,55 +43,24 @@ bool DisplayManager::open(bool simulate) {
         return false;
     }
 
-    // Pace the main loop to the first display's refresh rate. Without VSync the loop runs as fast as it can, and
-    // stimulus times are when the frame was submitted rather than shown.
+    // VSync on the first display paces the main loop to its refresh rate
     if (!SDL_SetRenderVSync(displays_.front().renderer, 1)) {
         spdlog::warn("[Display] VSync is unavailable, stimulus times will be less accurate: {}", SDL_GetError());
     }
-    spdlog::info("[Display] Opened {} display(s)", displays_.size());
-    preloadStimuli();
+
+    // Gratings advance once per frame. Their temporal frequency uses the refresh rate.
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(displays_.front().window));
+    if (mode && mode->refresh_rate_numerator > 0 && mode->refresh_rate_denominator > 0) {
+        refreshHz_ = static_cast<double>(mode->refresh_rate_numerator) / mode->refresh_rate_denominator;
+    } else {
+        spdlog::warn("[Display] Refresh rate is unknown, gratings assume {} Hz", refreshHz_);
+    }
+    spdlog::info("[Display] Opened {} display(s), refreshing at {:.3f} Hz", displays_.size(), refreshHz_);
     return true;
 }
 
-void DisplayManager::preloadStimuli() {
-    std::error_code error;
-    int count = 0;
-    for (const auto& entry : std::filesystem::directory_iterator(assetPath(kStimuliDirectory), error)) {
-        // Hidden files, e.g. macOS's .DS_Store, are not images
-        const std::string image = entry.path().filename().string();
-        if (!entry.is_regular_file() || image.front() == '.') {
-            continue;
-        }
-        for (Display& display : displays_) {
-            texture(display, image);
-        }
-        count++;
-    }
-    if (count > 0) {
-        spdlog::info("[Display] Loaded {} stimulus image(s)", count);
-    }
-}
-
-SDL_Texture* DisplayManager::texture(Display& display, const std::string& image) {
-    if (const auto it = display.textures.find(image); it != display.textures.end()) {
-        return it->second;
-    }
-
-    const std::string path = assetPath(std::string(kStimuliDirectory) + "/" + image).string();
-    SDL_Texture* texture = nullptr;
-    if (SDL_Surface* surface = IMG_Load(path.c_str())) {
-        texture = SDL_CreateTextureFromSurface(display.renderer, surface);
-        SDL_DestroySurface(surface);
-    }
-    if (!texture) {
-        spdlog::error("[Display] Failed to load image {}: {}", path, SDL_GetError());
-    }
-    display.textures.emplace(image, texture);
-    return texture;
-}
-
 bool DisplayManager::openSimulated() {
-    // Place the windows side by side, centered on the Mac's main screen, primary (L) on the left
+    // The windows are side by side, centered on the Mac's main screen, with the primary (L) on the left
     SDL_Rect usable = {0, 0, kSimulatorWidth * kMaxDisplays, kSimulatorHeight};
     SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable);
     const int totalWidth = kSimulatorWidth * kMaxDisplays + kSimulatorGap * (kMaxDisplays - 1);
@@ -142,11 +108,9 @@ void DisplayManager::openHardware() {
 
 void DisplayManager::close() {
     for (Display& display : displays_) {
-        // Text and textures belong to the renderer, so release them first
+        // Text and textures belong to the renderer and are released before it
         display.text.reset();
-        for (auto& [name, texture] : display.textures) {
-            SDL_DestroyTexture(texture);
-        }
+        destroyPatch(display);
         SDL_DestroyRenderer(display.renderer);
         SDL_DestroyWindow(display.window);
     }
@@ -157,45 +121,61 @@ void DisplayManager::setMessage(std::vector<std::string> lines) {
     message_ = std::move(lines);
 }
 
-void DisplayManager::setMessageVisible(bool visible) {
-    messageVisible_ = visible;
+bool DisplayManager::startStimuli(const DisplaySettings& settings) {
+    stopStimuli();
+    settings_ = settings;
+    for (size_t i = 0; i < displays_.size(); i++) {
+        if (!createPatch(displays_[i], i == 0 ? settings.left : settings.right)) {
+            stopStimuli();
+            return false;
+        }
+    }
+    return true;
 }
 
-void DisplayManager::showImage(DisplaySide side, const std::string& image) {
-    for (Display* display : select(side)) {
-        display->image = image;
+void DisplayManager::stopStimuli() {
+    settings_.reset();
+    for (Display& display : displays_) {
+        display.grating.reset();
+        destroyPatch(display);
     }
 }
 
-void DisplayManager::fill(DisplaySide side, SDL_Color color) {
+void DisplayManager::showGrating(DisplaySide side, const Grating& grating) {
+    if (!settings_) {
+        return;
+    }
     for (Display* display : select(side)) {
-        display->background = color;
+        display->grating = grating;
+        display->gratingOnset = frames_;
     }
 }
 
 void DisplayManager::clearStimuli(DisplaySide side) {
     for (Display* display : select(side)) {
-        display->background = {0, 0, 0, 255};
-        display->image.clear();
+        display->grating.reset();
     }
 }
 
-void DisplayManager::setTestPattern(bool enabled) {
-    testPattern_ = enabled;
+std::optional<PatchGeometry> DisplayManager::patchGeometry(DisplaySide side) const {
+    const size_t index = side == DisplaySide::Left ? 0 : 1;
+    if (index >= displays_.size() || !displays_[index].maskTexture) {
+        return std::nullopt;
+    }
+    return displays_[index].geometry;
 }
 
 void DisplayManager::render(const Overlay& overlay) {
+    const uint8_t background = settings_ ? backgroundLevel(settings_->brightness_percent) : 0;
     for (size_t i = 0; i < displays_.size(); i++) {
         Display& display = displays_[i];
-        const SDL_Color background = testPattern_ ? SDL_Color{255, 255, 255, 255} : display.background;
-        SDL_SetRenderDrawColor(display.renderer, background.r, background.g, background.b, background.a);
+        SDL_SetRenderDrawColor(display.renderer, background, background, background, 255);
         SDL_RenderClear(display.renderer);
 
-        if (!testPattern_) {
-            drawImage(display);
-            if (messageVisible_) {
-                drawMessage(display);
-            }
+        if (settings_) {
+            drawGrating(display, i == 0);
+        } else {
+            drawMessage(display);
         }
 
         if (overlay) {
@@ -239,7 +219,7 @@ void DisplayManager::drawMessage(Display& display) const {
     int height = 0;
     SDL_GetCurrentRenderOutputSize(display.renderer, &width, &height);
 
-    // The display's title sits above the headline, any lines after the headline are details in a monospaced font
+    // The display's title is above the headline. Lines after the headline are details in a monospaced font.
     struct Line {
         const std::string& text;
         TextStyle style;
@@ -266,31 +246,90 @@ void DisplayManager::drawMessage(Display& display) const {
     }
 }
 
-void DisplayManager::drawImage(Display& display) {
-    if (display.image.empty()) {
-        return;
-    }
-
-    SDL_Texture* image = texture(display, display.image);
-    if (!image) {
-        return;
-    }
-
-    // Scale to fit, preserving the aspect ratio, and center
+bool DisplayManager::createPatch(Display& display, const DisplaySettings::Display& placement) {
     int width = 0;
     int height = 0;
     SDL_GetCurrentRenderOutputSize(display.renderer, &width, &height);
-    float imageWidth = 0.0f;
-    float imageHeight = 0.0f;
-    SDL_GetTextureSize(image, &imageWidth, &imageHeight);
-    const float scale = std::min(width / imageWidth, height / imageHeight);
-    const SDL_FRect destination = {
-        (width - imageWidth * scale) / 2.0f,
-        (height - imageHeight * scale) / 2.0f,
-        imageWidth * scale,
-        imageHeight * scale,
+    display.geometry = ::patchGeometry(placement, settings_->border_width_deg, kDisplayWidthCm / width);
+    const int outer = display.geometry.radius_px + display.geometry.border_px;
+    const int size = 2 * outer;
+    display.patchSize = size;
+
+    display.rowTexture =
+        SDL_CreateTexture(display.renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, size, 1);
+    display.columnTexture =
+        SDL_CreateTexture(display.renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, 1, size);
+    display.maskTexture =
+        SDL_CreateTexture(display.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, size, size);
+    if (!display.rowTexture || !display.columnTexture || !display.maskTexture) {
+        spdlog::error("[Display] Failed to create the grating patch for {}: {}", display.title, SDL_GetError());
+        destroyPatch(display);
+        return false;
+    }
+
+    // Stretched textures repeat each pixel
+    for (SDL_Texture* texture : {display.rowTexture, display.columnTexture, display.maskTexture}) {
+        SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+    }
+    SDL_SetTextureBlendMode(display.maskTexture, SDL_BLENDMODE_BLEND);
+
+    // Pixels are inside the circle, in the border ring, or background, by the distance of their centers
+    const uint32_t background = grayPixel(backgroundLevel(settings_->brightness_percent));
+    const uint32_t border = grayPixel(settings_->border_color == BorderColor::White ? 255 : 0);
+    const double radiusSquared = static_cast<double>(display.geometry.radius_px) * display.geometry.radius_px;
+    const double outerSquared = static_cast<double>(outer) * outer;
+    std::vector<uint32_t> mask(static_cast<size_t>(size) * size);
+    for (int y = 0; y < size; y++) {
+        for (int x = 0; x < size; x++) {
+            const double dx = x + 0.5 - outer;
+            const double dy = y + 0.5 - outer;
+            const double distanceSquared = dx * dx + dy * dy;
+            mask[static_cast<size_t>(y) * size + x] =
+                distanceSquared <= radiusSquared ? 0u : distanceSquared <= outerSquared ? border : background;
+        }
+    }
+    SDL_UpdateTexture(display.maskTexture, nullptr, mask.data(), size * static_cast<int>(sizeof(uint32_t)));
+    return true;
+}
+
+void DisplayManager::destroyPatch(Display& display) {
+    for (SDL_Texture** texture : {&display.rowTexture, &display.columnTexture, &display.maskTexture}) {
+        SDL_DestroyTexture(*texture);
+        *texture = nullptr;
+    }
+}
+
+void DisplayManager::drawGrating(Display& display, bool forwardIsRight) {
+    if (!display.grating || !display.maskTexture) {
+        return;
+    }
+
+    // The carrier varies along one axis. One row or column of levels is stretched across the patch.
+    const Grating& grating = *display.grating;
+    const int size = display.patchSize;
+    levels_.resize(size);
+    gratingLevels(grating, settings_->brightness_percent, display.geometry.px_per_deg, forwardIsRight,
+                  frames_ - display.gratingOnset, refreshHz_, levels_);
+    pixels_.resize(size);
+    std::transform(levels_.begin(), levels_.end(), pixels_.begin(), grayPixel);
+
+    const bool vertical = grating.orientation == Orientation::Vertical;
+    SDL_Texture* carrier = vertical ? display.rowTexture : display.columnTexture;
+    const int pitch = static_cast<int>(sizeof(uint32_t)) * (vertical ? size : 1);
+    SDL_UpdateTexture(carrier, nullptr, pixels_.data(), pitch);
+
+    // Centered, the mask covers the carrier outside the circle
+    int width = 0;
+    int height = 0;
+    SDL_GetCurrentRenderOutputSize(display.renderer, &width, &height);
+    const SDL_FRect patch = {
+        static_cast<float>((width - size) / 2),
+        static_cast<float>((height - size) / 2),
+        static_cast<float>(size),
+        static_cast<float>(size),
     };
-    SDL_RenderTexture(display.renderer, image, nullptr, &destination);
+    SDL_RenderTexture(display.renderer, carrier, nullptr, &patch);
+    SDL_RenderTexture(display.renderer, display.maskTexture, nullptr, &patch);
 }
 
 std::vector<DisplayManager::Display*> DisplayManager::select(DisplaySide side) {

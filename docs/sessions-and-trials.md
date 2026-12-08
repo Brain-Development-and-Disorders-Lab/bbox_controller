@@ -46,7 +46,7 @@ For each trial:
 
 ## Implemented Trials
 
-Only training stage 1 and intervals are implemented. The dashboard allows stages 1 to 6, and a session containing stages 2 to 6 is rejected when it starts. No implemented trial shows stimuli or gives error feedback.
+Only training stage 1 and intervals are implemented. The dashboard allows stages 1 to 6, and a session containing stages 2 to 6 is rejected when it starts. No implemented trial shows [stimuli](stimuli.md) or gives error feedback.
 
 | Item | Behavior | Parameters read |
 | --- | --- | --- |

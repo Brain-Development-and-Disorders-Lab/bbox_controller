@@ -21,7 +21,7 @@
 #endif
 
 namespace {
-    /// The signal that requested a stop, or 0. Lock-free, so it is safe to set from a signal handler on any thread.
+    /// The signal that requested a stop, or 0. Lock-free, safe to set from a signal handler on any thread.
     std::atomic<int> stopSignal{0};
     static_assert(std::atomic<int>::is_always_lock_free);
 
@@ -29,8 +29,8 @@ namespace {
         stopSignal = number;
     }
 
-    /// SIGINT (Ctrl-C), SIGTERM (kill, systemd), and SIGHUP (a closed SSH session) end the main loop, so the normal
-    /// shutdown switches the outputs off. Released GPIO lines otherwise keep their last value.
+    /// SIGINT (Ctrl-C), SIGTERM (kill, systemd), and SIGHUP (a closed SSH session) end the main loop. The normal
+    /// shutdown then switches the outputs off. Released GPIO lines keep their last value.
     void installStopSignalHandlers() {
         struct sigaction action = {};
         action.sa_handler = handleStopSignal;
@@ -71,8 +71,8 @@ Application::Application(std::string name, int port, std::shared_ptr<DashboardSi
                [this](const nlohmann::json& message) { server_.broadcast(message); }) {}
 
 int Application::run() {
-    // Installed before the GPIO pins are claimed. A stop signal after that point reaches the shutdown below. SDL does
-    // not install its own handlers.
+    // Installed before the GPIO pins are claimed. A stop signal after that point reaches the shutdown below. SDL's own
+    // signal handlers are disabled.
     installStopSignalHandlers();
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     if (!SDL_Init(SDL_INIT_VIDEO) || !TTF_Init()) {
@@ -89,7 +89,7 @@ int Application::run() {
         return 1;
     }
 
-    // An exception escaping the loop ends it, so the shutdown below still switches the outputs off
+    // An exception escaping the loop ends it. The shutdown below still runs.
     int result = 0;
     try {
         while (running_ && stopSignal == 0) {
@@ -123,7 +123,7 @@ int Application::run() {
         spdlog::info("Received signal {}", stopSignal.load());
     }
     spdlog::info("Shutting down...");
-    // A failure while recording the session must not skip switching the outputs off
+    // A failure while recording the session does not skip switching the outputs off
     try {
         session_.stop();
     } catch (const std::exception& error) {
@@ -139,13 +139,13 @@ int Application::run() {
 }
 
 void Application::handleEvent(const SDL_Event& event) {
-    // Closing either simulator window shuts down the device, SDL only sends a quit event once every window is closed
+    // Closing either simulator window shuts down the device. SDL sends a quit event only once every window is closed.
     if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
         running_ = false;
         return;
     }
 
-    // Esc is the kill switch on every target, a running session is stopped and recorded as the device shuts down
+    // Esc quits on every target. A running session is stopped and recorded during shutdown.
     if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE) {
         spdlog::info("Esc pressed, quitting");
         running_ = false;
@@ -159,17 +159,17 @@ void Application::handleEvent(const SDL_Event& event) {
 }
 
 void Application::handleMessage(const nlohmann::json& message) {
-    // A missing or mistyped field, or an invalid protocol, throws. The message is dropped and the device keeps running,
-    // so a malformed message cannot end the process with outputs switched on.
+    // A missing or mistyped field, or an invalid protocol, throws. The message is dropped and the device keeps running.
     std::string command;
     try {
         command = message.value("command", "");
 
         if (command == "session_start") {
             Protocol protocol = parseProtocol(message.at("protocol"));
-            // A test would otherwise drive outputs the trials use, and be recorded in the trial data
+            const DisplaySettings displaySettings = parseDisplaySettings(message.at("display_settings"));
+            // Running tests are stopped. Tests and sessions use the same outputs and displays.
             tests_.cancelAll();
-            session_.start(std::move(protocol), message.value("subject", ""));
+            session_.start(std::move(protocol), message.value("subject", ""), displaySettings);
         } else if (command == "session_stop") {
             session_.stop();
         } else if (command == "data_sync") {
@@ -178,10 +178,14 @@ void Application::handleMessage(const nlohmann::json& message) {
             if (session_.running()) {
                 tests_.reject(command, "a session is running");
             } else {
-                tests_.start(command, message.value("parameter", 0));
+                // Only the display test has display settings
+                const DisplaySettings displaySettings = command == "test_displays"
+                                                            ? parseDisplaySettings(message.at("display_settings"))
+                                                            : DisplaySettings{};
+                tests_.start(command, message.value("parameter", 0), displaySettings);
             }
         } else {
-            // Only the name, other fields can be large
+            // Only the name is logged, other fields can be large
             spdlog::warn("[Networking] Unknown command: \"{}\"", command);
         }
     } catch (const std::exception& error) {
@@ -190,7 +194,8 @@ void Application::handleMessage(const nlohmann::json& message) {
 }
 
 void Application::syncClients() {
-    // New dashboards are sent the device info and session state, and a fresh copy of the input state since it is only sent when it changes
+    // New dashboards are sent the device info, the session state, and the input state. Between connections, the input
+    // state is sent only when it changes.
     const int connectionCount = server_.connectionCount();
     if (connectionCount != lastConnectionCount_) {
         lastConnectionCount_ = connectionCount;
@@ -231,7 +236,7 @@ nlohmann::json Application::deviceInfo() const {
 }
 
 void Application::publishInputState() {
-    // Compared every frame, the message is only built when something changed
+    // Compared every frame. The message is built only when the state changed.
     InputState state{};
     for (size_t i = 0; i < kInputCount; i++) {
         state[i] = gpio_.read(static_cast<Input>(i));

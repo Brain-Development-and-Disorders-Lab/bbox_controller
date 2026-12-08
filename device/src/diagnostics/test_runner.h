@@ -12,7 +12,8 @@
 
 // Runs the hardware tests requested from the dashboard. Tests are defined in `kTests` in `test_runner.cpp`:
 // - Output tests switch outputs on for the requested duration and pass when it ends
-// - The display test fills every display with white for the requested duration and passes when it ends
+// - The display test shows a vertical grating drifting forward on the left display and a horizontal grating drifting
+//   up on the right display for the requested duration, and passes when it ends
 // - Input tests pass once each of their inputs has been activated, or fail after 10 s
 class TestRunner {
 public:
@@ -28,7 +29,8 @@ public:
     /// outside 1 ms to `kMaxPulse` fails without switching anything on.
     /// @param test A name for which `isTest()` is true, e.g. "test_water_delivery"
     /// @param durationMs How long an output or display test lasts, ignored by input tests
-    void start(const std::string& test, int durationMs);
+    /// @param displaySettings Used by the display test only
+    void start(const std::string& test, int durationMs, const DisplaySettings& displaySettings);
     /// Reports a test as failed without running it
     void reject(const std::string& test, const std::string& reason);
     /// Stops every running test, reporting each as failed

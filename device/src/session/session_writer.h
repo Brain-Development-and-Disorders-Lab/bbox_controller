@@ -17,12 +17,14 @@
 // - `raw_task_data_00/_bbox_taskProtocol.raw.json`, the protocol file as it was sent
 // - `alf/_ibl_trials.table.csv`, one row per trial using IBL's trials columns, times in seconds from session start
 //
-// Each trial is written and flushed as soon as it finishes, so a crash loses at most the trial in progress.
+// Each trial is written and flushed as soon as it finishes. A crash loses at most the trial in progress.
 class SessionWriter {
 public:
     /// Creates the next numbered session folder for today and writes the initial files, including `protocol.source`
+    /// @param display The display settings and patch sizes, recorded as `DISPLAY` in the task settings
     /// @return False if any file can't be written
-    bool open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol);
+    bool open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol,
+              const nlohmann::json& display);
     /// Appends a trial to the task data and trials table, flushed immediately
     /// @throws std::runtime_error if either file could not be written, e.g. the disk is full
     void writeTrial(const TrialRecord& record);

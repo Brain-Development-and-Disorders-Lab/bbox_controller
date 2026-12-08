@@ -27,6 +27,7 @@ Documentation for the Behavior Box Controller, grouped by task.
 | [Device Architecture](device-architecture.md) | Device components, main loop, threads, timing, safety behavior |
 | [Dashboard Architecture](dashboard-architecture.md) | Dashboard processes, IPC, interface, device management, stored files |
 | [Sessions and Trials](sessions-and-trials.md) | Session lifecycle, statistics, implemented trials |
+| [Stimuli](stimuli.md) | Grating stimuli, display settings, the display test |
 | [Protocols](protocols.md) | Protocol parsing, validation, editing, and saving on both applications |
 | [Data](data.md) | Session data files and data sync |
 | [shared/README.md](../shared/README.md) | WebSocket messages and the protocol file format |

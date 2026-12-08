@@ -1,10 +1,9 @@
 #include "application.h"
 
 #include <atomic>
-#include <csignal>
 #include <filesystem>
-#include <set>
 #include <system_error>
+#include <utility>
 
 #include <signal.h>
 #include <sys/utsname.h>
@@ -14,9 +13,7 @@
 #include <spdlog/spdlog.h>
 
 #include "network/network_info.h"
-#include "simulation/banner.h"
-#include "simulation/controls.h"
-#include "simulation/status_view.h"
+#include "platform.h"
 #include "version.h"
 
 #ifdef TARGET_PI
@@ -44,27 +41,28 @@ namespace {
             }
         }
     }
-
-    /// The Pi's GPIO pins, or the simulator when simulating or not built for the Pi
-    /// @param simulator Set to the simulator backend if it is the one returned
-    std::unique_ptr<GpioBackend> createGpioBackend([[maybe_unused]] bool simulate, SimulatedGpioBackend*& simulator) {
-        #ifdef TARGET_PI
-            if (!simulate) {
-                return std::make_unique<PiGpioBackend>();
-            }
-        #endif
-        auto backend = std::make_unique<SimulatedGpioBackend>();
-        simulator = backend.get();
-        return backend;
-    }
 }
 
-Application::Application(std::string name, int port, bool simulate, std::shared_ptr<DashboardSink> logSink)
+Application::Hardware Application::createHardware() {
+    #ifdef TARGET_PI
+        return {std::make_unique<PiGpioBackend>(), nullptr};
+    #else
+        auto backend = std::make_unique<SimulatedGpioBackend>();
+        SimulatedGpioBackend* simulated = backend.get();
+        return {std::move(backend), simulated};
+    #endif
+}
+
+Application::Application(std::string name, int port, std::shared_ptr<DashboardSink> logSink)
+    : Application(std::move(name), port, std::move(logSink), createHardware()) {}
+
+Application::Application(std::string name, int port, std::shared_ptr<DashboardSink> logSink, Hardware hardware)
     : name_(std::move(name)),
-      simulate_(simulate),
       address_(localIpAddress() + ":" + std::to_string(port)),
-      gpio_(createGpioBackend(simulate, simulator_)),
+      gpio_(std::move(hardware.backend)),
+      simulator_(hardware.simulated ? std::make_unique<Simulator>(*hardware.simulated, gpio_) : nullptr),
       server_(port, std::move(logSink)),
+      dataSync_(storage_, [this](const nlohmann::json& message) { server_.broadcast(message); }),
       tests_(gpio_, displays_,
              [this](const std::string& test, const std::string& state) {
                  server_.broadcast({{"type", "test_state"}, {"test", test}, {"state", state}});
@@ -84,7 +82,7 @@ int Application::run() {
     }
 
     // Startup fails if the GPIO pins cannot be claimed
-    if (!gpio_.open() || !displays_.open(simulate_) || !server_.start()) {
+    if (!gpio_.open() || !displays_.open(kSimulated) || !server_.start()) {
         displays_.close();
         TTF_Quit();
         SDL_Quit();
@@ -108,6 +106,7 @@ int Application::run() {
 
             tests_.update();
             session_.update();
+            dataSync_.update();
             syncClients();
             publishInputState();
             render();
@@ -154,20 +153,8 @@ void Application::handleEvent(const SDL_Event& event) {
     }
 
     // When simulating, held keys represent the device inputs and lights
-    const bool keyDown = event.type == SDL_EVENT_KEY_DOWN;
-    if (!simulator_ || !(keyDown || event.type == SDL_EVENT_KEY_UP) || event.key.repeat) {
-        return;
-    }
-
-    for (const Control& control : kControls) {
-        if (control.key != event.key.scancode) {
-            continue;
-        }
-        if (const auto* input = std::get_if<Input>(&control.channel)) {
-            simulator_->simulate(*input, keyDown);
-        } else {
-            gpio_.write(std::get<Output>(control.channel), keyDown);
-        }
+    if (simulator_ && (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP)) {
+        simulator_->handleKey(event.key);
     }
 }
 
@@ -191,7 +178,7 @@ void Application::handleMessage(const nlohmann::json& message) {
         } else if (command == "session_stop") {
             session_.stop();
         } else if (command == "data_sync") {
-            syncData(message.value("exclude", std::vector<std::string>{}));
+            dataSync_.start(message.value("exclude", std::vector<std::string>{}), session_.activeSessionPath());
         } else if (TestRunner::isTest(command)) {
             if (session_.running()) {
                 tests_.reject(command, "a session is running");
@@ -205,36 +192,6 @@ void Application::handleMessage(const nlohmann::json& message) {
     } catch (const std::exception& error) {
         spdlog::error("[Networking] Invalid message for command \"{}\": {}", command, error.what());
     }
-}
-
-void Application::syncData(const std::vector<std::string>& exclude) {
-    const std::set<std::string> existing(exclude.begin(), exclude.end());
-
-    // Files of a session still being recorded are left for the next sync, since the dashboard never overwrites
-    const std::string activeSession = session_.activeSessionPath();
-    if (!activeSession.empty()) {
-        spdlog::warn("[Storage] Skipping {} until its session ends", activeSession);
-    }
-
-    int sent = 0;
-    for (const std::string& name : storage_.list()) {
-        if (existing.count(name) || (!activeSession.empty() && name.rfind(activeSession + "/", 0) == 0)) {
-            continue;
-        }
-        const auto contents = storage_.read(name);
-        if (!contents) {
-            continue;
-        }
-        try {
-            server_.broadcast({{"type", "data_file"}, {"name", name}, {"contents", *contents}});
-            sent++;
-        } catch (const nlohmann::json::exception& error) {
-            spdlog::error("[Storage] Unable to send {}: {}", name, error.what());
-        }
-    }
-
-    spdlog::info("[Storage] Data sync sent {} file(s)", sent);
-    server_.broadcast({{"type", "data_sync_complete"}});
 }
 
 void Application::syncClients() {
@@ -270,7 +227,7 @@ nlohmann::json Application::deviceInfo() const {
         {"type", "device_info"},
         {"name", name_},
         {"version", kDeviceVersion},
-        {"simulated", simulate_},
+        {"simulated", kSimulated},
         {"hostname", hostname},
         {"os", os},
         {"started_at", std::chrono::duration_cast<std::chrono::milliseconds>(startedAt_.time_since_epoch()).count()},
@@ -296,11 +253,7 @@ void Application::publishInputState() {
 void Application::render() {
     if (simulator_) {
         displays_.render([this](size_t index, SDL_Renderer* renderer, TextRenderer& text) {
-            const float bannerHeight = drawSimulationBanner(renderer, text);
-            // Input status is shared by both displays, so only show it on the primary
-            if (index == 0) {
-                drawStatusView(renderer, text, gpio_, bannerHeight);
-            }
+            simulator_->drawOverlay(index, renderer, text);
         });
     } else {
         displays_.render();

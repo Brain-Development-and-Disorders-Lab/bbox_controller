@@ -10,17 +10,12 @@
 #include "network/access_point.h"
 #include "network/dashboard_sink.h"
 #include "network/device_name.h"
+#include "platform.h"
 #include "version.h"
 
 namespace {
     constexpr int kDefaultPort = 8765;
     constexpr size_t kLogHistorySize = 200;
-
-    #ifdef TARGET_PI
-        constexpr bool kSimulate = false;
-    #else
-        constexpr bool kSimulate = true;
-    #endif
 }
 
 int main(int argc, char* argv[]) {
@@ -35,7 +30,7 @@ int main(int argc, char* argv[]) {
     spdlog::set_default_logger(logger);
 
     spdlog::info("Behavior Box Device v{}", kDeviceVersion);
-    if (kSimulate) {
+    if (kSimulated) {
         spdlog::info("[Target: macOS] Simulating hardware with the keyboard.");
     } else {
         spdlog::info("[Target: Raspberry Pi] Running on ARM Linux.");
@@ -75,11 +70,11 @@ int main(int argc, char* argv[]) {
 
     // The access point is started before the application so the displays show the access point's address. If it
     // fails the device keeps running on its existing network.
-    if (!kSimulate) {
+    if (!kSimulated) {
         startAccessPoint(name);
     }
 
-    const int result = Application(name, port, kSimulate, dashboardSink).run();
+    const int result = Application(name, port, dashboardSink).run();
     spdlog::shutdown();
     return result;
 }

@@ -202,9 +202,11 @@ void DisplayManager::render(const Overlay& overlay) {
         if (overlay) {
             overlay(i, display.renderer, *display.text);
         }
-        // With VSync, presenting the primary display waits for its next refresh
-        SDL_RenderPresent(display.renderer);
-        display.presentedAt = Clock::now();
+    }
+    // The primary display is presented last, as its VSync wait would delay the others by a frame
+    for (auto display = displays_.rbegin(); display != displays_.rend(); ++display) {
+        SDL_RenderPresent(display->renderer);
+        display->presentedAt = Clock::now();
     }
     frames_++;
 }

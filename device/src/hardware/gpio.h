@@ -29,7 +29,8 @@ public:
     Gpio(const Gpio&) = delete;
     Gpio& operator=(const Gpio&) = delete;
 
-    /// Claims the hardware and reads the inputs' starting levels, called once before the main loop starts
+    /// Claims the hardware and reads the inputs' starting levels, called once before the main loop starts. Until it
+    /// succeeds, `write()` and `pulse()` do nothing.
     /// @return False if the hardware can't be used, the reason is logged
     bool open();
 
@@ -83,6 +84,7 @@ private:
     std::array<bool, kOutputCount> outputs_{};
     std::array<std::optional<Clock::time_point>, kOutputCount> pulseEnds_{};
     std::vector<OutputChange> outputLog_;
+    bool opened_ = false;
     bool stopping_ = false;
 
     std::condition_variable wake_;

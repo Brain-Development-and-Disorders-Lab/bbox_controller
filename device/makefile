@@ -13,12 +13,16 @@ JSON_DIR := third_party/nlohmann_json
 
 # Source files
 SRCS := $(shell find $(SRC_DIR) -name '*.cpp') $(wildcard $(IXWEBSOCKET_DIR)/ixwebsocket/*.cpp)
-INCLUDES := -I$(SRC_DIR) -I$(IXWEBSOCKET_DIR) -I$(SPDLOG_DIR) -I$(JSON_DIR)
-CXXFLAGS := -std=c++17 -pthread -MMD -MP
+# Vendored headers are system includes, so warnings in them are not reported
+INCLUDES := -I$(SRC_DIR) -isystem $(IXWEBSOCKET_DIR) -isystem $(SPDLOG_DIR) -isystem $(JSON_DIR)
+CXXFLAGS := -std=c++17 -O2 -pthread -MMD -MP
+# Warnings apply to first-party sources only, see the third-party rules below
+WARNINGS := -Wall -Wextra
 
 # System dependencies: SDL3, SDL3_ttf, and SDL3_image, from Homebrew on macOS or apt on the Pi
-SDL_CFLAGS := $(shell pkg-config --cflags sdl3 sdl3-ttf sdl3-image)
-SDL_LIBS := $(shell pkg-config --libs sdl3 sdl3-ttf sdl3-image)
+# Recursively expanded: pkg-config runs only when a build rule uses these, so `make clean` works without SDL installed.
+SDL_CFLAGS = $(shell pkg-config --cflags sdl3 sdl3-ttf sdl3-image)
+SDL_LIBS = $(shell pkg-config --libs sdl3 sdl3-ttf sdl3-image)
 
 # libgpiod C++ bindings, Pi only. Recursively expanded: pkg-config runs only when a Pi rule uses these.
 GPIO_CFLAGS = $(shell pkg-config --cflags libgpiodcxx)
@@ -59,9 +63,10 @@ $(MAC_DIR)/$(ASSETS_DIR)/%: $(ASSETS_DIR)/%
 	@mkdir -p $(dir $@)
 	cp $< $@
 
-$(MAC_DIR)/obj/%.o: %.cpp
+# The makefile is a prerequisite of every object: changing the compiler flags recompiles them
+$(MAC_DIR)/obj/%.o: %.cpp makefile
 	@mkdir -p $(dir $@)
-	$(HOST_CXX) $(CXXFLAGS) $(INCLUDES) $(SDL_CFLAGS) -c $< -o $@
+	$(HOST_CXX) $(CXXFLAGS) $(WARNINGS) $(INCLUDES) $(SDL_CFLAGS) -c $< -o $@
 
 # Build for Raspberry Pi
 .PHONY: pi
@@ -94,9 +99,12 @@ $(PI_DIR)/$(ASSETS_DIR)/%: $(ASSETS_DIR)/%
 	@mkdir -p $(dir $@)
 	cp $< $@
 
-$(PI_DIR)/obj/%.o: %.cpp
+$(PI_DIR)/obj/%.o: %.cpp makefile
 	@mkdir -p $(dir $@)
-	$(HOST_CXX) $(CXXFLAGS) -DTARGET_PI $(INCLUDES) $(SDL_CFLAGS) $(GPIO_CFLAGS) -c $< -o $@
+	$(HOST_CXX) $(CXXFLAGS) $(WARNINGS) -DTARGET_PI $(INCLUDES) $(SDL_CFLAGS) $(GPIO_CFLAGS) -c $< -o $@
+
+# Vendored sources are compiled without warnings
+$(MAC_DIR)/obj/third_party/%.o $(PI_DIR)/obj/third_party/%.o: WARNINGS :=
 
 # Build for Raspberry Pi in Docker. Builds the image from docker/<os>.dockerfile, then runs `make pi` in it on the
 # mounted source, with output in dist/pi-<os>. pi-bookworm sets BUNDLE_LOCAL_LIBS=1.

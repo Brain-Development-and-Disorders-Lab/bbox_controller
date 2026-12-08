@@ -26,6 +26,9 @@ constexpr std::array<Milliseconds, kInputCount> kInputDebounce = {
     Milliseconds(10),  // Nose poke
 };
 
+/// Longest output pulse accepted from the dashboard, as a hardware test duration or a protocol's `valve_open_ms`
+constexpr Milliseconds kMaxPulse{10000};
+
 // A raw input edge from a `GpioBackend`, before debouncing
 struct InputEdge {
     Input input;

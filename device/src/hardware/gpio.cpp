@@ -42,6 +42,7 @@ bool Gpio::open() {
         if (!backend_->open(levels)) {
             return false;
         }
+        opened_ = true;
     }
     for (size_t i = 0; i < kInputCount; i++) {
         debouncers_[i].reset(levels[i]);
@@ -83,6 +84,10 @@ bool Gpio::state(Output output) const {
 
 void Gpio::write(Output output, bool on) {
     std::lock_guard lock(mutex_);
+    // Without the hardware there is nothing to switch, and a switch-off would be retried until shutdown gives up
+    if (!opened_) {
+        return;
+    }
     const size_t i = static_cast<size_t>(output);
     pulseEnds_[i].reset();
     if (apply(output, on) || on) {
@@ -106,6 +111,9 @@ void Gpio::write(Output output, bool on) {
 
 void Gpio::pulse(Output output, Clock::duration duration) {
     std::lock_guard lock(mutex_);
+    if (!opened_) {
+        return;
+    }
     const auto switchedOn = apply(output, true);
     if (!switchedOn) {
         return;

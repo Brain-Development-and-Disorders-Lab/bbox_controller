@@ -48,5 +48,6 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Parameters, iti_minimum_ms, iti_maximum_ms, r
                                    cue_maximum_ms, hold_minimum_ms, hold_maximum_ms, valve_open_ms, punishment_ms)
 
 /// Parses a protocol file, applying each timeline item's parameter overrides
-/// @throws nlohmann::json::exception or std::invalid_argument if the protocol is malformed
+/// @throws nlohmann::json::exception or std::invalid_argument if the protocol is malformed, or a duration is negative,
+/// a minimum exceeds its maximum, or `valve_open_ms` exceeds `kMaxPulse`
 Protocol parseProtocol(const nlohmann::json& data);

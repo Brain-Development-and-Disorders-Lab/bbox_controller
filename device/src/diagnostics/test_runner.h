@@ -17,11 +17,18 @@ public:
     /// @param reporter Called with each change of a test's state, "running", "passed", or "failed"
     TestRunner(Gpio& gpio, DisplayManager& displays, Reporter reporter);
 
-    /// Starts a hardware test, restarting it if it is already running
-    /// @param test Command name from `shared/commands.json`, e.g. "test_water_delivery"
+    /// True if `command` names a hardware test, one of `TEST_COMMANDS` in `shared/commands.json`
+    static bool isTest(const std::string& command);
+
+    /// Starts a hardware test, restarting it if it is already running. An output test with a duration outside 1 ms
+    /// to `kMaxPulse` fails without switching anything on.
+    /// @param test A name for which `isTest()` is true, e.g. "test_water_delivery"
     /// @param durationMs How long an output test stays on, input tests wait up to 10 s regardless
-    /// @return False if `test` isn't a known test
-    bool start(const std::string& test, int durationMs);
+    void start(const std::string& test, int durationMs);
+    /// Reports a test as failed without running it
+    void reject(const std::string& test, const std::string& reason);
+    /// Stops every running test, reporting each as failed
+    void cancelAll();
 
     /// Finishes tests that have passed or timed out, call once per frame
     void update();

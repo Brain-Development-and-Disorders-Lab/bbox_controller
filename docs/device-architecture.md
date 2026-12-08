@@ -114,7 +114,8 @@ The `device_info` message reports the name, version, whether the device is simul
 | `session_start` | `parseProtocol()` then `SessionRunner::start()`. Parse errors are logged as `Invalid protocol`. |
 | `session_stop` | `SessionRunner::stop()`. Ignored if no session is running. |
 | `data_sync` | `Application::syncData()`. See [Data](data.md#data-sync). |
-| Anything else | Passed to `TestRunner::start()`. If it is not a known test, a warning is logged. |
+| A `test_*` command | `TestRunner::start()`, or reported `failed` if a session is running |
+| Anything else | A warning is logged. |
 
 ## Hardware Tests
 
@@ -129,9 +130,9 @@ The `device_info` message reports the name, version, whether the device is simul
 | `test_input_levers` | Input | Passes once each lever has been seen active (not necessarily together). Fails after 10 s. |
 | `test_input_ir` | Input | Passes once the nose poke is seen active. Fails after 10 s. |
 
-* Output tests always pass when their duration ends.
+* Output tests pass when their duration ends. A duration outside 1–10,000 ms (`kMaxPulse` in `hardware/channels.h`) is reported `failed` without switching anything on.
 * Sending a test that is already running cancels and restarts it.
-* Tests are not blocked while a session runs. Trials switch every output off when they start and end, which also turns off an output a test is holding on.
+* Tests do not run during a session: a test command sent while one is running is reported `failed`, and starting a session cancels any running tests, reporting each as `failed`.
 
 ## Simulation
 

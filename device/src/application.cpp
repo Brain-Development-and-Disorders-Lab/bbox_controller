@@ -73,7 +73,9 @@ Application::Application(std::string name, int port, bool simulate, std::shared_
                [this](const nlohmann::json& message) { server_.broadcast(message); }) {}
 
 int Application::run() {
-    // The device installs its own stop signal handlers, see `installStopSignalHandlers()`
+    // Installed before the GPIO pins are claimed, so a stop signal at any point after that reaches the shutdown below
+    // instead of ending the process with outputs switched on. SDL is told not to install its own.
+    installStopSignalHandlers();
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     if (!SDL_Init(SDL_INIT_VIDEO) || !TTF_Init()) {
         spdlog::error("[Display] Failed to initialize SDL: {}", SDL_GetError());
@@ -88,8 +90,6 @@ int Application::run() {
         SDL_Quit();
         return 1;
     }
-
-    installStopSignalHandlers();
 
     // An exception escaping the loop ends it, so the shutdown below still switches the outputs off
     int result = 0;
@@ -181,7 +181,10 @@ void Application::handleMessage(const nlohmann::json& message) {
         if (command == "session_start") {
             try {
                 const auto& data = message.at("protocol");
-                session_.start(parseProtocol(data), data, message.value("subject", ""));
+                Protocol protocol = parseProtocol(data);
+                // A test would otherwise drive outputs the trials use, and be recorded in the trial data
+                tests_.cancelAll();
+                session_.start(std::move(protocol), data, message.value("subject", ""));
             } catch (const std::exception& error) {
                 spdlog::error("[Session] Invalid protocol: {}", error.what());
             }
@@ -189,7 +192,13 @@ void Application::handleMessage(const nlohmann::json& message) {
             session_.stop();
         } else if (command == "data_sync") {
             syncData(message.value("exclude", std::vector<std::string>{}));
-        } else if (!tests_.start(command, message.value("parameter", 0))) {
+        } else if (TestRunner::isTest(command)) {
+            if (session_.running()) {
+                tests_.reject(command, "a session is running");
+            } else {
+                tests_.start(command, message.value("parameter", 0));
+            }
+        } else {
             // Only the name, other fields can be large
             spdlog::warn("[Networking] Unknown command: \"{}\"", command);
         }

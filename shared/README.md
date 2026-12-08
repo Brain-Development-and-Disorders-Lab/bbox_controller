@@ -25,7 +25,7 @@ The device runs a WebSocket server, on port `8765` by default, and the dashboard
 | `test_input_levers` | `parameter` (ignored) | Passes once both levers have been pressed, or fails after 10 seconds |
 | `test_input_ir` | `parameter` (ignored) | Passes once the nose poke is triggered, or fails after 10 seconds |
 
-Sending a test command while that test is running restarts it. The device logs a warning for an unknown command and otherwise ignores it.
+Sending a test command while that test is running restarts it. Output test durations must be 1–10,000 ms. The device replies `failed` to a test with a duration outside that range, or sent while a session is running, and starting a session fails any running tests. The device logs a warning for an unknown command and otherwise ignores it.
 
 ### Device to Dashboard
 
@@ -66,7 +66,7 @@ A protocol file is a JSON object describing a session. The dashboard creates and
 
 | Field | Description |
 | --- | --- |
-| `format` | Always `"bbox-protocol"`. Files with the earlier name `"bbox-experiment"` are also accepted. |
+| `format` | Always `"bbox-protocol"`. |
 | `format_version` | Always `1` |
 | `metadata` | `name` (required), `description`, `author`, `created_at`, `modified_at`, and `dashboard_version`. Only `name` is used by the device. |
 | `parameters` | Default timing parameters for every training trial, in milliseconds. All nine are required. |

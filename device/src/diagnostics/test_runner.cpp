@@ -1,5 +1,7 @@
 #include "diagnostics/test_runner.h"
 
+#include <algorithm>
+#include <array>
 #include <utility>
 #include <vector>
 
@@ -7,18 +9,33 @@
 
 namespace {
     constexpr std::chrono::seconds kInputTestTimeout{10};
+
+    // Matches `TEST_COMMANDS` in `shared/commands.json`
+    constexpr std::array<const char*, 6> kTests = {"test_water_delivery", "test_led_levers", "test_led_port",
+                                                   "test_displays",       "test_input_levers", "test_input_ir"};
+}
+
+bool TestRunner::isTest(const std::string& command) {
+    return std::find(kTests.begin(), kTests.end(), command) != kTests.end();
 }
 
 TestRunner::TestRunner(Gpio& gpio, DisplayManager& displays, Reporter reporter)
     : gpio_(gpio), displays_(displays), reporter_(std::move(reporter)) {}
 
-bool TestRunner::start(const std::string& test, int durationMs) {
+void TestRunner::start(const std::string& test, int durationMs) {
     // Restarting a test cancels the previous run
     if (auto it = active_.find(test); it != active_.end()) {
         if (it->second.cleanup) {
             it->second.cleanup();
         }
         active_.erase(it);
+    }
+
+    // Bounded so a mistyped duration cannot hold the water valve open
+    const bool inputTest = test == "test_input_levers" || test == "test_input_ir";
+    if (!inputTest && (durationMs < 1 || Milliseconds(durationMs) > kMaxPulse)) {
+        reject(test, fmt::format("duration {} ms is outside 1 to {} ms", durationMs, kMaxPulse.count()));
+        return;
     }
 
     // GPIO outputs are pulsed, so they switch off at the end of the duration rather than at the next frame. This
@@ -54,12 +71,24 @@ bool TestRunner::start(const std::string& test, int durationMs) {
     } else if (test == "test_input_ir") {
         startInputTest(test, [this]() { return gpio_.read(Input::NosePoke); });
     } else {
-        return false;
+        return;
     }
 
     spdlog::info("[Test] Started {}", test);
     reporter_(test, "running");
-    return true;
+}
+
+void TestRunner::reject(const std::string& test, const std::string& reason) {
+    spdlog::warn("[Test] {} not run: {}", test, reason);
+    reporter_(test, "failed");
+}
+
+void TestRunner::cancelAll() {
+    while (!active_.empty()) {
+        // A copy, since `finish()` erases the entry holding the name
+        const std::string test = active_.begin()->first;
+        finish(test, false);
+    }
 }
 
 void TestRunner::update() {

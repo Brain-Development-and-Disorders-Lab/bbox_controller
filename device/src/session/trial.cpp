@@ -8,8 +8,8 @@ std::unique_ptr<Trial> createTrial(const TimelineItem& item) {
         return std::make_unique<IntervalTrial>(Milliseconds(item.durationMs));
     }
 
-    // Training stages, each implemented in `trials/`
-    switch (*item.stage) {
+    // Training stages, each implemented in `trials/`. A training item without a stage has no implementation.
+    switch (item.stage.value_or(0)) {
         case 1:
             return std::make_unique<Stage01Trial>();
         default:

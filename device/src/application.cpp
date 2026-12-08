@@ -171,7 +171,7 @@ void Application::handleMessage(const nlohmann::json& message) {
                 Protocol protocol = parseProtocol(data);
                 // A test would otherwise drive outputs the trials use, and be recorded in the trial data
                 tests_.cancelAll();
-                session_.start(std::move(protocol), data, message.value("subject", ""));
+                session_.start(std::move(protocol), message.value("subject", ""));
             } catch (const std::exception& error) {
                 spdlog::error("[Session] Invalid protocol: {}", error.what());
             }
@@ -199,7 +199,7 @@ void Application::syncClients() {
     const int connectionCount = server_.connectionCount();
     if (connectionCount != lastConnectionCount_) {
         lastConnectionCount_ = connectionCount;
-        lastInputState_ = nullptr;
+        lastInputState_.reset();
         server_.broadcast(deviceInfo());
         session_.publishState();
     }
@@ -236,18 +236,27 @@ nlohmann::json Application::deviceInfo() const {
 }
 
 void Application::publishInputState() {
-    nlohmann::json state;
+    // Compared every frame, the message is only built when something changed
+    InputState state{};
     for (size_t i = 0; i < kInputCount; i++) {
-        state[kInputNames[i]] = gpio_.read(static_cast<Input>(i));
+        state[i] = gpio_.read(static_cast<Input>(i));
     }
     for (size_t i = 0; i < kOutputCount; i++) {
-        state[kOutputNames[i]] = gpio_.state(static_cast<Output>(i));
+        state[kInputCount + i] = gpio_.state(static_cast<Output>(i));
     }
+    if (state == lastInputState_) {
+        return;
+    }
+    lastInputState_ = state;
 
-    if (state != lastInputState_) {
-        server_.broadcast({{"type", "input_state"}, {"state", state}});
-        lastInputState_ = std::move(state);
+    nlohmann::json channels;
+    for (size_t i = 0; i < kInputCount; i++) {
+        channels[kInputNames[i]] = state[i];
     }
+    for (size_t i = 0; i < kOutputCount; i++) {
+        channels[kOutputNames[i]] = state[kInputCount + i];
+    }
+    server_.broadcast({{"type", "input_state"}, {"state", channels}});
 }
 
 void Application::render() {

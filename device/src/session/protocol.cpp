@@ -85,7 +85,6 @@ Protocol parseProtocol(const nlohmann::json& data) {
         TimelineItem item;
         item.id = entry.at("id").get<std::string>();
         item.type = parseTrialType(entry.at("type").get<std::string>());
-        item.description = entry.value("description", "");
         item.repeat = entry.value("repeat", 1);
         if (item.type == TrialType::Training) {
             item.stage = entry.at("stage").get<int>();
@@ -113,5 +112,6 @@ Protocol parseProtocol(const nlohmann::json& data) {
     if (protocol.items.empty()) {
         throw std::invalid_argument("timeline is empty");
     }
+    protocol.source = data;
     return protocol;
 }

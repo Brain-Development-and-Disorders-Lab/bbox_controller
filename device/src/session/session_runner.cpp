@@ -8,7 +8,7 @@ SessionRunner::SessionRunner(Gpio& gpio, DisplayManager& displays, std::filesyst
       reporter_(std::move(reporter)),
       context_(gpio, displays, statistics_) {}
 
-bool SessionRunner::start(Protocol protocol, const nlohmann::json& protocolData, std::string subject) {
+bool SessionRunner::start(Protocol protocol, std::string subject) {
     if (subject.empty()) {
         spdlog::error("[Session] A subject is required to start a session");
         return false;
@@ -28,7 +28,7 @@ bool SessionRunner::start(Protocol protocol, const nlohmann::json& protocolData,
         stop();
     }
 
-    if (!writer_.open(dataRoot_, subject, protocol, protocolData)) {
+    if (!writer_.open(dataRoot_, subject, protocol)) {
         return false;
     }
 
@@ -36,7 +36,6 @@ bool SessionRunner::start(Protocol protocol, const nlohmann::json& protocolData,
                  protocol.items.size(), protocol.loop ? ", looping" : "", subject);
     protocol_ = std::move(protocol);
     subject_ = std::move(subject);
-    sessionPath_ = writer_.sessionPath();
     statistics_ = {};
     state_ = SessionState::Running;
     startedAt_ = Clock::now();
@@ -99,7 +98,7 @@ void SessionRunner::publishState() const {
         {"state", sessionStateName(state_)},
         {"protocol_name", protocol_ ? protocol_->name : ""},
         {"subject", subject_},
-        {"session_path", sessionPath_},
+        {"session_path", writer_.sessionPath()},
         {"session_elapsed_ms", elapsedMs()},
         {"trial", trial},
         {"statistics", statistics_},

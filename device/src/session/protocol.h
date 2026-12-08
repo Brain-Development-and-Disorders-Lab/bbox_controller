@@ -30,7 +30,6 @@ const char* trialTypeName(TrialType type);
 struct TimelineItem {
     std::string id;
     TrialType type = TrialType::Training;
-    std::string description;
     int repeat = 1;
     std::optional<int> stage;  // Training only, from 1
     int durationMs = 0;     // Interval only
@@ -42,6 +41,7 @@ struct Protocol {
     Parameters parameters;
     bool loop = false;
     std::vector<TimelineItem> items;
+    nlohmann::json source;  // The protocol file as received, saved unchanged with the session
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Parameters, iti_minimum_ms, iti_maximum_ms, response_limit_ms, cue_minimum_ms,

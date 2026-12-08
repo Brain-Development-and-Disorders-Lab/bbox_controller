@@ -7,6 +7,8 @@
 
 namespace {
     constexpr const char* kBindHost = "0.0.0.0";
+    /// Messages held for the main loop. Only reached if the main loop stalls, the newest are then dropped.
+    constexpr size_t kInboxLimit = 1000;
 }
 
 DeviceServer::DeviceServer(int port, std::shared_ptr<DashboardSink> logSink)
@@ -65,10 +67,15 @@ void DeviceServer::onMessage(std::shared_ptr<ix::ConnectionState> connectionStat
     } else if (msg->type == ix::WebSocketMessageType::Message) {
         auto message = nlohmann::json::parse(msg->str, nullptr, false);
         if (message.is_discarded() || !message.is_object()) {
-            spdlog::warn("[Networking] Ignoring malformed message: {}", msg->str);
+            // The size only, a malformed message can be large
+            spdlog::warn("[Networking] Ignoring a malformed message of {} bytes", msg->str.size());
             return;
         }
         std::lock_guard<std::mutex> lock(inboxMutex_);
+        if (inbox_.size() >= kInboxLimit) {
+            spdlog::warn("[Networking] Dropping a message, {} are waiting for the main loop", inbox_.size());
+            return;
+        }
         inbox_.push_back(std::move(message));
     }
 }

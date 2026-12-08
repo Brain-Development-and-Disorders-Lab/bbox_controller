@@ -1,6 +1,7 @@
 #include "session/session_writer.h"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <ctime>
 #include <optional>
@@ -49,8 +50,11 @@ namespace {
         std::error_code error;
         for (const auto& entry : std::filesystem::directory_iterator(dateDirectory, error)) {
             const std::string name = entry.path().filename().string();
-            if (entry.is_directory() && !name.empty() && name.find_first_not_of("0123456789") == std::string::npos) {
-                highest = std::max(highest, std::stoi(name));
+            // A folder whose whole name is a number in range, others are not sessions
+            int number = 0;
+            const auto [end, parseError] = std::from_chars(name.data(), name.data() + name.size(), number);
+            if (entry.is_directory() && parseError == std::errc() && end == name.data() + name.size() && number > 0) {
+                highest = std::max(highest, number);
             }
         }
         return highest + 1;
@@ -78,8 +82,7 @@ namespace {
     }
 }
 
-bool SessionWriter::open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol,
-                         const nlohmann::json& protocolData) {
+bool SessionWriter::open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol) {
     const auto now = std::chrono::system_clock::now();
     const std::string startTime = isoTime(now);
     const std::string date = startTime.substr(0, 10);
@@ -88,7 +91,6 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
     const int sessionNumber = nextSessionNumber(dateDirectory);
     const std::string sessionFolder = fmt::format("{:03d}", sessionNumber);
     directory_ = dateDirectory / sessionFolder;
-    sessionPath_ = "Subjects/" + safeName(subject) + "/" + date + "/" + sessionFolder;
 
     // Checked separately, since a later success would clear an earlier error
     for (const auto& folder : {directory_ / kRawCollection, directory_ / "alf"}) {
@@ -101,7 +103,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
     }
 
     std::ofstream protocolFile(directory_ / kRawCollection / kTaskProtocolFile);
-    protocolFile << protocolData.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+    protocolFile << protocol.source.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
 
     taskData_.open(directory_ / kRawCollection / kTaskDataFile);
     trialsTable_.open(directory_ / kTrialsTableFile);
@@ -123,7 +125,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
         {"SESSION_END_STATE", nullptr},
         {"PROTOCOL_NAME", protocol.name},
         {"PROTOCOL_LOOP", protocol.loop},
-        {"PARAMETERS", protocolData.at("parameters")},
+        {"PARAMETERS", protocol.parameters},
         {"NTRIALS", 0},
         {"NTRIALS_CORRECT", 0},
         {"NREWARDS", 0},
@@ -134,6 +136,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
     writeSettings();
 
     active_ = true;
+    sessionPath_ = "Subjects/" + safeName(subject) + "/" + date + "/" + sessionFolder;
     spdlog::info("[Storage] Recording session to {}", directory_.string());
     return true;
 }

@@ -1,7 +1,9 @@
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <SDL3/SDL.h>
@@ -71,5 +73,7 @@ private:
     bool running_ = true;
     int lastClientCount_ = -1;
     int lastConnectionCount_ = 0;
-    nlohmann::json lastInputState_;
+    // Every input's level, then every output's, as last sent. Empty to send the next state regardless.
+    using InputState = std::array<bool, kInputCount + kOutputCount>;
+    std::optional<InputState> lastInputState_;
 };

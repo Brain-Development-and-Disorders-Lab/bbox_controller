@@ -28,9 +28,8 @@ public:
     SessionRunner(Gpio& gpio, DisplayManager& displays, std::filesystem::path dataRoot, Reporter reporter);
 
     /// Starts recording and running the first trial, stopping any running session first
-    /// @param protocolData The protocol file as sent, saved with the session
     /// @return False if the subject is empty, a timeline item isn't implemented, or the session can't be recorded
-    bool start(Protocol protocol, const nlohmann::json& protocolData, std::string subject);
+    bool start(Protocol protocol, std::string subject);
     /// Ends the session early, recording the interrupted trial
     void stop();
 
@@ -67,7 +66,6 @@ private:
 
     std::optional<Protocol> protocol_;
     std::string subject_;
-    std::string sessionPath_;
     SessionState state_ = SessionState::Idle;
     Clock::time_point startedAt_;
     Milliseconds finalElapsed_{0};

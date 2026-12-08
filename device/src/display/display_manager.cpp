@@ -22,6 +22,11 @@ namespace {
     constexpr SDL_Color kTitleColor = {150, 150, 150, 255};
     constexpr SDL_Color kMessageColor = {255, 255, 255, 255};
     constexpr SDL_Color kAddressColor = {150, 150, 150, 255};
+
+    /// True if the display at `index` is on `side`: the first display is left, the second right
+    bool matches(DisplaySide side, size_t index) {
+        return side == DisplaySide::Both || (side == DisplaySide::Left) == (index == 0);
+    }
 }
 
 DisplayManager::~DisplayManager() {
@@ -206,8 +211,7 @@ void DisplayManager::render(const Overlay& overlay) {
 std::optional<Clock::time_point> DisplayManager::presentedAt(DisplaySide side) const {
     std::optional<Clock::time_point> latest;
     for (size_t i = 0; i < displays_.size(); i++) {
-        const bool left = i == 0;
-        if (side == DisplaySide::Both || (side == DisplaySide::Left) == left) {
+        if (matches(side, i)) {
             latest = std::max(latest.value_or(displays_[i].presentedAt), displays_[i].presentedAt);
         }
     }
@@ -292,8 +296,7 @@ void DisplayManager::drawImage(Display& display) {
 std::vector<DisplayManager::Display*> DisplayManager::select(DisplaySide side) {
     std::vector<Display*> selected;
     for (size_t i = 0; i < displays_.size(); i++) {
-        const bool left = i == 0;
-        if (side == DisplaySide::Both || (side == DisplaySide::Left) == left) {
+        if (matches(side, i)) {
             selected.push_back(&displays_[i]);
         }
     }

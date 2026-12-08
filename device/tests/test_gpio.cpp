@@ -80,8 +80,7 @@ TEST_CASE("Gpio switches a pulse off at its deadline") {
     REQUIRE(changes.size() == 2);
     const auto length = changes[1].time - changes[0].time;
     CHECK(length >= kDuration);
-    // Generous, since a shared CI runner can stall for tens of milliseconds. The device's own precision is
-    // microseconds.
+    // The bound allows for a shared CI runner stalling for tens of milliseconds
     CHECK(length < kDuration + Milliseconds(100));
 }
 
@@ -176,19 +175,6 @@ TEST_CASE("Gpio debounces input edges") {
 
         CHECK_FALSE(gpio.read(Input::NosePoke));
         CHECK(gpio.inputChanges().empty());
-    }
-    SUBCASE("Changes on different inputs are in time order") {
-        hardware->addEdge(Input::RightLever, true, start + Milliseconds(5));
-        hardware->addEdge(Input::LeftLever, true, start + Milliseconds(30));
-        hardware->addEdge(Input::RightLever, false, start + Milliseconds(40));
-        gpio.poll();
-
-        const auto& changes = gpio.inputChanges();
-        REQUIRE(changes.size() == 3);
-        CHECK(changes[0].input == Input::RightLever);
-        CHECK(changes[1].input == Input::LeftLever);
-        CHECK(changes[2].input == Input::RightLever);
-        CHECK_FALSE(changes[2].active);
     }
 }
 

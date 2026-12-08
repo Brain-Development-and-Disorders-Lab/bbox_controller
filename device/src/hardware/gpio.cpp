@@ -10,16 +10,12 @@ namespace {
     constexpr int kStoppedRetries = 100;
     /// Long timed waits can wake several milliseconds late (measured up to 5 ms for a 20 ms wait on macOS and in a
     /// Linux VM), while waits of 1 ms or less wake within about 0.3 ms. While a pulse is active the thread waits in
-    /// steps of at most `kPulseStep`, then spins for the last `kPulseSpin`, so a pulse ends within microseconds of
-    /// its deadline.
+    /// steps of at most `kPulseStep`. A pulse ends within about 0.3 ms of its deadline.
     constexpr Milliseconds kPulseStep{1};
-    constexpr Milliseconds kPulseSpin{2};
 }
 
 Gpio::Gpio(std::unique_ptr<GpioBackend> backend) : backend_(std::move(backend)) {
-    for (size_t i = 0; i < kInputCount; i++) {
-        debouncers_[i] = Debouncer(kInputDebounce[i]);
-    }
+    debouncers_.fill(Debouncer(kInputDebounce));
 }
 
 Gpio::~Gpio() {
@@ -62,7 +58,7 @@ void Gpio::poll() {
 
     // An edge can complete the change before it, so changes are accepted while adding edges as well as after
     inputChanges_.clear();
-    for (const InputEdge& edge : edges_) {
+    for (const InputChange& edge : edges_) {
         Debouncer& debouncer = debouncers_[static_cast<size_t>(edge.input)];
         if (const auto time = debouncer.edge(edge.active, edge.time)) {
             inputChanges_.push_back({edge.input, debouncer.active(), *time});
@@ -73,8 +69,6 @@ void Gpio::poll() {
             inputChanges_.push_back({static_cast<Input>(i), debouncers_[i].active(), *time});
         }
     }
-    std::stable_sort(inputChanges_.begin(), inputChanges_.end(),
-                     [](const InputChange& a, const InputChange& b) { return a.time < b.time; });
 }
 
 bool Gpio::state(Output output) const {
@@ -180,21 +174,13 @@ void Gpio::runPulses() {
             continue;
         }
         const Clock::time_point now = Clock::now();
-        if (now < *next - kPulseSpin) {
+        if (now < *next) {
             // Also woken by a new pulse, a cancelled one, or the destructor: the loop re-checks the deadlines
-            wake_.wait_until(lock, std::min(*next - kPulseSpin, now + kPulseStep));
+            wake_.wait_until(lock, std::min(*next, now + kPulseStep));
             continue;
         }
 
-        // Spin without the lock, so outputs can still be used. A deadline changed meanwhile is re-checked below.
-        const Clock::time_point deadline = *next;
-        lock.unlock();
-        while (Clock::now() < deadline) {
-            std::this_thread::yield();
-        }
-        lock.lock();
-
-        const Clock::time_point end = Clock::now();
+        const Clock::time_point end = now;
         for (size_t i = 0; i < kOutputCount; i++) {
             if (pulseEnds_[i] && end >= *pulseEnds_[i]) {
                 // A failed switch-off is retried, so a valve is never left open by a transient error

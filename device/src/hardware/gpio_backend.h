@@ -19,7 +19,7 @@ public:
     /// @return False if the hardware can't be used, the reason is logged
     virtual bool open(std::array<bool, kInputCount>& levels) = 0;
     /// Appends the input edges since the last call, in time order
-    virtual void readEdges(std::vector<InputEdge>& edges) = 0;
+    virtual void readEdges(std::vector<InputChange>& edges) = 0;
     /// Sets an output's pin
     /// @return False if the pin couldn't be set, the reason is logged
     virtual bool setOutput(Output output, bool on) = 0;

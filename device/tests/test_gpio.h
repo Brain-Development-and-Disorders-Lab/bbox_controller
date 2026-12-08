@@ -9,8 +9,8 @@
 
 class FakeGpioBackend;
 
-// Hardware state seen by a `FakeGpioBackend`, shared with the test so it outlives the `Gpio` that owns the backend.
-// Locked, since `Gpio`'s pulse thread sets outputs while the test reads them.
+// Hardware state seen by a `FakeGpioBackend`. It is shared with the test and outlives the `Gpio` that owns the
+// backend. It is locked: `Gpio`'s pulse thread sets outputs while the test reads them.
 class FakeHardware {
 public:
     /// What the backend's `open()` returns
@@ -52,7 +52,7 @@ private:
     int setOutputCalls_ = 0;
     int failingSwitchOffs_ = 0;
     bool failingSwitchOns_ = false;
-    std::vector<InputEdge> edges_;
+    std::vector<InputChange> edges_;
 };
 
 // A `GpioBackend` driven by a test through its `FakeHardware`
@@ -65,7 +65,7 @@ public:
         return hardware_->openSucceeds;
     }
 
-    void readEdges(std::vector<InputEdge>& edges) override {
+    void readEdges(std::vector<InputChange>& edges) override {
         std::lock_guard lock(hardware_->mutex_);
         edges.insert(edges.end(), hardware_->edges_.begin(), hardware_->edges_.end());
         hardware_->edges_.clear();

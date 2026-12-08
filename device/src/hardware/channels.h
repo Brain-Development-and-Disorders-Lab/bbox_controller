@@ -18,28 +18,17 @@ constexpr std::array<const char*, kInputCount> kInputNames = {"left_lever", "rig
 constexpr std::array<const char*, kOutputCount> kOutputNames = {
     "left_lever_light", "right_lever_light", "nose_light", "water_valve"};
 
-/// Debounce period of each input, in the order of the `Input` enum. An input must hold a new level for this long to
-/// change, so shorter presses or beam breaks are ignored. Zero disables debouncing for that input.
-constexpr std::array<Milliseconds, kInputCount> kInputDebounce = {
-    Milliseconds(10),  // Left lever
-    Milliseconds(10),  // Right lever
-    Milliseconds(10),  // Nose poke
-};
+/// Debounce period of every input. An input changes once it has held a new level for this long. Shorter presses and
+/// beam breaks are ignored.
+constexpr Milliseconds kInputDebounce{10};
 
 /// Longest output pulse accepted from the dashboard, as a hardware test duration or a protocol's `valve_open_ms`
 constexpr Milliseconds kMaxPulse{10000};
 
-// A raw input edge from a `GpioBackend`, before debouncing
-struct InputEdge {
-    Input input;
-    bool active;  // The input's level after the edge
-    Clock::time_point time;
-};
-
-// A debounced input change, timed at its first edge
+// An input changing level: a raw edge from a `GpioBackend`, or a debounced change from `Gpio` timed at its first edge
 struct InputChange {
     Input input;
-    bool active;
+    bool active;  // The input's level after the change
     Clock::time_point time;
 };
 

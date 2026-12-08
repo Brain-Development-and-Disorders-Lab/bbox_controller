@@ -40,8 +40,8 @@ public:
 
     /// True while the input is active, e.g. a lever is pressed, as of the last `poll()`
     bool read(Input input) const { return debouncers_[static_cast<size_t>(input)].active(); }
-    /// The changes accepted by the last `poll()`, in time order. A change may have begun in an earlier frame, since
-    /// it is only accepted once it has lasted the input's debounce period.
+    /// The changes accepted by the last `poll()`, in time order for each input. A change may have begun in an earlier
+    /// frame, since it is only accepted once it has lasted the debounce period.
     const std::vector<InputChange>& inputChanges() const { return inputChanges_; }
 
     /// True while the output is switched on
@@ -78,7 +78,7 @@ private:
 
     // Main thread only
     std::array<Debouncer, kInputCount> debouncers_;
-    std::vector<InputEdge> edges_;  // Reused by `poll()`
+    std::vector<InputChange> edges_;  // Reused by `poll()`
     std::vector<InputChange> inputChanges_;
 
     // Guarded by `mutex_`

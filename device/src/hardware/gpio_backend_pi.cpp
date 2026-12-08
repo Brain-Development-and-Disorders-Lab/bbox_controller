@@ -105,7 +105,7 @@ bool PiGpioBackend::setOutput(Output output, bool on) {
     }
 }
 
-void PiGpioBackend::readEdges(std::vector<InputEdge>& edges) {
+void PiGpioBackend::readEdges(std::vector<InputChange>& edges) {
     if (!request_) {
         return;
     }

@@ -15,7 +15,7 @@ public:
         return true;
     }
 
-    void readEdges(std::vector<InputEdge>& edges) override {
+    void readEdges(std::vector<InputChange>& edges) override {
         edges.insert(edges.end(), edges_.begin(), edges_.end());
         edges_.clear();
     }
@@ -23,5 +23,5 @@ public:
     bool setOutput(Output, bool) override { return true; }
 
 private:
-    std::vector<InputEdge> edges_;  // Simulated since the last `readEdges()`
+    std::vector<InputChange> edges_;  // Simulated since the last `readEdges()`
 };

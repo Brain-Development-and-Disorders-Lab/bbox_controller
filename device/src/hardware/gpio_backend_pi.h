@@ -19,7 +19,7 @@ public:
 
     /// Claims every pin in `pins.h`
     bool open(std::array<bool, kInputCount>& levels) override;
-    void readEdges(std::vector<InputEdge>& edges) override;
+    void readEdges(std::vector<InputChange>& edges) override;
     bool setOutput(Output output, bool on) override;
     Clock::duration edgeLatency() const override;
 

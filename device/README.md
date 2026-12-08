@@ -142,7 +142,7 @@ Use `server_.broadcast()` with a JSON object containing a `type` field. The dash
 
 ### Inputs and Outputs
 
-Inputs and outputs are listed in [src/hardware/gpio.h](src/hardware/gpio.h). To add a channel:
+Inputs and outputs are listed in [src/hardware/channels.h](src/hardware/channels.h). To add a channel:
 
 1. Add it to the `Input` or `Output` enum, increase `kInputCount` or `kOutputCount`, and add its message name to `kInputNames` or `kOutputNames`. For an input, also add its debounce period to `kInputDebounce`. An input without an entry is not debounced.
 2. Add its pin and polarity to `kInputs` or `kOutputs` in [src/hardware/pins.h](src/hardware/pins.h), at the same position as in the enum.

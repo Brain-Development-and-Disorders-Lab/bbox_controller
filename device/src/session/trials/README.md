@@ -78,7 +78,7 @@ The dashboard already offers training stages 1 to 6. To implement stage X:
 
 ### Inputs
 
-Inputs are debounced and checked once per frame, before `update()`. A change is accepted once it has lasted the input's debounce period (`kInputDebounce` in `hardware/gpio.h`, 10 ms by default), so a trial sees it in the first frame after that, but it is recorded with the time of the edge that started it.
+Inputs are debounced and checked once per frame, before `update()`. A change is accepted once it has lasted the input's debounce period (`kInputDebounce` in `hardware/channels.h`, 10 ms by default), so a trial sees it in the first frame after that, but it is recorded with the time of the edge that started it.
 
 | Function | Returns |
 | --- | --- |

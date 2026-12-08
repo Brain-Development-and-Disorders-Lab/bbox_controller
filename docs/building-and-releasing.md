@@ -176,7 +176,7 @@ Run from `device/`.
 * Object files are kept per target. A rebuild compiles only changed files.
 * `assets/` is copied next to the executable. The device must be run from a folder containing `assets/`.
 * `BUNDLE_LOCAL_LIBS=1`, set by `make pi-bookworm`, copies the executable's libraries from `/usr/local/lib` into `lib/` next to it, and sets its rpath to `$ORIGIN/lib`.
-* `make pi` defines `TARGET_PI`, which selects `PiGpio`, fullscreen displays, and the Wi-Fi access point, and links libgpiod's C++ bindings (`pkg-config libgpiodcxx`). `src/hardware/pi_gpio.cpp` compiles to nothing without `TARGET_PI`.
+* `make pi` defines `TARGET_PI`, which selects `PiGpioBackend`, fullscreen displays, and the Wi-Fi access point, and links libgpiod's C++ bindings (`pkg-config libgpiodcxx`). `src/hardware/gpio_backend_pi.cpp` is listed in `PI_ONLY_SRCS` and left out of the macOS build.
 
 ## Dashboard
 

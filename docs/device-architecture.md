@@ -39,12 +39,24 @@ Rendering uses VSync on the first display, so the loop runs once per display ref
 
 ## Hardware
 
-`hardware/gpio.h` defines the `Gpio` base class, which implements debouncing, output pulses, and the output change log on top of a backend, for three inputs (`LeftLever`, `RightLever`, `NosePoke`) and four outputs (`LeftLeverLight`, `RightLeverLight`, `NoseLight`, `WaterValve`).
+The box has three inputs (`LeftLever`, `RightLever`, `NosePoke`) and four outputs (`LeftLeverLight`, `RightLeverLight`, `NoseLight`, `WaterValve`). The rest of the device uses them through one class, `Gpio`, which owns a platform-specific backend.
+
+| File | Contents |
+| --- | --- |
+| `hardware/channels.h` | The `Input` and `Output` enums, their message names, debounce periods, and the edge and change records |
+| `hardware/gpio.{h,cpp}` | `Gpio`: debouncing, output pulses, and the output change log, the same on every platform |
+| `hardware/gpio_backend.h` | `GpioBackend`, the interface a backend implements: `open()`, `readEdges()`, `setOutput()`, and `edgeLatency()` |
+| `hardware/gpio_backend_pi.{h,cpp}` | `PiGpioBackend`, the Pi build's backend |
+| `hardware/gpio_backend_sim.h` | `SimulatedGpioBackend`, the simulator's backend |
+| `hardware/debouncer.h` | `Debouncer`, used by `Gpio` for each input |
+| `hardware/pins.h` | The Pi's wiring, used by `PiGpioBackend` |
 
 | Backend | Used when | Behavior |
 | --- | --- | --- |
-| `MockGpio` | macOS build | Inputs and outputs held in memory. Inputs are set from the keyboard, each key press or release is an edge timed when the main loop handles the SDL event, and is debounced like a hardware input. |
-| `PiGpio` | Pi build (`TARGET_PI`) | Pins claimed with libgpiod 2 (C++ bindings). Inputs are read as kernel-timestamped edge events. |
+| `SimulatedGpioBackend` | macOS build | Inputs are set from the keyboard through `simulate()`. Each key press or release is an edge timed when the main loop handles the SDL event, and is debounced like a hardware input. Outputs exist only as `Gpio`'s state. |
+| `PiGpioBackend` | Pi build (`TARGET_PI`) | Pins claimed with libgpiod 2 (C++ bindings). Inputs are read as kernel-timestamped edge events. |
+
+`Gpio` calls its backend with its lock held, so backends need no locking. Its destructor stops the pulse thread, then switches every output off through the backend, which it destroys last.
 
 `Application::run()` calls `Gpio::open()` before opening the displays, and exits with code 1 if it fails. It calls `Gpio::poll()` once per frame, before commands, tests, and the session run. Every reader sees the same input values within a frame.
 
@@ -52,10 +64,10 @@ Rendering uses VSync on the first display, so the loop runs once per display ref
 
 Each input change is timed at the edge that started it, independent of the frame rate.
 
-* `PiGpio` requests edge events on both edges of every input. The kernel timestamps each edge in its interrupt handler with `CLOCK_MONOTONIC`, the clock behind the device's `Clock` (`std::chrono::steady_clock`), so edge times and session times are directly comparable.
+* `PiGpioBackend` requests edge events on both edges of every input. The kernel timestamps each edge in its interrupt handler with `CLOCK_MONOTONIC`, the clock behind the device's `Clock` (`std::chrono::steady_clock`), so edge times and session times are directly comparable.
 * `poll()` reads the edges and passes them to a `Debouncer` per input (`hardware/debouncer.h`). Edges closer together than the input's debounce period form a burst. Once the input has had no edge for the period, the burst has settled: if it ended at a new level, the input changed at the time of the burst's first edge. If it returned to its previous level, it was a glitch and is ignored.
 * A change is therefore accepted one debounce period after its last edge, and is recorded with the time of its first. Trial code reacts to it in the frame it is accepted. Changes shorter than the debounce period are ignored.
-* Debounce periods are `kInputDebounce` in `hardware/gpio.h`, one per input, 10 ms by default. Zero disables debouncing for that input.
+* Debounce periods are `kInputDebounce` in `hardware/channels.h`, one per input, 10 ms by default. Zero disables debouncing for that input.
 * `poll()` settles changes up to 1 ms before it was called on the Pi, since an edge is timestamped slightly before the kernel queues it.
 * The kernel's own debounce is not used. The Pi 5's RP1 chip has no hardware debounce, and the kernel's software debounce timestamps an event when its timer expires, not when the edge happened.
 * The kernel buffers up to 1024 edge events between polls and drops the oldest when full. Each line's events are numbered, and a gap is logged as lost edges.
@@ -67,7 +79,7 @@ Each input change is timed at the edge that started it, independent of the frame
 
 ### Pi Backend
 
-`PiGpio` supports only the Raspberry Pi 5. `open()` opens `/dev/gpiochip0`, checks its label is `pinctrl-rp1` (the RP1 chip behind the 40-pin header, whose line offsets equal BCM numbers), and requests all seven pins in one line request with the consumer name `behavior_box_device`. Inputs use the internal pull-up, and outputs start inactive. Each channel's pin and polarity (`activeLow`) come from `kInputs` and `kOutputs` in `hardware/pins.h`, ordered like the `Input` and `Output` enums. A failed read keeps the previous input levels and is logged once until reads succeed again. A failed write is logged once until writes succeed again, and leaves the output's recorded state unchanged. Released pins keep their last value. The destructor stops the pulse thread and switches every output off before releasing them.
+`PiGpioBackend` supports only the Raspberry Pi 5. `open()` opens `/dev/gpiochip0`, checks its label is `pinctrl-rp1` (the RP1 chip behind the 40-pin header, whose line offsets equal BCM numbers), and requests all seven pins in one line request with the consumer name `behavior_box_device`. Inputs use the internal pull-up, and outputs start inactive. Each channel's pin and polarity (`activeLow`) come from `kInputs` and `kOutputs` in `hardware/pins.h`, ordered like the `Input` and `Output` enums. A failed read keeps the previous input levels and is logged once until reads succeed again. A failed write is logged once until writes succeed again, and leaves the output's recorded state unchanged. Released pins keep their last value, so `Gpio`'s destructor switches every output off before the backend releases them.
 
 The pin numbers and polarity are listed in [Setup and Operation](setup-and-operation.md#wiring).
 

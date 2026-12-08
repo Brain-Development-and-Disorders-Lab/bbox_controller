@@ -28,9 +28,12 @@ GPIO_LIBS = $(shell pkg-config --libs libgpiodcxx)
 ASSETS_DIR := assets
 ASSETS := $(shell find $(ASSETS_DIR) -type f)
 
+# Pi-only sources
+PI_ONLY_SRCS := $(SRC_DIR)/hardware/gpio_backend_pi.cpp
+
 # Objects are kept per target so rebuilds only compile changed files
 MAC_DIR := $(BUILD_DIR)/mac
-MAC_OBJS := $(SRCS:%.cpp=$(MAC_DIR)/obj/%.o)
+MAC_OBJS := $(filter-out $(PI_ONLY_SRCS:%.cpp=$(MAC_DIR)/obj/%.o),$(SRCS:%.cpp=$(MAC_DIR)/obj/%.o))
 PI_DIR := $(BUILD_DIR)/pi
 PI_OBJS := $(SRCS:%.cpp=$(PI_DIR)/obj/%.o)
 

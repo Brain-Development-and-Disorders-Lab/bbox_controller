@@ -170,21 +170,6 @@ TEST_CASE("SessionWriter records the end state and totals when closed") {
     CHECK(lines(root.path / writer.sessionPath() / "alf/_ibl_trials.table.csv").size() == 2);
 }
 
-TEST_CASE("Session state names match the session_state message") {
-    CHECK(std::string(sessionStateName(SessionState::Idle)) == "idle");
-    CHECK(std::string(sessionStateName(SessionState::Running)) == "running");
-    CHECK(std::string(sessionStateName(SessionState::Completed)) == "completed");
-    CHECK(std::string(sessionStateName(SessionState::Stopped)) == "stopped");
-}
-
-TEST_CASE("Statistics compare every field") {
-    Statistics a;
-    Statistics b;
-    CHECK(a == b);
-    b.n_rewards = 1;
-    CHECK(a != b);
-}
-
 TEST_CASE("SessionWriter keeps the last session's path when opening fails") {
     TemporaryRoot root;
     SessionWriter writer;

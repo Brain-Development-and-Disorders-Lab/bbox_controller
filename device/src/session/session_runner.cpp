@@ -45,15 +45,7 @@ bool SessionRunner::start(Protocol protocol, std::string subject) {
 
     // Only stimuli are shown while running
     displays_.setMessageVisible(false);
-    try {
-        startTrial();
-    } catch (const std::exception& error) {
-        // Recorded as a stopped session, so its files are closed and the dashboard is told
-        spdlog::error("[Session] Unable to start the first trial: {}", error.what());
-        trial_.reset();
-        finish(SessionState::Stopped);
-        return false;
-    }
+    startTrial();
     return true;
 }
 
@@ -62,22 +54,13 @@ void SessionRunner::stop() {
         return;
     }
     spdlog::info("[Session] Stopped \"{}\"", protocol_->name);
-    // The interrupted trial is still recorded, it ends now. There is none if starting it failed.
-    if (trial_) {
-        finishTrial();
-    }
+    // The interrupted trial is still recorded, it ends now
+    finishTrial();
     finish(SessionState::Stopped);
 }
 
 void SessionRunner::update() {
     if (!running()) {
-        return;
-    }
-    // Only reachable if an exception, caught by the caller, interrupted moving to the next trial after `finishTrial()`
-    // had released the current one
-    if (!trial_) {
-        spdlog::error("[Session] No active trial, stopping the session");
-        finish(SessionState::Stopped);
         return;
     }
 
@@ -86,8 +69,13 @@ void SessionRunner::update() {
     trial_->update(context_);
 
     if (context_.completed()) {
-        finishTrial();
-        advance();
+        if (finishTrial()) {
+            advance();
+        } else {
+            // Later trials could not be recorded either, e.g. the disk is full. Trials already written are kept.
+            spdlog::error("[Session] Stopping \"{}\", trials can no longer be recorded", protocol_->name);
+            finish(SessionState::Stopped);
+        }
     } else if (statistics_ != before) {
         publishState();
     }
@@ -129,21 +117,23 @@ void SessionRunner::startTrial() {
     publishState();
 }
 
-void SessionRunner::finishTrial() {
+bool SessionRunner::finishTrial() {
     const TrialRecord record = context_.finish();
     trial_.reset();
 
-    // A failed write loses this trial's record but not the session: the runner stays consistent and carries on
+    bool written = true;
     try {
         writer_.writeTrial(record);
     } catch (const std::exception& error) {
         spdlog::error("[Storage] Unable to record trial {}: {}", record.trialNum, error.what());
+        written = false;
     }
 
     const auto code = [](std::optional<int> value) { return value ? std::to_string(*value) : "NaN"; };
     spdlog::info("[Session] Trial {} finished after {:.3f}s, choice: {}, feedback: {}", record.trialNum,
                  record.endTime - record.startTime, code(iblCode(record.choice)), code(iblCode(record.feedbackType)));
     trialNum_++;
+    return written;
 }
 
 void SessionRunner::advance() {

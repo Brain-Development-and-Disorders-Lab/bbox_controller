@@ -28,8 +28,7 @@ public:
     SessionRunner(Gpio& gpio, DisplayManager& displays, std::filesystem::path dataRoot, Reporter reporter);
 
     /// Starts recording and running the first trial, stopping any running session first
-    /// @return False if the subject is empty, a timeline item isn't implemented, the session can't be recorded, or the
-    /// first trial fails to start (the session is then recorded as stopped)
+    /// @return False if the subject is empty, a timeline item isn't implemented, or the session can't be recorded
     bool start(Protocol protocol, std::string subject);
     /// Ends the session early, recording the interrupted trial
     void stop();
@@ -49,7 +48,8 @@ private:
     /// Creates and begins the trial for the current timeline item and repetition
     void startTrial();
     /// Records the active trial
-    void finishTrial();
+    /// @return False if it could not be written to the session files
+    bool finishTrial();
     /// Moves to the next repetition or item, looping or completing at the end of the timeline
     void advance();
     /// Closes the recording and reports the final state

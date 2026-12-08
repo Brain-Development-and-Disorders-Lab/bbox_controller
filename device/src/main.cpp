@@ -9,6 +9,7 @@
 #include <spdlog/spdlog.h>
 
 #include "application.h"
+#include "logging.h"
 #include "network/access_point.h"
 #include "network/dashboard_sink.h"
 #include "network/device_name.h"
@@ -91,12 +92,12 @@ int main(int argc, char* argv[]) {
     // Log to the console and to connected dashboards
     auto dashboardSink = std::make_shared<DashboardSink>(kLogHistorySize);
     spdlog::init_thread_pool(8192, 1);
+    const spdlog::sinks_init_list sinks{std::make_shared<spdlog::sinks::stdout_color_sink_mt>(), dashboardSink};
     auto logger = std::make_shared<spdlog::async_logger>(
-        "device",
-        spdlog::sinks_init_list{std::make_shared<spdlog::sinks::stdout_color_sink_mt>(), dashboardSink},
-        spdlog::thread_pool(),
-        spdlog::async_overflow_policy::overrun_oldest);
+        "device", sinks, spdlog::thread_pool(), spdlog::async_overflow_policy::overrun_oldest);
     spdlog::set_default_logger(logger);
+    spdlog::register_logger(std::make_shared<spdlog::async_logger>(
+        kSuccessLoggerName, sinks, spdlog::thread_pool(), spdlog::async_overflow_policy::overrun_oldest));
 
     const int result = run(argc, argv, dashboardSink);
     // Flushes the log queue before exiting

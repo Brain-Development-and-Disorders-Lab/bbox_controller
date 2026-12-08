@@ -10,6 +10,8 @@
 #include <spdlog/fmt/fmt.h>
 #include <spdlog/spdlog.h>
 
+#include "logging.h"
+
 namespace {
     constexpr const char* kRawCollection = "raw_task_data_00";
     constexpr const char* kTaskDataFile = "_bbox_taskData.raw.jsonable";
@@ -226,7 +228,7 @@ void SessionWriter::close(SessionState state, const Statistics& statistics) {
     taskData_.close();
     trialsTable_.close();
     if (saved && taskData_ && trialsTable_) {
-        spdlog::info("[Storage] Session saved to {}", directory_.string());
+        logSuccess("[Storage] Session saved to {}", directory_.string());
     } else {
         spdlog::error("[Storage] Session in {} was not saved completely", directory_.string());
     }

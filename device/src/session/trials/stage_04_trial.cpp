@@ -9,9 +9,9 @@ void Stage04Trial::fail(TrialContext& context) {
 }
 
 void Stage04Trial::begin(TrialContext& context) {
-    // Same- or opposite-hemisphere cue
+    // Same- or opposite-hemisphere cue, with the other hemisphere's grating on the other display
     cue_ = Cue::random(context, true);
-    cue_.show(context);
+    cue_.showWithOther(context);
     context.enterState("response");
     cueAt_ = context.goCue();
     timer_.start(limit(context.parameters().reaction_window_ms));

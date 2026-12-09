@@ -45,7 +45,7 @@ export const TRAINING_STAGES: TrainingStage[] = [
   {
     stage: 4,
     name: "Full Task",
-    description: "Same or opposite hemisphere cue on a random side. A correct lever push within the reaction window turns the port light on and delivers water.",
+    description: "Same or opposite hemisphere cue on a random side, with the other hemisphere's grating on the other side. A correct lever push within the reaction window turns the port light on and delivers water.",
     parameters: ["reaction_window_ms", "reward_retrieval_ms", "water_reward_ms"],
   },
 ];

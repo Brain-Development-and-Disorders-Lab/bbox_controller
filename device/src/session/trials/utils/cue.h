@@ -16,6 +16,10 @@ struct Cue {
     /// Shows the cue's grating on its display
     void show(TrialContext& context) const;
 
+    /// Shows the cue's grating on its display and the other hemisphere's grating on the other display, so the vertical
+    /// bars are on the correct lever's side
+    void showWithOther(TrialContext& context) const;
+
     /// The lever press rewarded for this cue
     Choice correctChoice() const;
 };

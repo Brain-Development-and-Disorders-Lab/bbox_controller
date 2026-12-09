@@ -7,13 +7,28 @@ Cue Cue::random(TrialContext& context, bool includeOpposite) {
     return cue;
 }
 
-void Cue::show(TrialContext& context) const {
+namespace {
+
+Grating gratingFor(Cue::Hemisphere hemisphere) {
     Grating grating;
-    if (hemisphere == Hemisphere::Opposite) {
+    if (hemisphere == Cue::Hemisphere::Opposite) {
         grating.orientation = Orientation::Horizontal;
         grating.direction = Direction::Up;
     }
-    context.showGrating(side, grating);
+    return grating;
+}
+
+}  // namespace
+
+void Cue::show(TrialContext& context) const {
+    context.showGrating(side, gratingFor(hemisphere));
+}
+
+void Cue::showWithOther(TrialContext& context) const {
+    show(context);
+    const DisplaySide otherSide = side == DisplaySide::Left ? DisplaySide::Right : DisplaySide::Left;
+    const Hemisphere otherHemisphere = hemisphere == Hemisphere::Same ? Hemisphere::Opposite : Hemisphere::Same;
+    context.showGrating(otherSide, gratingFor(otherHemisphere));
 }
 
 Choice Cue::correctChoice() const {

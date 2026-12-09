@@ -5,7 +5,8 @@
 #include "session/trials/utils/cue.h"
 #include "session/trials/utils/reward_retrieval.h"
 
-// Training stage 04: a same- or opposite-hemisphere cue is shown on a random display. A press of the correct lever
+// Training stage 04: a same- or opposite-hemisphere cue is shown on a random display, and the other hemisphere's
+// grating on the other display, so the vertical bars mark the correct lever. A press of the correct lever
 // within the reaction window turns the cue off and starts a reward retrieval. A press of the other lever, or no press
 // within the reaction window, is an error.
 class Stage04Trial final : public Trial {

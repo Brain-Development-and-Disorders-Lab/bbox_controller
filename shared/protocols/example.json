@@ -3,7 +3,7 @@
   "format_version": 1,
   "metadata": {
     "name": "Example Training Protocol",
-    "description": "Stage 3 trials, each followed by a 1 s inter-trial interval, repeated for the session.",
+    "description": "Stage 3 trials, each followed by the protocol's 1 s inter-trial interval, repeated for the session.",
     "author": "Henry Burgess",
     "created_at": "2026-10-19T12:00:00.000Z",
     "modified_at": "2026-10-19T12:00:00.000Z",
@@ -30,7 +30,6 @@
         "id": "interval_1",
         "type": "interval",
         "description": "Inter-trial interval",
-        "duration_ms": 1000,
         "repeat": 1
       }
     ]

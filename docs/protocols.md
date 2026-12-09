@@ -12,14 +12,13 @@ Protocol handling is in `dashboard/src/lib/protocol.ts`, using Zod.
 2. The file is parsed and validated, and the result is shown in a read-only review dialog with any errors listed.
 3. *Confirm* loads it into the device tab. It is only enabled if the file is valid.
 
-Files with a `format_version` above 1 get a specific error.
-
 ### Validation
 
 * No unknown fields are allowed at any level.
 * All five parameters are required. `session_duration_min` is a positive integer. The others are non-negative integers. `water_reward_ms` must not exceed the device's [pulse limit](device-architecture.md#safety).
-* Timeline items: `id` non-empty and unique, `repeat` a positive integer (default 1), `stage` 1–4 for training items, `duration_ms` a non-negative integer for intervals.
+* Timeline items: `id` non-empty and unique, `repeat` a positive integer (default 1), `stage` 1–4 for training items.
 * A training item may override any parameter its stage uses, with the same rules.
+* An interval item may override only `inter_trial_interval_ms`, with the same rules.
 * `metadata.name` must not be blank. `created_at` and `modified_at` must be ISO 8601 datetimes.
 * At least one timeline item is required.
 
@@ -31,14 +30,14 @@ Files with a `format_version` above 1 get a specific error.
 | --- | --- |
 | Protocol name | Metadata `description` and `author` |
 | The five protocol parameters | |
-| Training item parameter overrides | |
+| Item parameter overrides | |
 | Loop flag | |
-| Item description, repeat count, interval duration | |
+| Item description and repeat count | |
 | Item order, adding and removing items | |
 
-*Add Trial* inserts an interval or a training stage 1–4 after the selected item, or at the end if none is selected. A training item starts with no overrides. An interval's duration defaults to the inter-trial interval of the closest training item before it, or to the protocol's. New IDs are `interval_<n>` or `stage_<s>_<n>`, using the first unused `n`.
+*Add Trial* inserts an interval or a training stage 1–4 after the selected item, or at the end if none is selected. A new item has no overrides. New IDs are `interval_<n>` or `stage_<s>_<n>`, using the first unused `n`.
 
-A training item shows only the parameters its stage uses, with the protocol values as placeholders. A value entered in a field is saved as an override, and an empty field removes the override. *No limit* sets the reaction window or reward retrieval to 0, and a field set to 0 shows as *No limit*.
+A training item shows only the parameters its stage uses, and an interval only the inter-trial interval, with the protocol values as placeholders. A value entered in a field is saved as an override, and an empty field removes the override. *No limit* sets the reaction window or reward retrieval to 0, and a field set to 0 shows as *No limit*.
 
 ### Saving
 
@@ -50,8 +49,7 @@ The protocol is validated, then written through a save dialog. `modified_at` and
 
 * Requires `format` to be `bbox-protocol` and `format_version` to be `1`.
 * Requires `metadata.name` and all five `parameters`, with `session_duration_min` at least 1.
-* Requires at least one timeline item. Each needs an `id` and a `type` (`training` or `interval`), plus `stage` for training items or `duration_ms` for intervals. `repeat` defaults to 1 and must be at least 1.
-* Requires interval `duration_ms` to be non-negative.
+* Requires at least one timeline item. Each needs an `id` and a `type` (`training` or `interval`), plus `stage` (1 to 4) for training items. `repeat` defaults to 1 and must be at least 1.
 * Merges each item's `parameters` over the protocol's, then checks the protocol's parameters and each item's merged set: no negative values, and `water_reward_ms` within the [pulse limit](device-architecture.md#safety).
 * Ignores unknown fields.
 
@@ -59,4 +57,4 @@ A parse error is logged as `[Networking] Invalid message for command "session_st
 
 ## Validation Differences
 
-The device checks less than the dashboard. It accepts a protocol with duplicate item IDs or unknown fields. It also accepts overrides of parameters a stage does not use, and a training stage outside 1–4. A session with a stage outside 1–4 is rejected when it starts, as the stage has no implementation.
+The device checks less than the dashboard. It accepts a protocol with duplicate item IDs or unknown fields. It also accepts overrides of parameters a stage does not use.

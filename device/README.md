@@ -65,7 +65,6 @@ Messages appear in the terminal and in the dashboard's *Console*. Pi setup probl
 | `[Storage] Unable to record trial N` | A trial could not be written, for example when the disk is full. The session stops and trials already written are kept. Free space. |
 | `[Storage] Unable to create`, `Unable to write session files`, or `Unable to write ..._bbox_taskSettings.raw.json` | The data folder `~/bbox_data` cannot be written. Check permissions and free space. |
 | `[Networking] Invalid message for command "..."` | A message had a field of the wrong type, or `session_start` carried an invalid protocol, or `session_start` or `test_displays` carried invalid display settings. The message is ignored. The reason follows the command name. |
-| `[Session] Timeline item "..." (training stage N) is not implemented on the device` | The protocol uses a training stage with no implementation. See [Implemented Trials](../docs/sessions-and-trials.md#implemented-trials). |
 
 ## Source Layout
 

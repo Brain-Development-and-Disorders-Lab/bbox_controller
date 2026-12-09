@@ -7,10 +7,9 @@ How the device runs a session, in `device/src/session/`. Writing new trials is c
 `SessionRunner::start()`:
 
 1. Rejects an empty subject.
-2. Checks every timeline item has an implementation. If one does not, the session is rejected before anything else changes.
-3. Stops any running session.
-4. Opens the session files. If they cannot be created, the session is rejected.
-5. Resets the statistics, hides the on-screen connection text, and starts the first trial.
+2. Stops any running session.
+3. Opens the session files. If they cannot be created, the session is rejected.
+4. Resets the statistics, hides the on-screen connection text, and starts the first trial.
 
 Each rejection is logged as an error. The device sends no other reply.
 
@@ -46,7 +45,7 @@ For each trial:
 
 ## Implemented Trials
 
-Training stages 1 to 4 and intervals are implemented. The time between trials comes from `interval` items. The device does not use `inter_trial_interval_ms` for timing.
+Training stages 1 to 4 and intervals are implemented. The time between trials comes from `interval` items.
 
 Each training trial shows a cue grating on a random display at onset, which is the go cue. A same-hemisphere cue (vertical bars) is rewarded at the lever on its display's side, and an opposite-hemisphere cue (horizontal bars) at the lever on the other side. The grating uses the default `Grating` settings, except that an opposite-hemisphere cue has horizontal orientation and direction `Up`. A lick is a nose poke, and the water port light is the nose light.
 
@@ -54,6 +53,6 @@ A reward turns the port light on and opens the water valve for `water_reward_ms`
 
 | Item | Behavior | Parameters read |
 | --- | --- | --- |
-| `interval` | State `interval`. Waits `duration_ms`, then completes. | None |
+| `interval` | State `interval`. Waits `inter_trial_interval_ms`, then completes. | `inter_trial_interval_ms` |
 | `training`, stage 1 | Same-hemisphere cue. State `response`, go cue, and a reward with `reaction_window_ms` as its time limit. The cue turns off with the port light. A lick within the reaction window is the response, recorded in `response_times` with `choice` 0, and gives reward feedback. No lick gives error feedback. | `reaction_window_ms`, `water_reward_ms` |
 | `training`, stages 2 to 4 | Stages 2 and 3 show a same-hemisphere cue, stage 4 either cue with equal probability. State `response` and go cue. Waits up to `reaction_window_ms` for a lever press that began at or after the go cue, and records the choice at the time of that press (the earlier press if both levers were accepted in the same frame). The press turns the cue off. Stage 2 rewards either lever, stages 3 and 4 the correct lever. A rewarded press enters state `reward_retrieval` and starts a reward with `reward_retrieval_ms` as its time limit. An unrewarded press, or no press within the reaction window, turns the cue off, gives error feedback, and completes the trial. | `reaction_window_ms`, `reward_retrieval_ms`, `water_reward_ms` |

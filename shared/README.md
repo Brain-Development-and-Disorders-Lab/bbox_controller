@@ -89,10 +89,10 @@ A protocol file is a JSON object describing a session. The dashboard creates and
 | `session_duration_min` | Session length in minutes, a positive integer |
 | `reaction_window_ms` | Time allowed to respond, or 0 for no limit |
 | `reward_retrieval_ms` | Time allowed to retrieve the reward, or 0 for no limit |
-| `inter_trial_interval_ms` | Default duration of `interval` items added after a training item in the dashboard |
+| `inter_trial_interval_ms` | Duration of `interval` items |
 | `water_reward_ms` | How long the water valve opens for a reward |
 
-All five are required. Every parameter except `session_duration_min` is a default for training items.
+All five are required. `inter_trial_interval_ms` is a default for interval items, and the other parameters except `session_duration_min` are defaults for training items.
 
 ### Timeline Items
 
@@ -101,15 +101,15 @@ Every item has an `id`, unique within the protocol, an optional `description`, a
 | `type` | Additional fields | Description |
 | --- | --- | --- |
 | `training` | `stage` (1 to 4), `parameters` (optional) | One trial of a training stage. `parameters` overrides any protocol parameters the stage uses, except `session_duration_min`. |
-| `interval` | `duration_ms` | The inter-trial interval: a pause with all outputs off and blank displays |
+| `interval` | `parameters` (optional) | The inter-trial interval: a pause with all outputs off and blank displays. `parameters` overrides `inter_trial_interval_ms` for this item. |
 
 ### Training Stages
 
 | Stage | Name | Parameters |
 | --- | --- | --- |
-| 1 | Head-Fix Habituation | `reaction_window_ms`, `inter_trial_interval_ms`, `water_reward_ms` |
-| 2 | Lever Push | `reaction_window_ms`, `reward_retrieval_ms`, `inter_trial_interval_ms`, `water_reward_ms` |
-| 3 | Timed Correct Lever | `reaction_window_ms`, `reward_retrieval_ms`, `inter_trial_interval_ms`, `water_reward_ms` |
-| 4 | Full Task | `reaction_window_ms`, `reward_retrieval_ms`, `inter_trial_interval_ms`, `water_reward_ms` |
+| 1 | Head-Fix Habituation | `reaction_window_ms`, `water_reward_ms` |
+| 2 | Lever Push | `reaction_window_ms`, `reward_retrieval_ms`, `water_reward_ms` |
+| 3 | Timed Correct Lever | `reaction_window_ms`, `reward_retrieval_ms`, `water_reward_ms` |
+| 4 | Full Task | `reaction_window_ms`, `reward_retrieval_ms`, `water_reward_ms` |
 
 Stages are defined in `TRAINING_STAGES` in `dashboard/src/lib/protocol.ts`.

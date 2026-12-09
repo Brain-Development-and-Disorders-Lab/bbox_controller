@@ -17,11 +17,11 @@ Files with a `format_version` above 1 get a specific error.
 ### Validation
 
 * No unknown fields are allowed at any level.
-* All nine parameters are required, as non-negative integers. `valve_open_ms` must not exceed the device's [pulse limit](device-architecture.md#safety).
-* Timeline items: `id` non-empty and unique, `repeat` a positive integer (default 1), `stage` 1–6 for training items, `duration_ms` a non-negative integer for intervals. Training items may override any subset of parameters except `iti_minimum_ms` and `iti_maximum_ms`.
+* All five parameters are required. `session_duration_min` is a positive integer. The others are non-negative integers, and `reaction_window_ms` and `reward_retrieval_ms` may be `null`. `water_reward_ms` must not exceed the device's [pulse limit](device-architecture.md#safety).
+* Timeline items: `id` non-empty and unique, `repeat` a positive integer (default 1), `stage` 1–4 for training items, `duration_ms` a non-negative integer for intervals.
+* A training item may override any parameter its stage uses, with the same rules.
 * `metadata.name` must not be blank. `created_at` and `modified_at` must be ISO 8601 datetimes.
 * At least one timeline item is required.
-* Each minimum/maximum pair (ITI, cue, hold) must be ordered, protocol-wide and for each training item after its overrides are applied.
 
 ### Editor
 
@@ -30,15 +30,15 @@ Files with a `format_version` above 1 get a specific error.
 | Can edit | Cannot edit |
 | --- | --- |
 | Protocol name | Metadata `description` and `author` |
-| The nine default parameters | |
+| The five protocol parameters | |
 | Training item parameter overrides | |
 | Loop flag | |
 | Item description, repeat count, interval duration | |
 | Item order, adding and removing items | |
 
-*Add Trial* inserts an interval (duration defaulting to the ITI minimum, or 100 ms if that field is empty) or a training stage 1–6 after the selected item, or at the end if none is selected. New IDs are `interval_<n>` or `stage_<s>_<n>`, using the first unused `n`.
+*Add Trial* inserts an interval or a training stage 1–4 after the selected item, or at the end if none is selected. A training item starts with no overrides. An interval's duration defaults to the inter-trial interval of the closest training item before it, or to the protocol's. New IDs are `interval_<n>` or `stage_<s>_<n>`, using the first unused `n`.
 
-The protocol parameters are disabled until the timeline has at least one item. A training item's parameter fields show the protocol parameters, except the ITI pair, as placeholders. A value entered in a field is saved as an override, and an empty field removes the override. An override of a cue or hold minimum or maximum outside the protocol's range for that pair, or an interval duration outside the ITI range, shows a warning under the field and a warning icon on the item in the timeline. The protocol can still be saved and loaded. The load dialog's timeline shows the same icons, and the device tab shows the number of warnings next to the loaded protocol.
+A training item shows only the parameters its stage uses, with the protocol values as placeholders. A value entered in a field is saved as an override, and an empty field removes the override. *No limit* sets the reaction window or reward retrieval to `null`.
 
 ### Saving
 

@@ -6,7 +6,7 @@ The dashboard is an Electron desktop application for running behavior box device
 
 Version 1.4.0. Current limitations:
 
-* The protocol editor offers training stages 1 to 6, but the device only implements stage 1. A session using any other stage is rejected by the device when it starts.
+* The protocol editor offers training stages 1 to 4, but the device only implements stage 1. A session using any other stage is rejected by the device when it starts.
 * The editor does not edit the protocol's description and author. These can be set by editing the JSON file, and the editor keeps them when saving.
 * Connections to devices are unencrypted and unauthenticated (`ws://`).
 * The subject, loaded protocol, and console of each device tab are not saved between launches.
@@ -72,9 +72,8 @@ Click *New Protocol* to create a protocol, or *Edit Protocol* to change the load
 
 * Click *Add Trial* to add an interval or a training stage after the selected item.
 * Select an item to change its description, repeat count, or interval duration, move it up or down, or remove it.
-* Set the protocol's default parameters. They are disabled until the timeline has an item.
-* Set a training item's parameter overrides. An empty field uses the protocol's value, shown as the placeholder. The ITI parameters cannot be overridden.
-* A warning icon on a timeline item and a message under the field mark a cue or hold override, or an interval duration, outside the protocol's range. The protocol can still be saved and loaded.
+* Set the protocol's parameters. Every parameter except the session duration is a default for training items.
+* Set a training item's parameter overrides. An empty field uses the protocol's value, shown as the placeholder. *No limit* sets a reaction window or reward retrieval to no limit.
 * Check *Loop Protocol Timeline* to restart the timeline when it ends.
 
 Click *Save* to write the protocol to a JSON file. A new protocol is saved in the protocol directory by default. The protocol is checked before saving, and any problems are listed in the editor. The file format is described in [shared/README.md](../shared/README.md#protocol-files).

@@ -78,7 +78,7 @@ A protocol file is a JSON object describing a session. The dashboard creates and
 | `format` | Always `"bbox-protocol"`. |
 | `format_version` | Always `1` |
 | `metadata` | `name` (required), `description`, `author`, `created_at`, `modified_at`, and `dashboard_version`. Only `name` is used by the device. |
-| `parameters` | Default timing parameters for every training trial, in milliseconds. All nine are required. |
+| `parameters` | Protocol-wide parameters. See below. |
 | `timeline.loop` | If `true`, the timeline restarts after the last item until the session is stopped |
 | `timeline.items` | The timeline items, run in order. At least one is required. |
 
@@ -86,14 +86,13 @@ A protocol file is a JSON object describing a session. The dashboard creates and
 
 | Parameter | Description |
 | --- | --- |
-| `iti_minimum_ms`, `iti_maximum_ms` | Range of `interval` item durations |
-| `response_limit_ms` | Time allowed to respond |
-| `cue_minimum_ms`, `cue_maximum_ms` | Range of the cue duration |
-| `hold_minimum_ms`, `hold_maximum_ms` | Range of the hold duration |
-| `valve_open_ms` | How long the water valve opens for a reward |
-| `punishment_ms` | Length of the punishment timeout |
+| `session_duration_min` | Session length in minutes, a positive integer |
+| `reaction_window_ms` | Time allowed to respond, or `null` for no limit |
+| `reward_retrieval_ms` | Time allowed to retrieve the reward, or `null` for no limit |
+| `inter_trial_interval_ms` | Default duration of `interval` items added after a training item in the dashboard |
+| `water_reward_ms` | How long the water valve opens for a reward |
 
-Each minimum must not be greater than its maximum.
+All five are required. Every parameter except `session_duration_min` is a default for training items.
 
 ### Timeline Items
 
@@ -101,5 +100,16 @@ Every item has an `id`, unique within the protocol, an optional `description`, a
 
 | `type` | Additional fields | Description |
 | --- | --- | --- |
-| `training` | `stage` (1 to 6), `parameters` (optional) | One trial of a training stage. `parameters` overrides any of the protocol's parameters except `iti_minimum_ms` and `iti_maximum_ms` for this item. |
-| `interval` | `duration_ms` | A pause with all outputs off and blank displays |
+| `training` | `stage` (1 to 4), `parameters` (optional) | One trial of a training stage. `parameters` overrides any protocol parameters the stage uses, except `session_duration_min`. |
+| `interval` | `duration_ms` | The inter-trial interval: a pause with all outputs off and blank displays |
+
+### Training Stages
+
+| Stage | Name | Parameters |
+| --- | --- | --- |
+| 1 | Head-Fix Habituation | `reaction_window_ms`, `inter_trial_interval_ms`, `water_reward_ms` |
+| 2 | Lever Push | `reaction_window_ms`, `reward_retrieval_ms`, `inter_trial_interval_ms`, `water_reward_ms` |
+| 3 | Timed Correct Lever | `reaction_window_ms`, `reward_retrieval_ms`, `inter_trial_interval_ms`, `water_reward_ms` |
+| 4 | Full Task | `reaction_window_ms`, `reward_retrieval_ms`, `inter_trial_interval_ms`, `water_reward_ms` |
+
+Stages are defined in `TRAINING_STAGES` in `dashboard/src/lib/protocol.ts`.

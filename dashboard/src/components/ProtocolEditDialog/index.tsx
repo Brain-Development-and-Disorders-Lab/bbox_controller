@@ -16,16 +16,14 @@ import { Protocol, ProtocolEditDialogProps, ProtocolParameters, TimelineItem, Tr
 // Protocol format
 import {
   INTERVAL_DESCRIPTION,
-  PROTOCOL_PARAMETERS,
   TRAINING_STAGES,
-  TRIAL_PARAMETERS,
   createIntervalTrial,
   createProtocol,
   createTrainingTrial,
   formatStage,
+  itemParameterKeys,
   protocolFileName,
   serializeProtocol,
-  stageParameterKeys,
   timelineItemLabel,
   validateProtocol,
 } from "../../lib/protocol";
@@ -116,9 +114,9 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
     setItems(items.map((item, index) => (index === selectedIndex ? ({ ...item, ...changes } as TimelineItem) : item)));
   };
 
-  // Sets or, with `undefined`, removes a training trial's override of a protocol parameter
+  // Sets or, with `undefined`, removes the selected item's override of a protocol parameter
   const handleTrialParameterChange = (key: keyof TrialParameters, value: number | undefined) => {
-    if (selectedItem?.type !== "training") return;
+    if (!selectedItem) return;
     const parameters: Partial<TrialParameters> = { ...selectedItem.parameters, [key]: value };
     if (value === undefined) delete parameters[key];
     handleTrialChange({ parameters: Object.keys(parameters).length > 0 ? parameters : undefined });
@@ -145,7 +143,7 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
                 placement={"bottom-end"}
                 content={
                   <Menu>
-                    <MenuItem icon={"stopwatch"} multiline text={<ComponentMenuText title={"Interval"} description={INTERVAL_DESCRIPTION} />} onClick={() => handleTrialAdd(createIntervalTrial(items, insertIndex, draft.parameters))} />
+                    <MenuItem icon={"stopwatch"} multiline text={<ComponentMenuText title={"Interval"} description={INTERVAL_DESCRIPTION} />} onClick={() => handleTrialAdd(createIntervalTrial(items))} />
                     <MenuDivider title={"Training"} />
                     {TRAINING_STAGES.map(({ stage, name, description }) => (
                       <MenuItem key={stage} icon={"lab-test"} multiline text={<ComponentMenuText title={`Stage ${formatStage(stage)}: ${name}`} description={description} />} onClick={() => handleTrialAdd(createTrainingTrial(stage, items))} />
@@ -173,35 +171,15 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
                     <p style={{ marginBottom: "0px" }}>Description</p>
                     <textarea rows={2} style={{ resize: "vertical" }} value={selectedItem.description ?? ""} onChange={(event) => handleTrialChange({ description: event.target.value })} />
                   </div>
-                  {/* Parameters for Interval-type trials */}
-                  {selectedItem.type === "interval" && (
-                    <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center", justifyContent: "space-between" }}>
-                      <p style={{ marginBottom: "0px" }}>Duration</p>
-                      <div style={{ display: "flex", flexDirection: "row", gap: "4px", alignItems: "center" }}>
-                        <input
-                          type={"number"}
-                          min={0}
-                          style={{ width: "80px" }}
-                          value={Number.isNaN(selectedItem.duration_ms) ? "" : selectedItem.duration_ms}
-                          onChange={(event) => handleTrialChange({ duration_ms: parseInt(event.target.value) })}
-                        />
-                        <p style={{ marginBottom: "0px" }}>ms</p>
-                      </div>
-                    </div>
-                  )}
-                  {/* Parameters for Training-type trials */}
-                  {selectedItem.type === "training" && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                      <p style={{ marginBottom: "0px" }}>Parameters</p>
-                      <ProtocolParameterList
-                        parameters={selectedItem.parameters ?? {}}
-                        info={TRIAL_PARAMETERS}
-                        keys={stageParameterKeys(selectedItem.stage)}
-                        defaults={draft.parameters}
-                        onChange={handleTrialParameterChange}
-                      />
-                    </div>
-                  )}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                    <p style={{ marginBottom: "0px" }}>Parameters</p>
+                    <ProtocolParameterList
+                      parameters={selectedItem.parameters ?? {}}
+                      keys={itemParameterKeys(selectedItem)}
+                      defaults={draft.parameters}
+                      onChange={(key, value) => handleTrialParameterChange(key as keyof TrialParameters, value)}
+                    />
+                  </div>
                   <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center", justifyContent: "space-between" }}>
                     <p style={{ marginBottom: "0px" }}>Repeat</p>
                     <div style={{ display: "flex", flexDirection: "row", gap: "4px", alignItems: "center" }}>
@@ -220,7 +198,7 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
           {/* Overall Protocol parameters */}
           <div style={{ display: "flex", flexDirection: "column", flex: "0 0 340px", gap: "8px" }}>
             <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Protocol Parameters</p>
-            <ProtocolParameterList parameters={draft.parameters} info={PROTOCOL_PARAMETERS} onChange={setParameter} />
+            <ProtocolParameterList parameters={draft.parameters} onChange={setParameter} />
           </div>
         </div>
       </DialogBody>

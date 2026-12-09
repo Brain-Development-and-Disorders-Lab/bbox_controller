@@ -120,7 +120,7 @@ export type DataSyncResult =
 
 // ----- Protocols -----
 
-// Training trial parameters. A limit of 0 is no limit. `inter_trial_interval_ms` is the default duration of interval items added after the trial.
+// Timeline item parameters. A `reaction_window_ms` or `reward_retrieval_ms` of 0 is no limit. `inter_trial_interval_ms` applies to interval items, the others to training items.
 export type TrialParameters = {
   reaction_window_ms: number;
   reward_retrieval_ms: number;
@@ -128,7 +128,7 @@ export type TrialParameters = {
   water_reward_ms: number;
 };
 
-// Defaults for every training item, and the session duration
+// Protocol defaults for every parameter, plus the session duration
 export type ProtocolParameters = TrialParameters & {
   session_duration_min: number;
 };
@@ -160,9 +160,10 @@ export type TrainingTrial = TimelineItemBase & {
   parameters?: Partial<TrialParameters>;
 };
 
+// `parameters` overrides the protocol's inter-trial interval
 export type IntervalTrial = TimelineItemBase & {
   type: "interval";
-  duration_ms: number;
+  parameters?: Partial<Pick<TrialParameters, "inter_trial_interval_ms">>;
 };
 
 export type TimelineItem = TrainingTrial | IntervalTrial;
@@ -272,13 +273,12 @@ export type ProtocolTimelineProps = {
 
 // Protocol or trial parameters, editable when `onChange` is given. With `defaults`, a parameter left unset uses its default,
 // shown as a placeholder, and clearing an input passes `undefined`.
-export type ProtocolParameterListProps<K extends string> = {
-  parameters: Partial<Record<K, number>>;
-  info: Record<K, ParameterInfo>;
-  // Parameters shown, all of `info` if not given
-  keys?: K[];
-  defaults?: Partial<Record<K, number>>;
-  onChange?: (key: K, value: number | undefined) => void;
+export type ProtocolParameterListProps = {
+  parameters: Partial<ProtocolParameters>;
+  // Parameters shown, all if not given
+  keys?: (keyof ProtocolParameters)[];
+  defaults?: ProtocolParameters;
+  onChange?: (key: keyof ProtocolParameters, value: number | undefined) => void;
 };
 
 // Adds a new device unless `device` is given

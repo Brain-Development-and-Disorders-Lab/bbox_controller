@@ -10,7 +10,7 @@ import ProtocolTimeline from "../ProtocolTimeline";
 import { ProtocolLoadDialogProps } from "../../../types";
 
 // Protocol format
-import { PROTOCOL_PARAMETERS, fileNameFromPath } from "../../lib/protocol";
+import { fileNameFromPath } from "../../lib/protocol";
 
 const formatDate = (timestamp: string) => new Date(timestamp).toLocaleString();
 
@@ -64,7 +64,7 @@ const ProtocolLoadDialog = (props: ProtocolLoadDialogProps) => {
               </div>
               <div style={{ display: "flex", flexDirection: "column", flex: "1", gap: "8px", width: "50%" }}>
                 <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Protocol Parameters</p>
-                <ProtocolParameterList parameters={protocol.parameters} info={PROTOCOL_PARAMETERS} />
+                <ProtocolParameterList parameters={protocol.parameters} />
               </div>
             </div>
           </>

@@ -14,16 +14,12 @@ export const PROTOCOL_FORMAT = "bbox-protocol";
 export const PROTOCOL_FORMAT_VERSION = 1;
 
 // In display order
-export const TRIAL_PARAMETERS: Record<keyof TrialParameters, ParameterInfo> = {
+export const PROTOCOL_PARAMETERS: Record<keyof ProtocolParameters, ParameterInfo> = {
+  session_duration_min: { label: "Session Duration", unit: "min" },
   reaction_window_ms: { label: "Reaction Window", unit: "ms", unlimited: true },
   reward_retrieval_ms: { label: "Reward Retrieval", unit: "ms", unlimited: true },
   inter_trial_interval_ms: { label: "Inter-Trial Interval", unit: "ms" },
   water_reward_ms: { label: "Water Reward", unit: "ms" },
-};
-
-export const PROTOCOL_PARAMETERS: Record<keyof ProtocolParameters, ParameterInfo> = {
-  session_duration_min: { label: "Session Duration", unit: "min" },
-  ...TRIAL_PARAMETERS,
 };
 
 // Training stages, numbered as in the training protocol. `parameters` lists the parameters each stage uses, in display order.
@@ -32,25 +28,25 @@ export const TRAINING_STAGES: TrainingStage[] = [
     stage: 1,
     name: "Head-Fix Habituation",
     description: "Same hemisphere cue on a random side, with the port light on and water delivered at onset. Ends on a lick.",
-    parameters: ["reaction_window_ms", "inter_trial_interval_ms", "water_reward_ms"],
+    parameters: ["reaction_window_ms", "water_reward_ms"],
   },
   {
     stage: 2,
     name: "Lever Push",
     description: "Same hemisphere cue on a random side. Either lever push turns the port light on and delivers water.",
-    parameters: ["reaction_window_ms", "reward_retrieval_ms", "inter_trial_interval_ms", "water_reward_ms"],
+    parameters: ["reaction_window_ms", "reward_retrieval_ms", "water_reward_ms"],
   },
   {
     stage: 3,
     name: "Timed Correct Lever",
     description: "Same hemisphere cue on a random side. A correct lever push within the reaction window turns the port light on and delivers water.",
-    parameters: ["reaction_window_ms", "reward_retrieval_ms", "inter_trial_interval_ms", "water_reward_ms"],
+    parameters: ["reaction_window_ms", "reward_retrieval_ms", "water_reward_ms"],
   },
   {
     stage: 4,
     name: "Full Task",
     description: "Same or opposite hemisphere cue on a random side. A correct lever push within the reaction window turns the port light on and delivers water.",
-    parameters: ["reaction_window_ms", "reward_retrieval_ms", "inter_trial_interval_ms", "water_reward_ms"],
+    parameters: ["reaction_window_ms", "reward_retrieval_ms", "water_reward_ms"],
   },
 ];
 
@@ -65,7 +61,9 @@ export const DEFAULT_PARAMETERS: ProtocolParameters = {
 
 export const trainingStage = (stage: number): TrainingStage | undefined => TRAINING_STAGES.find((entry) => entry.stage === stage);
 
-export const stageParameterKeys = (stage: number): (keyof TrialParameters)[] => trainingStage(stage)?.parameters ?? [];
+// Parameters a timeline item uses and may override
+export const itemParameterKeys = (item: TimelineItem): (keyof TrialParameters)[] =>
+  item.type === "interval" ? ["inter_trial_interval_ms"] : trainingStage(item.stage)?.parameters ?? [];
 
 export const INTERVAL_DESCRIPTION = "Inter-trial interval";
 
@@ -105,7 +103,7 @@ const TimelineItemSchema = z.discriminatedUnion("type", [
   z.strictObject({
     ...timelineItemBase,
     type: z.literal("interval"),
-    duration_ms: duration,
+    parameters: ParametersSchema.pick({ inter_trial_interval_ms: true }).partial().optional(),
   }),
 ]) satisfies z.ZodType<TimelineItem>;
 
@@ -138,7 +136,7 @@ const ProtocolSchema = z
 
       // A training item overrides only parameters its stage uses
       if (item.type === "training" && item.parameters) {
-        const keys: string[] = stageParameterKeys(item.stage);
+        const keys: string[] = itemParameterKeys(item);
         for (const key of Object.keys(item.parameters).filter((key) => !keys.includes(key))) {
           context.addIssue({ code: "custom", message: `Not used by Stage ${formatStage(item.stage)}`, path: [...path, "parameters", key] });
         }
@@ -155,15 +153,8 @@ export const parseProtocol = (contents: string): ProtocolParseResult => {
     return { success: false, errors: [`File is not valid JSON: ${(error as Error).message}`] };
   }
 
-  const format = _.get(data, "format");
-  const formatVersion = _.get(data, "format_version");
-
-  // Specific messages for a different format or a newer format version
-  if (format !== PROTOCOL_FORMAT) {
+  if (_.get(data, "format") !== PROTOCOL_FORMAT) {
     return { success: false, errors: [`Not a protocol file (expected "format": "${PROTOCOL_FORMAT}")`] };
-  }
-  if (typeof formatVersion === "number" && formatVersion > PROTOCOL_FORMAT_VERSION) {
-    return { success: false, errors: [`File uses format version ${formatVersion}, but this dashboard only supports up to version ${PROTOCOL_FORMAT_VERSION}. Update the dashboard to load it.`] };
   }
 
   return validateProtocol(data);
@@ -224,17 +215,12 @@ const uniqueItemId = (prefix: string, items: TimelineItem[]): string => {
   return `${prefix}_${n}`;
 };
 
-// The duration defaults to the inter-trial interval of the closest training item before `index`, or of the protocol
-export const createIntervalTrial = (items: TimelineItem[], index: number, parameters: ProtocolParameters): IntervalTrial => {
-  const previous = _.findLast(items.slice(0, index), (item): item is TrainingTrial => item.type === "training");
-  return {
-    id: uniqueItemId("interval", items),
-    type: "interval",
-    duration_ms: previous?.parameters?.inter_trial_interval_ms ?? parameters.inter_trial_interval_ms,
-    repeat: 1,
-    description: INTERVAL_DESCRIPTION,
-  };
-};
+export const createIntervalTrial = (items: TimelineItem[]): IntervalTrial => ({
+  id: uniqueItemId("interval", items),
+  type: "interval",
+  repeat: 1,
+  description: INTERVAL_DESCRIPTION,
+});
 
 export const createTrainingTrial = (stage: number, items: TimelineItem[]): TrainingTrial => ({
   id: uniqueItemId(`stage_${stage}`, items),
@@ -253,17 +239,16 @@ export const isNoLimit = (info: ParameterInfo, value: number | undefined): boole
 export const formatParameter = (info: ParameterInfo, value: number | undefined): string => (isNoLimit(info, value) ? "No limit" : `${value} ${info.unit}`);
 
 export const timelineItemLabel = (item: TimelineItem): string => {
-  const label = item.type === "training" ? `Stage ${formatStage(item.stage)}: ${trainingStage(item.stage)?.name}` : `Interval (${item.duration_ms} ms)`;
+  const label = item.type === "training" ? `Stage ${formatStage(item.stage)}: ${trainingStage(item.stage)?.name}` : "Interval";
   return item.repeat > 1 ? `${label} × ${item.repeat}` : label;
 };
 
 // Description, then any parameter overrides
 export const timelineItemDetails = (item: TimelineItem): string[] => {
-  if (item.type === "interval") return [item.description || INTERVAL_DESCRIPTION];
   return [
-    item.description || `Training stage ${formatStage(item.stage)}`,
+    item.description || (item.type === "interval" ? INTERVAL_DESCRIPTION : `Training stage ${formatStage(item.stage)}`),
     ...Object.entries(item.parameters ?? {}).map(([key, value]) => {
-      const info = TRIAL_PARAMETERS[key as keyof TrialParameters];
+      const info = PROTOCOL_PARAMETERS[key as keyof TrialParameters];
       return `${info.label}: ${formatParameter(info, value)}`;
     }),
   ];

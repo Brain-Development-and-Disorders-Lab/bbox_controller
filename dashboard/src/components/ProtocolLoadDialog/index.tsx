@@ -10,7 +10,7 @@ import ProtocolTimeline from "../ProtocolTimeline";
 import { ProtocolLoadDialogProps } from "../../../types";
 
 // Protocol format
-import { fileNameFromPath, timelineItemWarnings } from "../../lib/protocol";
+import { PROTOCOL_PARAMETERS, fileNameFromPath } from "../../lib/protocol";
 
 const formatDate = (timestamp: string) => new Date(timestamp).toLocaleString();
 
@@ -60,11 +60,11 @@ const ProtocolLoadDialog = (props: ProtocolLoadDialogProps) => {
             <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "nowrap", alignItems: "stretch" }}>
               <div style={{ display: "flex", flexDirection: "column", flex: "1", gap: "8px", width: "50%" }}>
                 <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Protocol Timeline{protocol.timeline.loop && " (Looping)"}</p>
-                <ProtocolTimeline items={protocol.timeline.items} warnings={protocol.timeline.items.map((item) => timelineItemWarnings(protocol.parameters, item))} />
+                <ProtocolTimeline items={protocol.timeline.items} />
               </div>
               <div style={{ display: "flex", flexDirection: "column", flex: "1", gap: "8px", width: "50%" }}>
                 <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Protocol Parameters</p>
-                <ProtocolParameterList parameters={protocol.parameters} />
+                <ProtocolParameterList parameters={protocol.parameters} info={PROTOCOL_PARAMETERS} />
               </div>
             </div>
           </>

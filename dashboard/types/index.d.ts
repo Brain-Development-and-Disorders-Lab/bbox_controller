@@ -120,17 +120,31 @@ export type DataSyncResult =
 
 // ----- Protocols -----
 
-// Task parameters, in milliseconds
-export type ProtocolParameters = {
-  iti_minimum_ms: number;
-  iti_maximum_ms: number;
-  response_limit_ms: number;
-  cue_minimum_ms: number;
-  cue_maximum_ms: number;
-  hold_minimum_ms: number;
-  hold_maximum_ms: number;
-  valve_open_ms: number;
-  punishment_ms: number;
+// Training trial parameters. `null` is no limit. `inter_trial_interval_ms` is the default duration of interval items added after the trial.
+export type TrialParameters = {
+  reaction_window_ms: number | null;
+  reward_retrieval_ms: number | null;
+  inter_trial_interval_ms: number;
+  water_reward_ms: number;
+};
+
+// Defaults for every training item, and the session duration
+export type ProtocolParameters = TrialParameters & {
+  session_duration_min: number;
+};
+
+// Display information for a parameter. `unlimited` parameters accept `null`.
+export type ParameterInfo = {
+  label: string;
+  unit: "ms" | "min";
+  unlimited?: boolean;
+};
+
+export type TrainingStage = {
+  stage: number;
+  name: string;
+  description: string;
+  parameters: (keyof TrialParameters)[];
 };
 
 type TimelineItemBase = {
@@ -139,13 +153,11 @@ type TimelineItemBase = {
   repeat: number;
 };
 
-// The ITI parameters apply only to interval items
-export type TrainingParameters = Omit<ProtocolParameters, "iti_minimum_ms" | "iti_maximum_ms">;
-
+// `parameters` overrides protocol parameters the stage uses
 export type TrainingTrial = TimelineItemBase & {
   type: "training";
   stage: number;
-  parameters?: Partial<TrainingParameters>;
+  parameters?: Partial<TrialParameters>;
 };
 
 export type IntervalTrial = TimelineItemBase & {
@@ -254,21 +266,19 @@ export type ErrorCalloutProps = {
 
 export type ProtocolTimelineProps = {
   items: TimelineItem[];
-  // Warning messages for each item, by index
-  warnings?: string[][];
   selectedIndex?: number;
   onSelect?: (index: number) => void;
 };
 
-// With `defaults`, unset parameters show the default as a placeholder and clearing an input passes `undefined`
-export type ProtocolParameterListProps<K extends keyof ProtocolParameters = keyof ProtocolParameters> = {
-  parameters: Partial<Pick<ProtocolParameters, K>>;
-  // Parameters shown, all if not given
+// Protocol or trial parameters, editable when `onChange` is given. With `defaults`, a parameter left unset uses its default,
+// shown as a placeholder, and clearing an input passes `undefined`.
+export type ProtocolParameterListProps<K extends string> = {
+  parameters: Partial<Record<K, number | null>>;
+  info: Record<K, ParameterInfo>;
+  // Parameters shown, all of `info` if not given
   keys?: K[];
-  defaults?: ProtocolParameters;
-  warnings?: Partial<Record<K, string>>;
-  disabled?: boolean;
-  onChange?: (key: K, value: number | undefined) => void;
+  defaults?: Partial<Record<K, number | null>>;
+  onChange?: (key: K, value: number | null | undefined) => void;
 };
 
 // Adds a new device unless `device` is given

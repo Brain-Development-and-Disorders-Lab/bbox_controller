@@ -24,7 +24,7 @@ import {
 } from "../../../types";
 
 // Protocol format
-import { fileNameFromPath, parseProtocol, timelineItemLabel } from "../../lib/protocol";
+import { fileNameFromPath, parseProtocol, protocolWarningCount, timelineItemLabel } from "../../lib/protocol";
 
 // Display settings
 import { displaySettingsErrors } from "../../lib/display";
@@ -129,6 +129,7 @@ const DeviceTab = (props: DeviceTabProps) => {
 
   const [subject, setSubject] = useState("");
   const [loadedProtocol, setLoadedProtocol] = useState<LoadedProtocol>();
+  const loadedWarningCount = loadedProtocol ? protocolWarningCount(loadedProtocol.protocol) : 0;
 
   // Retained after the review closes. The dialog keeps its content during the close transition.
   const [pendingFile, setPendingFile] = useState<PendingProtocolFile>();
@@ -228,7 +229,7 @@ const DeviceTab = (props: DeviceTabProps) => {
   const [consoleLines, setConsoleLines] = useState<ConsoleLine[]>([]);
   const consoleRef = useRef<HTMLDivElement>(null);
   const consoleAtBottom = useRef(true);
-  // Keys console lines, which shift position as the oldest are dropped
+  // Next unique `ConsoleLine` ID
   const nextConsoleLineId = useRef(0);
   const appendConsoleLine = (line: Omit<ConsoleLine, "id">) => {
     const id = nextConsoleLineId.current++;
@@ -285,9 +286,16 @@ const DeviceTab = (props: DeviceTabProps) => {
         <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
           <p style={{ marginBottom: "0px" }}>Protocol:</p>
           {loadedProtocol ? (
-            <Tag icon={"document"} size={"large"} minimal onRemove={isSessionRunning ? undefined : () => setLoadedProtocol(undefined)} title={loadedProtocol.filePath}>
-              {fileNameFromPath(loadedProtocol.filePath)}
-            </Tag>
+            <>
+              <Tag icon={"document"} size={"large"} minimal onRemove={isSessionRunning ? undefined : () => setLoadedProtocol(undefined)} title={loadedProtocol.filePath}>
+                {fileNameFromPath(loadedProtocol.filePath)}
+              </Tag>
+              {loadedWarningCount > 0 && (
+                <Tag icon={"warning-sign"} intent={"warning"} size={"large"} minimal>
+                  {loadedWarningCount} {loadedWarningCount === 1 ? "Warning" : "Warnings"}
+                </Tag>
+              )}
+            </>
           ) : (
             <Button text={"Choose a protocol file..."} icon={"folder-open"} alignText={"start"} style={{ minWidth: "320px" }} onClick={handleProtocolOpenClick} />
           )}
@@ -375,7 +383,7 @@ const DeviceTab = (props: DeviceTabProps) => {
       <div style={{ display: "flex", flexDirection: "column", gap: "8px", width: "100%", flex: 1, minHeight: 0 }}>
         <p style={{ marginBottom: "0px" }}>Console</p>
         <div ref={consoleRef} onScroll={onConsoleScroll} style={{ backgroundColor: "black", color: Colors.WHITE, fontFamily: "monospace", fontSize: "10px", flex: 1, minHeight: "240px", width: "100%", padding: "6px 10px", borderRadius: "2px", overflowY: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-          {consoleLines.length === 0 && <span style={{ color: Colors.GRAY3 }}>Connect to this device to see logs</span>}
+          {consoleLines.length === 0 && <span style={{ color: Colors.GRAY3 }}>Connect to the device to view logs</span>}
           {consoleLines.map(({ id, header, message, color }) => (
             <div key={id} style={{ color }}>
               <b>{header}</b>

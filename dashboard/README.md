@@ -7,7 +7,7 @@ The dashboard is an Electron desktop application for running behavior box device
 Version 1.4.0. Current limitations:
 
 * The protocol editor offers training stages 1 to 6, but the device only implements stage 1. A session using any other stage is rejected by the device when it starts.
-* The editor does not edit per-item parameter overrides, or the protocol's description and author. These can be set by editing the JSON file, and the editor keeps them when saving.
+* The editor does not edit the protocol's description and author. These can be set by editing the JSON file, and the editor keeps them when saving.
 * Connections to devices are unencrypted and unauthenticated (`ws://`).
 * The subject, loaded protocol, and console of each device tab are not saved between launches.
 
@@ -54,9 +54,9 @@ While connected, *Device Information* shows the device's software version, platf
 | --- | --- |
 | Session controls | Subject, protocol, and *Display Settings*, *Start Session*, and *Stop Session* buttons. *Display Settings* opens the grating size, brightness, and border for each display, with the sizes they give. They are saved with the device, and read-only while a session runs. See [Stimuli](../docs/stimuli.md#display-settings). |
 | Input Status | Live state of each lever, light, nose poke, and the water valve |
-| Test Status | Hardware tests. Output tests run for the duration entered next to them. Input tests pass when the input is triggered within 10 seconds. |
+| Test Status | Hardware tests. Output tests run for the duration entered next to them. Input tests pass when the input is triggered within 10 seconds. A test's button is disabled while that test is running. |
 | Session Statistics | Trial counts, presses, nose pokes, and rewards for the current session, the active trial, elapsed times, and the session's folder on the device |
-| Console | Log messages from the device. Recent messages are sent when the dashboard connects. |
+| Console | Log messages from the device, colored by level: green for `success`, orange for `warning`, red for `error` and `critical`. Recent messages are sent when the dashboard connects. |
 
 ### Running a Session
 
@@ -72,7 +72,9 @@ Click *New Protocol* to create a protocol, or *Edit Protocol* to change the load
 
 * Click *Add Trial* to add an interval or a training stage after the selected item.
 * Select an item to change its description, repeat count, or interval duration, move it up or down, or remove it.
-* Set the protocol's default parameters. Per-item parameter overrides are not editable here, but overrides already in the file are kept and shown in the item's tooltip.
+* Set the protocol's default parameters. They are disabled until the timeline has an item.
+* Set a training item's parameter overrides. An empty field uses the protocol's value, shown as the placeholder. The ITI parameters cannot be overridden.
+* A warning icon on a timeline item and a message under the field mark a cue or hold override, or an interval duration, outside the protocol's range. The protocol can still be saved and loaded.
 * Check *Loop Protocol Timeline* to restart the timeline when it ends.
 
 Click *Save* to write the protocol to a JSON file. A new protocol is saved in the protocol directory by default. The protocol is checked before saving, and any problems are listed in the editor. The file format is described in [shared/README.md](../shared/README.md#protocol-files).

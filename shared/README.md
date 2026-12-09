@@ -86,7 +86,7 @@ A protocol file is a JSON object describing a session. The dashboard creates and
 
 | Parameter | Description |
 | --- | --- |
-| `iti_minimum_ms`, `iti_maximum_ms` | Range of the inter-trial interval |
+| `iti_minimum_ms`, `iti_maximum_ms` | Range of `interval` item durations |
 | `response_limit_ms` | Time allowed to respond |
 | `cue_minimum_ms`, `cue_maximum_ms` | Range of the cue duration |
 | `hold_minimum_ms`, `hold_maximum_ms` | Range of the hold duration |
@@ -101,5 +101,5 @@ Every item has an `id`, unique within the protocol, an optional `description`, a
 
 | `type` | Additional fields | Description |
 | --- | --- | --- |
-| `training` | `stage` (1 to 6), `parameters` (optional) | One trial of a training stage. `parameters` overrides any of the protocol's parameters for this item. |
+| `training` | `stage` (1 to 6), `parameters` (optional) | One trial of a training stage. `parameters` overrides any of the protocol's parameters except `iti_minimum_ms` and `iti_maximum_ms` for this item. |
 | `interval` | `duration_ms` | A pause with all outputs off and blank displays |

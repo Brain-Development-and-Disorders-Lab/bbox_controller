@@ -92,17 +92,22 @@ Clock::time_point TrialContext::goCue() {
     return now;
 }
 
-void TrialContext::respond(Choice choice, std::optional<Clock::time_point> time) {
+void TrialContext::respond(Clock::time_point time, std::optional<Choice> choice) {
     if (!record_.responseTime) {
-        record_.responseTime = sessionTime(time.value_or(Clock::now()));
-        record_.choice = choice;
+        record_.responseTime = sessionTime(time);
+        if (choice) {
+            record_.choice = choice;
+        }
     }
 }
 
 void TrialContext::deliverWater() {
-    pulse(Output::WaterValve, Milliseconds(parameters().valve_open_ms));
+    pulse(Output::WaterValve, Milliseconds(parameters().water_reward_ms));
     statistics_.n_rewards++;
-    record_.rewardValveTime += parameters().valve_open_ms / 1000.0;
+    record_.rewardValveTime += parameters().water_reward_ms / 1000.0;
+}
+
+void TrialContext::rewardFeedback() {
     if (!record_.feedbackType) {
         record_.feedbackTime = sessionTime();
         record_.feedbackType = Feedback::Reward;
@@ -125,9 +130,8 @@ Milliseconds TrialContext::elapsed() const {
     return std::chrono::duration_cast<Milliseconds>(Clock::now() - startedAt_);
 }
 
-Milliseconds TrialContext::randomDuration(int minimumMs, int maximumMs) {
-    std::uniform_int_distribution<int> distribution(minimumMs, maximumMs);
-    return Milliseconds(distribution(random_));
+bool TrialContext::coinFlip() {
+    return std::bernoulli_distribution(0.5)(random_);
 }
 
 void TrialContext::begin(const TimelineItem& item, int trialNum, int itemRepetition, Clock::time_point sessionStart) {
@@ -145,7 +149,7 @@ void TrialContext::begin(const TimelineItem& item, int trialNum, int itemRepetit
     record_.stage = item.stage;
     record_.parameters = item.parameters;
     record_.startTime = sessionTime();
-    // Training trials without a response are no-go trials. Intervals have no choice.
+    // Training trials start as no-go until `respond()` records a choice. Intervals have no choice.
     if (item.type == TrialType::Training) {
         record_.choice = Choice::NoGo;
     }
@@ -210,12 +214,12 @@ TrialRecord TrialContext::finish() {
 
     closeState(trialTime());
     record_.endTime = sessionTime();
+    record_.interrupted = !completed_;
     if (record_.stimOnTime && !record_.stimOffTime) {
         record_.stimOffTime = record_.endTime;
     }
 
-    // Only training trials that completed are counted. Intervals and trials interrupted by stopping the session are
-    // recorded but not counted.
+    // Only training trials that completed are counted. Intervals and interrupted trials are recorded but not counted.
     if (record_.type == TrialType::Training && completed_) {
         statistics_.n_trials++;
         if (record_.feedbackType == Feedback::Reward) {

@@ -23,7 +23,7 @@ namespace {
     constexpr const char* kTrialsColumns =
         "intervals_0,intervals_1,stimOn_times,stimOff_times,goCue_times,response_times,choice,feedback_times,"
         "feedbackType,rewardVolume,trialNum,timelineItem,itemRepetition,trialType,stage,rewardValveTime,nosePokes,"
-        "leftLeverPresses,rightLeverPresses";
+        "leftLeverPresses,rightLeverPresses,interrupted";
 
     // Local wall-clock time, formatted like iblrig's `datetime.now().isoformat()`
     std::string isoTime(std::chrono::system_clock::time_point time) {
@@ -131,6 +131,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
         {"SESSION_END_STATE", nullptr},
         {"PROTOCOL_NAME", protocol.name},
         {"PROTOCOL_LOOP", protocol.loop},
+        {"SESSION_DURATION_MIN", protocol.sessionDurationMin},
         {"PARAMETERS", protocol.parameters},
         {"DISPLAY", display},
         {"NTRIALS", 0},
@@ -180,6 +181,7 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
         {"trial_correct", record.feedbackType ? nlohmann::json(*record.feedbackType == Feedback::Reward)
                                               : nlohmann::json(nullptr)},
         {"reward_valve_time", record.rewardValveTime},
+        {"interrupted", record.interrupted},
         {"reward_amount", optionalJson(record.rewardVolume)},
         {"behavior_data",
          {
@@ -193,14 +195,14 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
     // Invalid UTF-8, e.g. in a file name, is replaced and does not throw
     taskData_ << line.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << std::endl;
 
-    trialsTable_ << fmt::format("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", number(record.startTime),
+    trialsTable_ << fmt::format("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", number(record.startTime),
                                 number(record.endTime), number(record.stimOnTime), number(record.stimOffTime),
                                 number(record.goCueTime), number(record.responseTime), integer(iblCode(record.choice)),
                                 number(record.feedbackTime), integer(iblCode(record.feedbackType)),
                                 number(record.rewardVolume), record.trialNum, text(record.itemId),
                                 record.itemRepetition, text(trialTypeName(record.type)), integer(record.stage),
                                 number(record.rewardValveTime), record.nosePokes, record.leftLeverPresses,
-                                record.rightLeverPresses)
+                                record.rightLeverPresses, record.interrupted ? 1 : 0)
                  << std::endl;
 
     rewardValveTime_ += record.rewardValveTime;

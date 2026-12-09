@@ -62,18 +62,20 @@ public:
 
     // ----- Task events, recorded with IBL's trials definitions -----
 
-    /// Enters a named state, e.g. "iti" or "response", ending the previous one
+    /// Enters a named state, e.g. "response", ending the previous one
     void enterState(const std::string& state);
     /// The cue telling the subject it can respond (`goCue_times`)
     /// @return The time recorded, for ignoring presses that began before the cue
     Clock::time_point goCue();
-    /// The subject's response (`response_times` and `choice`), only the first response is kept
-    /// @param time When the response happened, e.g. from `pressedAt()`, now if empty
-    void respond(Choice choice, std::optional<Clock::time_point> time = std::nullopt);
-    /// Opens the water valve for the trial's `valve_open_ms` (`feedback_times`, `feedbackType` 1)
+    /// The subject's response (`response_times`, and `choice` if given), only the first response is kept
+    /// @param time When the response happened, e.g. from `pressedAt()`
+    void respond(Clock::time_point time, std::optional<Choice> choice = std::nullopt);
+    /// Opens the water valve for the trial's `water_reward_ms`
     void deliverWater();
     /// True while the valve opened by `deliverWater()` is still open
     bool waterFlowing() const;
+    /// Positive feedback for a correct response (`feedback_times`, `feedbackType` 1)
+    void rewardFeedback();
     /// Negative feedback for an incorrect or missing response (`feedback_times`, `feedbackType` -1)
     void errorFeedback();
 
@@ -85,9 +87,8 @@ public:
 
     /// Since the trial began
     Milliseconds elapsed() const;
-    /// Uniformly random between the bounds, inclusive, e.g. for ITI and cue durations. `parseProtocol()` ensures each
-    /// minimum parameter is at most its maximum.
-    Milliseconds randomDuration(int minimumMs, int maximumMs);
+    /// True or false with equal probability
+    bool coinFlip();
 
     // ----- Completion -----
 

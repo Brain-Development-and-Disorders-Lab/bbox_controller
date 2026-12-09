@@ -42,7 +42,7 @@ namespace {
     Protocol protocol() {
         Protocol protocol;
         protocol.name = "Test protocol";
-        protocol.parameters.valve_open_ms = 100;
+        protocol.parameters.water_reward_ms = 100;
         protocol.source = {{"format", "bbox-protocol"}, {"metadata", {{"name", "Test protocol"}}}};
         return protocol;
     }
@@ -110,10 +110,10 @@ TEST_CASE("SessionWriter writes each trial to the trials table and task data") {
         CHECK(table[0].rfind("intervals_0,intervals_1,", 0) == 0);
         CHECK(table[1] ==
               "1.000000,4.500000,NaN,NaN,2.000000,2.250000,-1,2.250000,1,NaN,0,\"stage_1_1\",0,\"training\",1,"
-              "0.100000,0,1,0");
+              "0.100000,0,1,0,0");
         // Intervals have no choice, feedback, or stage
         CHECK(table[2] ==
-              "4.500000,6.500000,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,1,\"interval_1\",0,\"interval\",NaN,0.000000,0,0,0");
+              "4.500000,6.500000,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,1,\"interval_1\",0,\"interval\",NaN,0.000000,0,0,0,0");
     }
 
     SUBCASE("Task data") {
@@ -144,7 +144,8 @@ TEST_CASE("SessionWriter records the end state and totals when closed") {
     const auto initial = readJson(settingsFile);
     CHECK(initial["SESSION_END_STATE"].is_null());
     CHECK(initial["PROTOCOL_NAME"] == "Test protocol");
-    CHECK(initial["PARAMETERS"]["valve_open_ms"] == 100);
+    CHECK(initial["PARAMETERS"]["water_reward_ms"] == 100);
+    CHECK(initial["PARAMETERS"]["reaction_window_ms"] == 0);
 
     // The protocol file is saved as received
     const fs::path protocolFile = root.path / writer.sessionPath() / "raw_task_data_00/_bbox_taskProtocol.raw.json";

@@ -120,10 +120,10 @@ export type DataSyncResult =
 
 // ----- Protocols -----
 
-// Training trial parameters. `null` is no limit. `inter_trial_interval_ms` is the default duration of interval items added after the trial.
+// Training trial parameters. A limit of 0 is no limit. `inter_trial_interval_ms` is the default duration of interval items added after the trial.
 export type TrialParameters = {
-  reaction_window_ms: number | null;
-  reward_retrieval_ms: number | null;
+  reaction_window_ms: number;
+  reward_retrieval_ms: number;
   inter_trial_interval_ms: number;
   water_reward_ms: number;
 };
@@ -133,7 +133,7 @@ export type ProtocolParameters = TrialParameters & {
   session_duration_min: number;
 };
 
-// Display information for a parameter. `unlimited` parameters accept `null`.
+// Display information for a parameter. 0 is no limit for an `unlimited` parameter.
 export type ParameterInfo = {
   label: string;
   unit: "ms" | "min";
@@ -273,12 +273,12 @@ export type ProtocolTimelineProps = {
 // Protocol or trial parameters, editable when `onChange` is given. With `defaults`, a parameter left unset uses its default,
 // shown as a placeholder, and clearing an input passes `undefined`.
 export type ProtocolParameterListProps<K extends string> = {
-  parameters: Partial<Record<K, number | null>>;
+  parameters: Partial<Record<K, number>>;
   info: Record<K, ParameterInfo>;
   // Parameters shown, all of `info` if not given
   keys?: K[];
-  defaults?: Partial<Record<K, number | null>>;
-  onChange?: (key: K, value: number | null | undefined) => void;
+  defaults?: Partial<Record<K, number>>;
+  onChange?: (key: K, value: number | undefined) => void;
 };
 
 // Adds a new device unless `device` is given

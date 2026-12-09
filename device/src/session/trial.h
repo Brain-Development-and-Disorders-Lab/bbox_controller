@@ -8,8 +8,8 @@
 // A single trial, created fresh for every repetition of a timeline item. `begin()` sets up the first state,
 // `update()` is called every frame to check inputs and timers, and the trial calls `context.complete()` when it is
 // done. Calling `context.enterState()` on each change of state, and the task event functions (`goCue()`, `respond()`,
-// `deliverWater()`, `errorFeedback()`) as they happen, fills in the trial's data.
-// See `trials/stage_01_trial.cpp` for an example.
+// `deliverWater()`, `rewardFeedback()`, `errorFeedback()`) as they happen, fills in the trial's data.
+// See `trials/lever_trial.cpp` for an example.
 class Trial {
 public:
     virtual ~Trial() = default;

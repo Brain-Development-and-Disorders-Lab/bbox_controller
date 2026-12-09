@@ -6,19 +6,16 @@
 
 #include <nlohmann/json.hpp>
 
+#include "timing.h"
+
 // Task protocol files sent by the dashboard, the format is defined in `dashboard/src/lib/protocol.ts`
 
-// Trial timing, all durations in milliseconds
+// Training trial parameters, in milliseconds. A limit of 0 is no limit.
 struct Parameters {
-    int iti_minimum_ms = 0;
-    int iti_maximum_ms = 0;
-    int response_limit_ms = 0;
-    int cue_minimum_ms = 0;
-    int cue_maximum_ms = 0;
-    int hold_minimum_ms = 0;
-    int hold_maximum_ms = 0;
-    int valve_open_ms = 0;
-    int punishment_ms = 0;
+    int reaction_window_ms = 0;
+    int reward_retrieval_ms = 0;
+    int inter_trial_interval_ms = 0;  // Not used for timing, the dashboard's default duration of interval items
+    int water_reward_ms = 0;
 };
 
 // Training trials are a task stage the subject responds to, intervals are a timed pause between them
@@ -38,16 +35,20 @@ struct TimelineItem {
 
 struct Protocol {
     std::string name;
+    int sessionDurationMin = 0;
     Parameters parameters;
     bool loop = false;
     std::vector<TimelineItem> items;
     nlohmann::json source;  // The protocol file as received, saved unchanged with the session
 };
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Parameters, iti_minimum_ms, iti_maximum_ms, response_limit_ms, cue_minimum_ms,
-                                   cue_maximum_ms, hold_minimum_ms, hold_maximum_ms, valve_open_ms, punishment_ms)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Parameters, reaction_window_ms, reward_retrieval_ms, inter_trial_interval_ms,
+                                   water_reward_ms)
+
+/// A limit parameter as a `Timer` duration, empty for no limit (0)
+std::optional<Milliseconds> limit(int ms);
 
 /// Parses a protocol file, applying each timeline item's parameter overrides
-/// @throws nlohmann::json::exception or std::invalid_argument if the protocol is malformed, or a duration is negative,
-/// a minimum exceeds its maximum, or `valve_open_ms` exceeds `kMaxPulse`
+/// @throws nlohmann::json::exception or std::invalid_argument if the protocol is malformed, the session duration is not
+/// positive, a duration is negative, or `water_reward_ms` exceeds `kMaxPulse`
 Protocol parseProtocol(const nlohmann::json& data);

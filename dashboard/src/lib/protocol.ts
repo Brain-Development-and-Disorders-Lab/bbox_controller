@@ -57,8 +57,8 @@ export const TRAINING_STAGES: TrainingStage[] = [
 // Parameters of a new protocol. The water reward duration is a placeholder value.
 export const DEFAULT_PARAMETERS: ProtocolParameters = {
   session_duration_min: 60,
-  reaction_window_ms: null,
-  reward_retrieval_ms: null,
+  reaction_window_ms: 0,
+  reward_retrieval_ms: 0,
   inter_trial_interval_ms: 20000,
   water_reward_ms: 100,
 };
@@ -75,16 +75,13 @@ export const INTERVAL_DESCRIPTION = "Inter-trial interval";
 const wholeNumber = z.int("Must be a whole number");
 const duration = wholeNumber.nonnegative();
 
-// `null` is no limit
-const limit = duration.nullable();
-
 // Longest valve opening the device accepts, `kMaxPulse` in `device/src/hardware/channels.h`
 const MAX_VALVE_OPEN_MS = 10000;
 
 const ParametersSchema = z.strictObject({
   session_duration_min: wholeNumber.positive(),
-  reaction_window_ms: limit,
-  reward_retrieval_ms: limit,
+  reaction_window_ms: duration,
+  reward_retrieval_ms: duration,
   inter_trial_interval_ms: duration,
   water_reward_ms: duration.max(MAX_VALVE_OPEN_MS),
 }) satisfies z.ZodType<ProtocolParameters>;
@@ -250,8 +247,10 @@ export const createTrainingTrial = (stage: number, items: TimelineItem[]): Train
 // e.g. `01`
 export const formatStage = (stage: number): string => String(stage).padStart(2, "0");
 
-// e.g. `60000 ms`, or `No limit` for `null`
-export const formatParameter = (info: ParameterInfo, value: number | null | undefined): string => (value === null ? "No limit" : `${value} ${info.unit}`);
+export const isNoLimit = (info: ParameterInfo, value: number | undefined): boolean => info.unlimited === true && value === 0;
+
+// e.g. `60000 ms`, or `No limit`
+export const formatParameter = (info: ParameterInfo, value: number | undefined): string => (isNoLimit(info, value) ? "No limit" : `${value} ${info.unit}`);
 
 export const timelineItemLabel = (item: TimelineItem): string => {
   const label = item.type === "training" ? `Stage ${formatStage(item.stage)}: ${trainingStage(item.stage)?.name}` : `Interval (${item.duration_ms} ms)`;

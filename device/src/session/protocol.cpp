@@ -9,17 +9,15 @@ namespace {
     constexpr const char* kFormat = "bbox-protocol";
     constexpr int kFormatVersion = 1;
 
-    /// Checks the values the device relies on: no negative durations, ordered ranges, and `valve_open_ms` at most
-    /// `kMaxPulse`
+    /// Checks the values the device relies on: no negative durations, and `water_reward_ms` at most `kMaxPulse`
     /// @param context Where the parameters came from, for the error message
     /// @throws std::invalid_argument if a value is out of range
     void validate(const Parameters& parameters, const std::string& context) {
         const std::pair<const char*, int> values[] = {
-            {"iti_minimum_ms", parameters.iti_minimum_ms},       {"iti_maximum_ms", parameters.iti_maximum_ms},
-            {"response_limit_ms", parameters.response_limit_ms}, {"cue_minimum_ms", parameters.cue_minimum_ms},
-            {"cue_maximum_ms", parameters.cue_maximum_ms},       {"hold_minimum_ms", parameters.hold_minimum_ms},
-            {"hold_maximum_ms", parameters.hold_maximum_ms},     {"valve_open_ms", parameters.valve_open_ms},
-            {"punishment_ms", parameters.punishment_ms},
+            {"reaction_window_ms", parameters.reaction_window_ms},
+            {"reward_retrieval_ms", parameters.reward_retrieval_ms},
+            {"inter_trial_interval_ms", parameters.inter_trial_interval_ms},
+            {"water_reward_ms", parameters.water_reward_ms},
         };
         for (const auto& [name, value] : values) {
             if (value < 0) {
@@ -27,19 +25,8 @@ namespace {
             }
         }
 
-        const std::pair<const char*, bool> ranges[] = {
-            {"iti", parameters.iti_minimum_ms <= parameters.iti_maximum_ms},
-            {"cue", parameters.cue_minimum_ms <= parameters.cue_maximum_ms},
-            {"hold", parameters.hold_minimum_ms <= parameters.hold_maximum_ms},
-        };
-        for (const auto& [name, ordered] : ranges) {
-            if (!ordered) {
-                throw std::invalid_argument(context + ": " + name + " minimum is greater than its maximum");
-            }
-        }
-
-        if (Milliseconds(parameters.valve_open_ms) > kMaxPulse) {
-            throw std::invalid_argument(context + ": valve_open_ms exceeds " + std::to_string(kMaxPulse.count()) +
+        if (Milliseconds(parameters.water_reward_ms) > kMaxPulse) {
+            throw std::invalid_argument(context + ": water_reward_ms exceeds " + std::to_string(kMaxPulse.count()) +
                                         " ms");
         }
     }
@@ -52,6 +39,10 @@ namespace {
         }
         throw std::invalid_argument("unknown trial type \"" + name + "\"");
     }
+}
+
+std::optional<Milliseconds> limit(int ms) {
+    return ms > 0 ? std::optional<Milliseconds>(ms) : std::nullopt;
 }
 
 const char* trialTypeName(TrialType type) {
@@ -76,6 +67,10 @@ Protocol parseProtocol(const nlohmann::json& data) {
     Protocol protocol;
     protocol.name = data.at("metadata").at("name").get<std::string>();
     const nlohmann::json& defaults = data.at("parameters");
+    protocol.sessionDurationMin = defaults.at("session_duration_min").get<int>();
+    if (protocol.sessionDurationMin < 1) {
+        throw std::invalid_argument("parameters: session_duration_min must be positive");
+    }
     protocol.parameters = defaults.get<Parameters>();
     validate(protocol.parameters, "parameters");
 

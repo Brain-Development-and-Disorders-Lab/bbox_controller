@@ -69,8 +69,8 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
   const setName = (name: string) => setDraft((current) => ({ ...current, metadata: { ...current.metadata, name } }));
   const setLoop = (loop: boolean) => setDraft((current) => ({ ...current, timeline: { ...current.timeline, loop } }));
   const setItems = (updated: TimelineItem[]) => setDraft((current) => ({ ...current, timeline: { ...current.timeline, items: updated } }));
-  const setParameter = (key: keyof ProtocolParameters, value: number | null | undefined) => {
-    setDraft((current) => ({ ...current, parameters: { ...current.parameters, [key]: value === undefined ? NaN : value } }));
+  const setParameter = (key: keyof ProtocolParameters, value: number | undefined) => {
+    setDraft((current) => ({ ...current, parameters: { ...current.parameters, [key]: value ?? NaN } }));
   };
 
   // Edits default to the file they were loaded from. Stays open if the save fails or is canceled.
@@ -117,7 +117,7 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
   };
 
   // Sets or, with `undefined`, removes a training trial's override of a protocol parameter
-  const handleTrialParameterChange = (key: keyof TrialParameters, value: number | null | undefined) => {
+  const handleTrialParameterChange = (key: keyof TrialParameters, value: number | undefined) => {
     if (selectedItem?.type !== "training") return;
     const parameters: Partial<TrialParameters> = { ...selectedItem.parameters, [key]: value };
     if (value === undefined) delete parameters[key];

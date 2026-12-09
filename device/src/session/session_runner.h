@@ -18,7 +18,8 @@
 #include "session/trial_context.h"
 
 // Runs a session of a task protocol from the main loop, stepping through its timeline, running each item `repeat`
-// times and starting over at the end if the timeline loops. Every trial is recorded with `SessionWriter`.
+// times and starting over at the end if the timeline loops. The session completes at the end of the timeline or when
+// the session duration has passed. Every trial is recorded with `SessionWriter`.
 class SessionRunner {
 public:
     // Sends `session_state` messages to the dashboard

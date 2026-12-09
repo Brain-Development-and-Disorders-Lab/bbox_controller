@@ -47,8 +47,8 @@ bool SessionRunner::start(Protocol protocol, std::string subject, const DisplayS
         return false;
     }
 
-    spdlog::info("[Session] Starting \"{}\" ({} timeline items{}) for subject {}", protocol.name,
-                 protocol.items.size(), protocol.loop ? ", looping" : "", subject);
+    spdlog::info("[Session] Starting \"{}\" ({} timeline items{}, {} min) for subject {}", protocol.name,
+                 protocol.items.size(), protocol.loop ? ", looping" : "", protocol.sessionDurationMin, subject);
     protocol_ = std::move(protocol);
     subject_ = std::move(subject);
     statistics_ = {};
@@ -73,6 +73,14 @@ void SessionRunner::stop() {
 
 void SessionRunner::update() {
     if (!running()) {
+        return;
+    }
+
+    // The trial in progress is recorded as interrupted
+    if (Clock::now() - startedAt_ >= std::chrono::minutes(protocol_->sessionDurationMin)) {
+        logSuccess("[Session] Completed \"{}\" after {} min", protocol_->name, protocol_->sessionDurationMin);
+        finishTrial();
+        finish(SessionState::Completed);
         return;
     }
 

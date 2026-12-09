@@ -20,7 +20,7 @@ Overview of the device application in `device/src/` for maintainers. The source 
 2. Reads input edges with `Gpio::poll()`.
 3. Handles every command received since the last iteration. A message that fails validation is logged as `[Networking] Invalid message for command "<command>": <reason>` and dropped.
 4. Updates hardware tests, then the active session, then any data sync.
-5. Sends `device_info` and `session_state` if the number of connections changed.
+5. Sends `device_info`, `session_state`, and the session's `trial_record` messages if the number of connections changed.
 6. Sends `input_state` if any input or output changed.
 7. Draws every display.
 
@@ -57,6 +57,6 @@ Every input uses one debounce period, `kInputDebounce` (10 ms) in `hardware/chan
 * Every trial start and end switches all outputs off.
 * `Gpio::pulse()` switches an output on, and the pulse thread switches it off at the deadline, timed from the switch-on. The thread waits in steps of at most 1 ms. A pulse ends within about 0.3 ms of its deadline.
 * A failed switch-off, from a pulse or from `Gpio::write()`, is retried every millisecond by the pulse thread until it succeeds. `pulsing()` stays true until then. During destruction, when the thread has stopped, it is retried in place up to 100 times.
-* `kMaxPulse` (10,000 ms) in `hardware/channels.h` is the longest output pulse. It limits hardware test durations (1 to `kMaxPulse` ms) and the protocol's `valve_open_ms`. Longer values are rejected.
+* `kMaxPulse` (10,000 ms) in `hardware/channels.h` is the longest output pulse. It limits hardware test durations (1 to `kMaxPulse` ms) and the protocol's `water_reward_ms`. Longer values are rejected.
 * A device name must be 8 to 32 characters of letters, digits, `_`, or `-`, and a port 1 to 65535. Invalid values exit with code 1.
 * Protocol validation is described in [Protocols](protocols.md#device).

@@ -8,8 +8,8 @@
 // A single trial, created fresh for every repetition of a timeline item. `begin()` sets up the first state,
 // `update()` is called every frame to check inputs and timers, and the trial calls `context.complete()` when it is
 // done. Calling `context.enterState()` on each change of state, and the task event functions (`goCue()`, `respond()`,
-// `deliverWater()`, `errorFeedback()`) as they happen, fills in the trial's data.
-// See `trials/stage_01_trial.cpp` for an example.
+// `deliverWater()`, `rewardFeedback()`, `errorFeedback()`) as they happen, fills in the trial's data.
+// See `trials/stage_03_trial.cpp` for an example.
 class Trial {
 public:
     virtual ~Trial() = default;
@@ -20,10 +20,6 @@ public:
     virtual void update(TrialContext& context) = 0;
 };
 
-/// True if the device has a trial for the timeline item's type and stage. New stages are added in `kStages` in
-/// `trial.cpp`.
-bool isImplemented(const TimelineItem& item);
-
 /// A new trial for a timeline item
-/// @return Null if `isImplemented()` is false for the item
+/// @return Null for a stage outside 1 to 4, which `parseProtocol()` rejects
 std::unique_ptr<Trial> createTrial(const TimelineItem& item);

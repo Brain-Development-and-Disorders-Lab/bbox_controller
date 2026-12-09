@@ -82,19 +82,31 @@ struct TrialRecord {
 
     double startTime = 0.0;  // intervals_0
     double endTime = 0.0;    // intervals_1
-    std::optional<double> stimOnTime;
-    std::optional<double> stimOffTime;
+    std::optional<double> stimOnTriggerTime;   // When the first grating was requested
+    std::optional<double> stimOnTime;          // When the first grating was presented
+    std::optional<double> stimOffTriggerTime;  // When the first clear after a grating was requested
+    std::optional<double> stimOffTime;         // When the first clear after a grating was presented
+    std::optional<double> contrastLeft;        // The first grating's contrast on each display, empty if none was shown
+    std::optional<double> contrastRight;
     std::optional<double> goCueTime;
     std::optional<double> responseTime;
     std::optional<double> feedbackTime;
     std::optional<Choice> choice;          // Empty for intervals
     std::optional<Feedback> feedbackType;  // Empty when no feedback was given
+    bool interrupted = false;              // Ended by the session stopping or completing before the trial completed
     std::optional<double> rewardVolume;    // uL, NaN until the water valve is calibrated
     double rewardValveTime = 0.0;          // Total seconds the valve was open for rewards
+    std::optional<double> valveOpenTime;   // The first time the water valve opened
+    std::optional<double> rewardLickTime;  // The lick that collected the reward
+
+    std::optional<std::string> cueSide;        // "left" or "right", empty if no cue was shown
+    std::optional<std::string> cueHemisphere;  // "same" or "opposite"
+    std::optional<Choice> correctChoice;       // The only lever rewarded, empty if any response is rewarded
 
     int nosePokes = 0;
     int leftLeverPresses = 0;
     int rightLeverPresses = 0;
+    std::vector<double> lickTimes;  // Seconds from session start of every lick (nose poke) recorded in the trial
 
     std::vector<std::pair<std::string, std::array<double, 2>>> states;  // In the order entered
     std::map<std::string, std::vector<double>> events;

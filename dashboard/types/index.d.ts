@@ -120,17 +120,31 @@ export type DataSyncResult =
 
 // ----- Protocols -----
 
-// Task parameters, in milliseconds
-export type ProtocolParameters = {
-  iti_minimum_ms: number;
-  iti_maximum_ms: number;
-  response_limit_ms: number;
-  cue_minimum_ms: number;
-  cue_maximum_ms: number;
-  hold_minimum_ms: number;
-  hold_maximum_ms: number;
-  valve_open_ms: number;
-  punishment_ms: number;
+// Timeline item parameters. A `reaction_window_ms` or `reward_retrieval_ms` of 0 is no limit. `inter_trial_interval_ms` applies to interval items, the others to training items.
+export type TrialParameters = {
+  reaction_window_ms: number;
+  reward_retrieval_ms: number;
+  inter_trial_interval_ms: number;
+  water_reward_ms: number;
+};
+
+// Protocol defaults for every parameter, plus the session duration
+export type ProtocolParameters = TrialParameters & {
+  session_duration_min: number;
+};
+
+// Display information for a parameter. 0 is no limit for an `unlimited` parameter.
+export type ParameterInfo = {
+  label: string;
+  unit: "ms" | "min";
+  unlimited?: boolean;
+};
+
+export type TrainingStage = {
+  stage: number;
+  name: string;
+  description: string;
+  parameters: (keyof TrialParameters)[];
 };
 
 type TimelineItemBase = {
@@ -139,18 +153,17 @@ type TimelineItemBase = {
   repeat: number;
 };
 
-// The ITI parameters apply only to interval items
-export type TrainingParameters = Omit<ProtocolParameters, "iti_minimum_ms" | "iti_maximum_ms">;
-
+// `parameters` overrides protocol parameters the stage uses
 export type TrainingTrial = TimelineItemBase & {
   type: "training";
   stage: number;
-  parameters?: Partial<TrainingParameters>;
+  parameters?: Partial<TrialParameters>;
 };
 
+// `parameters` overrides the protocol's inter-trial interval
 export type IntervalTrial = TimelineItemBase & {
   type: "interval";
-  duration_ms: number;
+  parameters?: Partial<Pick<TrialParameters, "inter_trial_interval_ms">>;
 };
 
 export type TimelineItem = TrainingTrial | IntervalTrial;
@@ -254,21 +267,18 @@ export type ErrorCalloutProps = {
 
 export type ProtocolTimelineProps = {
   items: TimelineItem[];
-  // Warning messages for each item, by index
-  warnings?: string[][];
   selectedIndex?: number;
   onSelect?: (index: number) => void;
 };
 
-// With `defaults`, unset parameters show the default as a placeholder and clearing an input passes `undefined`
-export type ProtocolParameterListProps<K extends keyof ProtocolParameters = keyof ProtocolParameters> = {
-  parameters: Partial<Pick<ProtocolParameters, K>>;
+// Protocol or trial parameters, editable when `onChange` is given. With `defaults`, a parameter left unset uses its default,
+// shown as a placeholder, and clearing an input passes `undefined`.
+export type ProtocolParameterListProps = {
+  parameters: Partial<ProtocolParameters>;
   // Parameters shown, all if not given
-  keys?: K[];
+  keys?: (keyof ProtocolParameters)[];
   defaults?: ProtocolParameters;
-  warnings?: Partial<Record<K, string>>;
-  disabled?: boolean;
-  onChange?: (key: K, value: number | undefined) => void;
+  onChange?: (key: keyof ProtocolParameters, value: number | undefined) => void;
 };
 
 // Adds a new device unless `device` is given

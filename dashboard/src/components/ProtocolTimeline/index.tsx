@@ -10,7 +10,7 @@ import { ProtocolTimelineProps } from "../../../types";
 // Protocol format
 import { timelineItemDetails, timelineItemLabel } from "../../lib/protocol";
 
-// Timeline items in run order, selectable when `onSelect` is given. Items with warnings show a warning icon.
+// Timeline items in run order, selectable when `onSelect` is given
 const ProtocolTimeline = (props: ProtocolTimelineProps) => {
   const isSelectable = props.onSelect !== undefined;
 
@@ -38,16 +38,9 @@ const ProtocolTimeline = (props: ProtocolTimelineProps) => {
                 <Icon icon={item.type === "interval" ? "stopwatch" : "lab-test"} color={Colors.GRAY3} />
                 <div>{timelineItemLabel(item)}</div>
               </div>
-              <div style={{ display: "flex", flexDirection: "row", gap: "8px" }}>
-                {props.warnings?.[index]?.length ? (
-                  <Tooltip content={<div>{props.warnings[index].map((line, lineIndex) => <div key={lineIndex}>{line}</div>)}</div>}>
-                    <Icon icon={"warning-sign"} color={Colors.ORANGE3} />
-                  </Tooltip>
-                ) : null}
-                <Tooltip content={<div>{timelineItemDetails(item).map((line, lineIndex) => <div key={lineIndex}>{line}</div>)}</div>}>
-                  <Icon icon={"info-sign"} color={Colors.GRAY2} />
-                </Tooltip>
-              </div>
+              <Tooltip content={<div>{timelineItemDetails(item).map((line, lineIndex) => <div key={lineIndex}>{line}</div>)}</div>}>
+                <Icon icon={"info-sign"} color={Colors.GRAY2} />
+              </Tooltip>
             </div>
             {index < props.items.length - 1 && (
               <div style={{ display: "flex", width: "100%", justifyContent: "center" }}>

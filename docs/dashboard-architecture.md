@@ -25,6 +25,8 @@ Commands from the renderer use `ipcRenderer.send` (connect, disconnect, device c
 | `device-input-state` | `input_state` |
 | `device-session-state` | `session_state`, with `received_at` added on arrival |
 
+`main.js` validates `trial_record` and `input_event` messages and does not forward them to the renderer.
+
 The full API is typed as `DashboardAPI` in `types/index.d.ts`.
 
 ## Interface
@@ -37,7 +39,7 @@ The full API is typed as `DashboardAPI` in `types/index.d.ts`.
 | `DeviceTab` | Session controls, Input Status, Test Status, Session Statistics, and Console for one device |
 | `ProtocolLoadDialog` | Read-only review of a protocol file before it is loaded |
 | `ProtocolEditDialog` | Create or edit a protocol |
-| `ProtocolTimeline`, `ProtocolParameterList` | Timeline and parameter views shared by both protocol dialogs. The timeline shows per-item warnings, and the parameter list shows per-parameter warnings, placeholders, and a disabled state. |
+| `ProtocolTimeline`, `ProtocolParameterList` | Timeline and parameter views shared by both protocol dialogs. The parameter list shows defaults as placeholders and a *No limit* checkbox for unlimited parameters. |
 | `StatusIndicator`, `ErrorCallout`, `EmptyState` | Shared display components |
 
 ## Devices
@@ -64,7 +66,7 @@ While connected, *Device Information* shows the software version, platform (*Sim
 
 ## Device Tab
 
-* **Session controls.** *Start Session* requires a connected device, a loaded protocol, and a non-empty subject (trimmed before sending), and is disabled while a session runs. *Stop Session* is enabled only while a session runs. The subject field and loaded protocol are held in component state only and are not saved. A warning tag next to the loaded protocol shows its warning count (`protocolWarningCount()`) when it is above zero.
+* **Session controls.** *Start Session* requires a connected device, a loaded protocol, and a non-empty subject (trimmed before sending), and is disabled while a session runs. *Stop Session* is enabled only while a session runs. The subject field and loaded protocol are held in component state only and are not saved.
 * **Input Status** shows the seven channels from `input_state`.
 * **Test Status** has one row per test. Output tests have a duration field, which defaults to 1000 ms. Input tests send a `parameter` of 0. Only commands listed in `shared/commands.json` under `TEST_COMMANDS` are sent. Indicators show orange while running, green for passed, red for failed, and blue before the test has run. A test's button is disabled while that test is running.
 * **Session Statistics** shows the six counters, the active trial (labelled from the loaded protocol, or by item ID if the loaded protocol does not contain it), trial and session times, and the session's folder on the device. The timers add the time since the last `session_state` to the device-reported elapsed times, and redraw every 250 ms while running.

@@ -80,6 +80,18 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
       n_rewards: count,
     }),
   }),
+  // Raw data for live analysis, not used by the dashboard yet
+  z.object({
+    type: z.literal("trial_record"),
+    trial: z.record(z.string(), z.unknown()),
+  }),
+  z.object({
+    type: z.literal("input_event"),
+    event: z.string(),
+    time: z.number(),
+    trial_num: count,
+    state: z.string().nullable(),
+  }),
   z.object({
     type: z.literal("data_file"),
     name: z.string().min(1),
@@ -98,6 +110,8 @@ const deviceMessageHandlers = {
   input_state: (id, { state }) => notifyDashboard("device-input-state", { id, state }),
   // Adds `received_at`, the arrival time in milliseconds since the epoch
   session_state: (id, { type, ...state }) => notifyDashboard("device-session-state", { id, received_at: Date.now(), ...state }),
+  trial_record: () => {},
+  input_event: () => {},
   data_file: (id, file) => receiveDataFile(id, file),
   data_sync_complete: (id, { error }) => completeDataSync(id, error),
 };

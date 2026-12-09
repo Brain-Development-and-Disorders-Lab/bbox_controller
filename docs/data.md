@@ -2,6 +2,10 @@
 
 Session data recorded on the device (`device/src/session/session_writer.cpp`, `device/src/storage/`) and copied to the dashboard (`dashboard/main.js`).
 
+The device records and streams raw data only. Accuracy, reaction-time averages, and similar measures are computed by the receiver. Nothing is filtered out: every trial, including intervals and interrupted trials, is recorded.
+
+Names follow IBL's ALF conventions: camelCase attributes, `_times` for seconds from session start, and IBL's names where an equivalent exists. Raw task data keys are snake_case like iblrig's.
+
 ## Storage Location
 
 The device's data root is `~/bbox_data`, or `./bbox_data` if `HOME` is not set. Each session is written to:
@@ -13,7 +17,8 @@ Subjects/<subject>/<yyyy-mm-dd>/<NNN>/
 │   ├── _bbox_taskSettings.raw.json
 │   └── _bbox_taskData.raw.jsonable
 └── alf/
-    └── _ibl_trials.table.csv
+    ├── _ibl_trials.table.csv
+    └── _ibl_licks.table.csv
 ```
 
 * The date is the local date at session start.
@@ -28,12 +33,13 @@ Subjects/<subject>/<yyyy-mm-dd>/<NNN>/
 | `_bbox_taskSettings.raw.json` | At start, rewritten at end | Session settings and totals (below) |
 | `_bbox_taskData.raw.jsonable` | One line per trial, flushed | One JSON object per trial (below) |
 | `_ibl_trials.table.csv` | One row per trial, flushed | One row per trial (below) |
+| `_ibl_licks.table.csv` | One row per lick, flushed with its trial | One row per lick (below) |
 
 Each trial is written when it finishes, so a crash loses only the trial in progress. Intervals are written like training trials. If a trial cannot be written, the session stops (see [Sessions and Trials](sessions-and-trials.md#session-lifecycle)). If closing the session fails, the device logs `[Storage] Session in <folder> was not saved completely`. Trials already written are kept, and the final settings may be missing. Invalid UTF-8 in the protocol, settings, and trial data JSON is replaced.
 
 ### Task Settings
 
-`SUBJECT_NAME`, `SESSION_DATE`, `SESSION_NUMBER`, `SESSION_START_TIME`, `SESSION_END_TIME`, `SESSION_END_STATE` (`completed` or `stopped`), `PROTOCOL_NAME`, `PROTOCOL_LOOP`, `PARAMETERS`, `DISPLAY` (the [display settings](stimuli.md#recording) and patch sizes), `NTRIALS`, `NTRIALS_CORRECT`, `NREWARDS`, `TOTAL_REWARD_VALVE_TIME`, `TOTAL_WATER_DELIVERED`, `TIMEBASE`. Counts are the [session statistics](sessions-and-trials.md#statistics).
+`SUBJECT_NAME`, `SESSION_DATE`, `SESSION_NUMBER`, `SESSION_START_TIME`, `SESSION_END_TIME`, `SESSION_END_STATE` (`completed` or `stopped`), `PROTOCOL_NAME`, `PROTOCOL_LOOP`, `SESSION_DURATION_MIN`, `PARAMETERS`, `DISPLAY` (the [display settings](stimuli.md#recording) and patch sizes), `NTRIALS`, `NTRIALS_CORRECT`, `NREWARDS`, `TOTAL_REWARD_VALVE_TIME`, `TOTAL_WATER_DELIVERED`, `TIMEBASE`. Counts are the [session statistics](sessions-and-trials.md#statistics).
 
 Water volume is not calculated. `TOTAL_WATER_DELIVERED`, `reward_amount`, and `rewardVolume` are always empty (`null` in JSON, `NaN` in the CSV).
 
@@ -47,18 +53,55 @@ Start and end times are local wall-clock times in ISO 8601 with microseconds. Th
 | `timeline_item`, `item_repetition` | Item ID and repetition (from 0) |
 | `trial_type`, `stage` | `training` or `interval`; stage or `null` |
 | `parameters` | Parameters after the item's overrides |
+| `cue_side` | `cueSide`, or `null` |
+| `cue_hemisphere` | `cueHemisphere`, or `null` |
+| `correct_choice` | `correctChoice`, or `null` |
 | `response_side` | Same as `choice` |
-| `response_time` | Response time minus go cue time, or `null` |
+| `response_time` | Response time minus go cue time (`response_times` minus `goCue_times`), or `null` |
 | `trial_correct` | `true` if `feedbackType` is 1, `false` if -1, `null` if no feedback |
 | `reward_valve_time` | Seconds the valve was opened for rewards |
+| `interrupted` | `true` if the session stopped or completed before the trial completed |
 | `reward_amount` | `null` |
 | `behavior_data` | `Trial start timestamp`, `Trial end timestamp`, `States timestamps`, `Events timestamps`, `Stimuli` |
 
 ### Trials Table
 
-Columns: `intervals_0`, `intervals_1`, `stimOn_times`, `stimOff_times`, `goCue_times`, `response_times`, `choice`, `feedback_times`, `feedbackType`, `rewardVolume`, `trialNum`, `timelineItem`, `itemRepetition`, `trialType`, `stage`, `rewardValveTime`, `nosePokes`, `leftLeverPresses`, `rightLeverPresses`.
+Columns, in order. Columns ending in `_times` or numbered `intervals_` are seconds from session start. A missing value is `NaN`.
+
+| Column | Definition |
+| --- | --- |
+| `intervals_0`, `intervals_1` | Trial start and end |
+| `stimOnTrigger_times` | When the trial requested its first grating |
+| `stimOn_times` | When the first grating was presented |
+| `stimOffTrigger_times` | When the trial requested the first clear after a grating. The trial's end if the displays were never cleared. |
+| `stimOff_times` | When the first clear after a grating was presented. The trial's end if the displays were never cleared. |
+| `goCue_times` | When the trial issued the go cue |
+| `response_times` | Time of the press or lick that made the response |
+| `choice` | -1 left, 1 right, 0 no response (training trial), `NaN` for intervals |
+| `feedback_times` | When feedback was given |
+| `feedbackType` | 1 reward, -1 error feedback, `NaN` if none |
+| `rewardVolume` | Always `NaN` |
+| `contrastLeft`, `contrastRight` | Contrast of the first grating shown on the left and on the right display. A grating on `both` sets both. `NaN` if no grating was shown on that display. |
+| `trialNum` | Trial number from 0 across the session |
+| `timelineItem`, `itemRepetition` | Item ID and repetition (from 0) |
+| `trialType` | `training` or `interval` |
+| `stage` | Training stage, `NaN` for intervals |
+| `cueSide` | Display of the cue grating, `left` or `right`. `NaN` if no cue was shown. |
+| `cueHemisphere` | `same` or `opposite`. `NaN` if no cue was shown. |
+| `correctChoice` | The only lever press that is rewarded, -1 or 1. `NaN` if any response is rewarded (stages 1 and 2, intervals). |
+| `valveOpen_times` | When the water valve first switched on in the trial |
+| `rewardLick_times` | The lick that ended reward retrieval |
+| `rewardValveTime` | Total seconds the valve was open for rewards |
+| `nosePokes`, `leftLeverPresses`, `rightLeverPresses` | Activations of each input during the trial |
+| `interrupted` | 1 if the session stopped or completed before the trial completed, otherwise 0 |
 
 Times have six decimal places. Text columns are quoted.
+
+The same row, as a JSON object keyed by column with `null` for missing values and `interrupted` as a boolean, is sent to dashboards in `trial_record` messages (see [shared/README.md](../shared/README.md#device-to-dashboard)).
+
+### Licks Table
+
+Columns: `times`, `trialNum`. One row per accepted nose poke press, in the order recorded, with `times` in seconds from session start (six decimal places) and the number of the trial it was recorded in. The rows of a trial are written when the trial is written. The file follows IBL's `licks.times` object.
 
 ### Values and Timebase
 
@@ -67,12 +110,14 @@ Times have six decimal places. Text columns are quoted.
 * `States timestamps`, `Events timestamps`, and `Stimuli` times are seconds from trial start. Each state is a list of `[start, end]` pairs.
 * Events are named `<channel>_on` / `<channel>_off` for every input and output change, plus `go_cue` and `error_feedback`. Output changes during a trial that the trial did not make, such as with simulator keys, are recorded too.
 * Input events are timed at the edge that started the change, from the kernel's timestamp. Changes are accepted one [debounce](device-architecture.md#input-debounce) period after their last edge. A change that began just before a trial started is recorded in that trial at a negative time. Changes that began before the session started are not recorded.
-* `response_times` is the time of the press that made the response.
+* `response_times` is the time of the press or lick that made the response.
+* `goCue_times` is the time the trial issued the go cue. `response_time` in the task data is measured from it. `response_times - stimOn_times` is measured from the cue's presentation.
+* `valveOpen_times` is the pin set time of the first water valve on change in the trial. `rewardLick_times` and every `_ibl_licks.table.csv` time are timed like other input changes.
 * Output events are timed when the pin was set. A pulse, such as the water valve, is timed at its deadline.
 * Each `Stimuli` entry has `action` (`grating`, with the [`grating`](stimuli.md#gratings) shown, or `clear`), `display` (`left`, `right`, or `both`), `requested_time` (when the trial requested it), and `time` (when the frame showing it was presented, the latest of the displays for `both`). `time` is `null` if the stimulus was never presented, for example when it was requested in a trial's last frame or for a display that is not connected.
-* `stimOn_times` and `stimOff_times` use the presentation times. A stimulus still showing when the trial ends sets `stimOff_times` to the trial's end, before the clear is presented. The display's own latency is not measured.
-* `choice` is -1 for left, 1 for right, 0 for a training trial with no response, and `NaN` for intervals.
-* `feedbackType` is 1 for reward, -1 for error feedback, and `NaN` if none was given.
+* `stimOn_times` and `stimOff_times` use the presentation times. `stimOnTrigger_times` and `stimOffTrigger_times` use the request times (`requested_time` in `Stimuli`). A stimulus still showing when the trial ends sets `stimOffTrigger_times` and `stimOff_times` to the trial's end, before the clear is presented. The display's own latency is not measured.
+* `choice` is -1 for left, 1 for right, 0 for a training trial with no lever response, and `NaN` for intervals.
+* `feedbackType` is 1 for reward, -1 for error feedback, and `NaN` if none was given. A training trial with no response has `choice` 0 and `feedbackType` -1.
 * Missing values are `NaN` in the CSV and `null` in JSON.
 
 ## Data Sync

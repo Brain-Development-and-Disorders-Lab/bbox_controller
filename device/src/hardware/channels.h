@@ -22,7 +22,7 @@ constexpr std::array<const char*, kOutputCount> kOutputNames = {
 /// beam breaks are ignored.
 constexpr Milliseconds kInputDebounce{10};
 
-/// Longest output pulse accepted from the dashboard, as a hardware test duration or a protocol's `valve_open_ms`
+/// Longest output pulse accepted from the dashboard, as a hardware test duration or a protocol's `water_reward_ms`
 constexpr Milliseconds kMaxPulse{10000};
 
 // An input changing level: a raw edge from a `GpioBackend`, or a debounced change from `Gpio` timed at its first edge

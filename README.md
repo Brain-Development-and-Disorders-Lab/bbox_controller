@@ -8,7 +8,6 @@ Software for running behavioral training sessions on a behavior box. A Raspberry
 
 Version 1.4.0, pre-deployment. The current limitations are:
 
-* Only training stage 1 and intervals are implemented on the device. The dashboard lists stages 1 to 6, and a session using stages 2 to 6 is rejected when it starts.
 * The connection between the dashboard and devices has no authentication or encryption.
 
 The full list is in [docs/system-architecture.md](docs/system-architecture.md#limitations).

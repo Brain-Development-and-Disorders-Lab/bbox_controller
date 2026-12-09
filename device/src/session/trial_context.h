@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <random>
 #include <string>
@@ -16,32 +17,31 @@
 
 // Everything a trial can observe and control. Each trial starts with all outputs off and no gratings shown.
 //
-// Inputs are checked once per frame. `pressed()` stays true for the whole frame a press was accepted in. Every
+// Inputs are checked once per frame. `pressedAt()` is set for the whole frame a press was accepted in. Every
 // input change, output change, and stimulus is recorded with when it actually happened, not with the frame it was
 // handled in:
 // - Input changes at their first edge, from the kernel's timestamps (see `Gpio` and `Debouncer`)
 // - Output changes when the pin was set, including a pulse ending between frames
 // - Stimuli when the frame showing them was presented, see `DisplayManager::presentedAt()`
+//
+// Stimulus request times (`stimOnTrigger_times`, `stimOffTrigger_times`) are the times of the `showGrating()` and
+// `clearDisplays()` calls. Each recorded input change is also sent to the `Reporter` as an `input_event` message.
 class TrialContext {
 public:
+    // Sends `input_event` messages to the dashboard
+    using Reporter = std::function<void(const nlohmann::json& message)>;
+
     /// @param statistics The session's totals, updated as inputs, rewards, and trials are recorded
-    TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics);
+    /// @param reporter Receives an `input_event` message for each input change recorded
+    TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics, Reporter reporter);
 
     TrialContext(const TrialContext&) = delete;
     TrialContext& operator=(const TrialContext&) = delete;
 
     // ----- Inputs -----
 
-    /// Became active this frame
-    bool pressed(Input input) const;
     /// When the input's first press accepted this frame began, empty if it wasn't pressed this frame
     std::optional<Clock::time_point> pressedAt(Input input) const;
-    /// Became inactive this frame
-    bool released(Input input) const;
-    /// Currently active
-    bool held(Input input) const;
-    /// Either lever became active this frame
-    bool anyLeverPressed() const;
 
     // ----- Outputs -----
 
@@ -54,26 +54,35 @@ public:
 
     // ----- Displays -----
 
-    /// Shows a grating, the first stimulus shown sets `stimOn_times`
+    /// Shows a grating. The first grating sets `stimOnTrigger_times` and `stimOn_times`, and the first on each display
+    /// sets `contrastLeft` or `contrastRight`.
     /// @throws std::invalid_argument if the grating is invalid, see `validate()`
     void showGrating(DisplaySide side, const Grating& grating);
-    /// Clears the gratings, the first clear after a stimulus sets `stimOff_times`
+    /// Clears the gratings, the first clear after a grating sets `stimOffTrigger_times` and `stimOff_times`
     void clearDisplays(DisplaySide side = DisplaySide::Both);
 
     // ----- Task events, recorded with IBL's trials definitions -----
 
-    /// Enters a named state, e.g. "iti" or "response", ending the previous one
+    /// Enters a named state, e.g. "response", ending the previous one
     void enterState(const std::string& state);
     /// The cue telling the subject it can respond (`goCue_times`)
     /// @return The time recorded, for ignoring presses that began before the cue
     Clock::time_point goCue();
-    /// The subject's response (`response_times` and `choice`), only the first response is kept
-    /// @param time When the response happened, e.g. from `pressedAt()`, now if empty
-    void respond(Choice choice, std::optional<Clock::time_point> time = std::nullopt);
-    /// Opens the water valve for the trial's `valve_open_ms` (`feedback_times`, `feedbackType` 1)
+    /// The subject's response (`response_times`, and `choice` if given), only the first response is kept
+    /// @param time When the response happened, e.g. from `pressedAt()`
+    void respond(Clock::time_point time, std::optional<Choice> choice = std::nullopt);
+    /// The cue shown, its display and hemisphere (`cueSide`, `cueHemisphere`)
+    /// @param hemisphere "same" or "opposite"
+    void recordCue(DisplaySide side, const std::string& hemisphere);
+    /// The only lever press rewarded (`correctChoice`), not set when any response is rewarded
+    void setCorrectChoice(Choice choice);
+    /// Opens the water valve for the trial's `water_reward_ms`
     void deliverWater();
-    /// True while the valve opened by `deliverWater()` is still open
-    bool waterFlowing() const;
+    /// The lick that collected the reward (`rewardLick_times`), only the first is kept
+    /// @param time When the lick began, from `pressedAt()`
+    void rewardLick(Clock::time_point time);
+    /// Positive feedback for a correct response (`feedback_times`, `feedbackType` 1)
+    void rewardFeedback();
     /// Negative feedback for an incorrect or missing response (`feedback_times`, `feedbackType` -1)
     void errorFeedback();
 
@@ -85,9 +94,8 @@ public:
 
     /// Since the trial began
     Milliseconds elapsed() const;
-    /// Uniformly random between the bounds, inclusive, e.g. for ITI and cue durations. `parseProtocol()` ensures each
-    /// minimum parameter is at most its maximum.
-    Milliseconds randomDuration(int minimumMs, int maximumMs);
+    /// True or false with equal probability
+    bool coinFlip();
 
     // ----- Completion -----
 
@@ -122,6 +130,9 @@ private:
     double trialTime(Clock::time_point time = Clock::now()) const;
     /// Records the output changes logged by `Gpio` since the last call as events
     void recordOutputs();
+    /// Sends an `input_event` message for an input change
+    /// @param event The event's name in the record, e.g. "nose_poke_on"
+    void reportInput(const std::string& event, Clock::time_point time) const;
     /// Adds a stimulus event with its request time and display, its presentation time is set by `recordPresented()`
     void recordStimulus(DisplaySide side, nlohmann::json stimulus);
     /// Sets the time of each stimulus presented since it was requested, and the stimulus on and off times
@@ -130,6 +141,7 @@ private:
     Gpio& gpio_;
     DisplayManager& displays_;
     Statistics& statistics_;
+    Reporter reporter_;
     std::mt19937 random_{std::random_device{}()};
 
     const TimelineItem* item_ = nullptr;
@@ -138,9 +150,8 @@ private:
     bool completed_ = false;
     TrialRecord record_;
 
-    // The first press and release of each input accepted this frame, timed at their first edge
+    // The first press of each input accepted this frame, timed at its first edge
     std::array<std::optional<Clock::time_point>, kInputCount> pressedAt_{};
-    std::array<std::optional<Clock::time_point>, kInputCount> releasedAt_{};
 
     // A stimulus waiting for the frame that shows it
     struct PendingStimulus {

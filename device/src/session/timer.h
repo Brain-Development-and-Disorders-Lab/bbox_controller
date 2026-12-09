@@ -1,16 +1,20 @@
 #pragma once
 
+#include <optional>
+
 #include "timing.h"
 
 // Countdown checked from the main loop, e.g. `timer.start(Milliseconds(500))` then `if (timer.expired())`
 class Timer {
 public:
-    /// Restarts the countdown from now
-    void start(Milliseconds duration) { deadline_ = Clock::now() + duration; }
+    /// Restarts the countdown from now. An empty duration never expires.
+    void start(std::optional<Milliseconds> duration) {
+        deadline_ = duration ? std::optional<Clock::time_point>(Clock::now() + *duration) : std::nullopt;
+    }
 
-    /// True once the duration has passed, and before the first `start()`
-    bool expired() const { return Clock::now() >= deadline_; }
+    /// True once the duration has passed, false before the first `start()`
+    bool expired() const { return deadline_ && Clock::now() >= *deadline_; }
 
 private:
-    Clock::time_point deadline_ = Clock::now();
+    std::optional<Clock::time_point> deadline_;
 };

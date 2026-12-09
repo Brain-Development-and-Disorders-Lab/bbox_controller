@@ -2,7 +2,7 @@
 import * as z from "zod";
 
 // Custom types
-import { IntervalTrial, Protocol, ProtocolParameters, ProtocolParseResult, TimelineItem, TrainingParameters, TrainingTrial } from "../../types";
+import { IntervalTrial, ParameterInfo, Protocol, ProtocolParameters, ProtocolParseResult, TimelineItem, TrainingStage, TrainingTrial, TrialParameters } from "../../types";
 
 // Utility libraries
 import _ from "lodash";
@@ -13,116 +13,78 @@ import { version as DASHBOARD_VERSION } from "../../package.json";
 export const PROTOCOL_FORMAT = "bbox-protocol";
 export const PROTOCOL_FORMAT_VERSION = 1;
 
+// In display order
+export const PROTOCOL_PARAMETERS: Record<keyof ProtocolParameters, ParameterInfo> = {
+  session_duration_min: { label: "Session Duration", unit: "min" },
+  reaction_window_ms: { label: "Reaction Window", unit: "ms", unlimited: true },
+  reward_retrieval_ms: { label: "Reward Retrieval", unit: "ms", unlimited: true },
+  inter_trial_interval_ms: { label: "Inter-Trial Interval", unit: "ms" },
+  water_reward_ms: { label: "Water Reward", unit: "ms" },
+};
+
+// Training stages, numbered as in the training protocol. `parameters` lists the parameters each stage uses, in display order.
+export const TRAINING_STAGES: TrainingStage[] = [
+  {
+    stage: 1,
+    name: "Head-Fix Habituation",
+    description: "Same hemisphere cue on a random side, with the port light on and water delivered at onset. Ends on a lick.",
+    parameters: ["reaction_window_ms", "water_reward_ms"],
+  },
+  {
+    stage: 2,
+    name: "Lever Push",
+    description: "Same hemisphere cue on a random side. Either lever push turns the port light on and delivers water.",
+    parameters: ["reaction_window_ms", "reward_retrieval_ms", "water_reward_ms"],
+  },
+  {
+    stage: 3,
+    name: "Timed Correct Lever",
+    description: "Same hemisphere cue on a random side. A correct lever push within the reaction window turns the port light on and delivers water.",
+    parameters: ["reaction_window_ms", "reward_retrieval_ms", "water_reward_ms"],
+  },
+  {
+    stage: 4,
+    name: "Full Task",
+    description: "Same or opposite hemisphere cue on a random side, with the other hemisphere's grating on the other side. A correct lever push within the reaction window turns the port light on and delivers water.",
+    parameters: ["reaction_window_ms", "reward_retrieval_ms", "water_reward_ms"],
+  },
+];
+
+// Parameters of a new protocol. The water reward duration is a placeholder value.
 export const DEFAULT_PARAMETERS: ProtocolParameters = {
-  iti_minimum_ms: 100,
-  iti_maximum_ms: 1000,
-  response_limit_ms: 1000,
-  cue_minimum_ms: 5000,
-  cue_maximum_ms: 10000,
-  hold_minimum_ms: 100,
-  hold_maximum_ms: 1000,
-  valve_open_ms: 100,
-  punishment_ms: 1000,
+  session_duration_min: 60,
+  reaction_window_ms: 0,
+  reward_retrieval_ms: 0,
+  inter_trial_interval_ms: 20000,
+  water_reward_ms: 100,
 };
 
-// Display labels for the parameters, in display order
-export const PARAMETER_LABELS: Record<keyof ProtocolParameters, string> = {
-  iti_minimum_ms: "ITI Minimum",
-  iti_maximum_ms: "ITI Maximum",
-  response_limit_ms: "Response Limit",
-  cue_minimum_ms: "Cue Minimum",
-  cue_maximum_ms: "Cue Maximum",
-  hold_minimum_ms: "Hold Minimum",
-  hold_maximum_ms: "Hold Maximum",
-  valve_open_ms: "Valve Open",
-  punishment_ms: "Punishment Time",
-};
+export const trainingStage = (stage: number): TrainingStage | undefined => TRAINING_STAGES.find((entry) => entry.stage === stage);
 
-// Range of interval durations. Training items cannot override it.
-type IntervalParameter = Exclude<keyof ProtocolParameters, keyof TrainingParameters>;
-const INTERVAL_RANGE: [IntervalParameter, IntervalParameter] = ["iti_minimum_ms", "iti_maximum_ms"];
+// Parameters a timeline item uses and may override
+export const itemParameterKeys = (item: TimelineItem): (keyof TrialParameters)[] =>
+  item.type === "interval" ? ["inter_trial_interval_ms"] : trainingStage(item.stage)?.parameters ?? [];
 
-// Ranges training items can override
-const TRAINING_PARAMETER_RANGES: [keyof TrainingParameters, keyof TrainingParameters][] = [
-  ["cue_minimum_ms", "cue_maximum_ms"],
-  ["hold_minimum_ms", "hold_maximum_ms"],
-];
-
-// Each `[minimum, maximum]` pair must be ordered
-const PARAMETER_RANGES: [keyof ProtocolParameters, keyof ProtocolParameters][] = [INTERVAL_RANGE, ...TRAINING_PARAMETER_RANGES];
-
-// Parameters a training item can override, in display order
-export const TRAINING_PARAMETER_KEYS = (Object.keys(PARAMETER_LABELS) as (keyof ProtocolParameters)[]).filter(
-  (key): key is keyof TrainingParameters => !(INTERVAL_RANGE as string[]).includes(key),
-);
-
-// A message for each training item override of a minimum or maximum outside the protocol's range for that pair
-export const trialParameterWarnings = (parameters: ProtocolParameters, overrides: Partial<TrainingParameters> = {}): Partial<Record<keyof TrainingParameters, string>> => {
-  const warnings: Partial<Record<keyof TrainingParameters, string>> = {};
-  for (const [minimum, maximum] of TRAINING_PARAMETER_RANGES) {
-    for (const key of [minimum, maximum]) {
-      const value = overrides[key];
-      if (value !== undefined && (value < parameters[minimum] || value > parameters[maximum])) {
-        warnings[key] = `Outside the protocol range of ${parameters[minimum]}–${parameters[maximum]} ms`;
-      }
-    }
-  }
-  return warnings;
-};
-
-// A message if an interval's duration is outside the protocol's ITI range
-export const intervalDurationWarning = (parameters: ProtocolParameters, duration: number): string | undefined => {
-  if (duration < parameters.iti_minimum_ms || duration > parameters.iti_maximum_ms) {
-    return `Outside the ITI range of ${parameters.iti_minimum_ms}–${parameters.iti_maximum_ms} ms`;
-  }
-  return undefined;
-};
-
-// Warnings for a timeline item, each prefixed with the field it applies to
-export const timelineItemWarnings = (parameters: ProtocolParameters, item: TimelineItem): string[] => {
-  if (item.type === "interval") {
-    const warning = intervalDurationWarning(parameters, item.duration_ms);
-    return warning ? [`Duration: ${warning}`] : [];
-  }
-  return Object.entries(trialParameterWarnings(parameters, item.parameters)).map(([key, warning]) => `${PARAMETER_LABELS[key as keyof TrainingParameters]}: ${warning}`);
-};
-
-// Number of warnings across every timeline item
-export const protocolWarningCount = (protocol: Protocol): number =>
-  _.sumBy(protocol.timeline.items, (item) => timelineItemWarnings(protocol.parameters, item).length);
-
-// Timeline components available to add
 export const INTERVAL_DESCRIPTION = "Inter-trial interval";
-
-// Training stages, numbered from 1
-export const TRAINING_STAGES: { stage: number; description: string }[] = [
-  { stage: 1, description: "Training stage 01" },
-  { stage: 2, description: "Training stage 02" },
-  { stage: 3, description: "Training stage 03" },
-  { stage: 4, description: "Training stage 04" },
-  { stage: 5, description: "Training stage 05" },
-  { stage: 6, description: "Training stage 06" },
-];
 
 // Schemas. Each `satisfies` clause checks the schema against the matching type in `types/index.d.ts`.
 
-// Durations are whole milliseconds
-const duration = z.int().nonnegative();
+// Durations are whole milliseconds. An empty input is `NaN`.
+const wholeNumber = z.int("Must be a whole number");
+const duration = wholeNumber.nonnegative();
 
 // Longest valve opening the device accepts, `kMaxPulse` in `device/src/hardware/channels.h`
 const MAX_VALVE_OPEN_MS = 10000;
 
 const ParametersSchema = z.strictObject({
-  iti_minimum_ms: duration,
-  iti_maximum_ms: duration,
-  response_limit_ms: duration,
-  cue_minimum_ms: duration,
-  cue_maximum_ms: duration,
-  hold_minimum_ms: duration,
-  hold_maximum_ms: duration,
-  valve_open_ms: duration.max(MAX_VALVE_OPEN_MS),
-  punishment_ms: duration,
+  session_duration_min: wholeNumber.positive(),
+  reaction_window_ms: duration,
+  reward_retrieval_ms: duration,
+  inter_trial_interval_ms: duration,
+  water_reward_ms: duration.max(MAX_VALVE_OPEN_MS),
 }) satisfies z.ZodType<ProtocolParameters>;
+
+const TrialParametersSchema = ParametersSchema.omit({ session_duration_min: true }).partial() satisfies z.ZodType<Partial<TrialParameters>>;
 
 const timelineItemBase = {
   id: z.string().min(1),
@@ -136,12 +98,12 @@ const TimelineItemSchema = z.discriminatedUnion("type", [
     ...timelineItemBase,
     type: z.literal("training"),
     stage: z.int().min(1).max(TRAINING_STAGES.length),
-    parameters: ParametersSchema.omit({ iti_minimum_ms: true, iti_maximum_ms: true }).partial().optional(),
+    parameters: TrialParametersSchema.optional(),
   }),
   z.strictObject({
     ...timelineItemBase,
     type: z.literal("interval"),
-    duration_ms: duration,
+    parameters: ParametersSchema.pick({ inter_trial_interval_ms: true }).partial().optional(),
   }),
 ]) satisfies z.ZodType<TimelineItem>;
 
@@ -164,31 +126,20 @@ const ProtocolSchema = z
     }),
   })
   .superRefine((protocol, context) => {
-    // Check the protocol-wide ranges, and each trial's ranges after applying its overrides
-    const checkRanges = (parameters: ProtocolParameters, path: PropertyKey[], overrides?: Partial<TrainingParameters>) => {
-      for (const [minimum, maximum] of PARAMETER_RANGES) {
-        // A trial only reports ranges it overrides, the protocol-wide check covers the rest
-        if (overrides && !(minimum in overrides || maximum in overrides)) continue;
-        if (parameters[minimum] > parameters[maximum]) {
-          context.addIssue({
-            code: "custom",
-            message: `${PARAMETER_LABELS[minimum]} (${parameters[minimum]}ms) is greater than ${PARAMETER_LABELS[maximum]} (${parameters[maximum]}ms)`,
-            path,
-          });
-        }
-      }
-    };
-    checkRanges(protocol.parameters, ["parameters"]);
-
     const ids = new Set<string>();
     protocol.timeline.items.forEach((item, index) => {
+      const path = ["timeline", "items", index];
       if (ids.has(item.id)) {
-        context.addIssue({ code: "custom", message: `Duplicate Timeline Trial ID "${item.id}"`, path: ["timeline", "items", index, "id"] });
+        context.addIssue({ code: "custom", message: `Duplicate Timeline Trial ID "${item.id}"`, path: [...path, "id"] });
       }
       ids.add(item.id);
 
+      // A training item overrides only parameters its stage uses
       if (item.type === "training" && item.parameters) {
-        checkRanges({ ...protocol.parameters, ...item.parameters }, ["timeline", "items", index, "parameters"], item.parameters);
+        const keys: string[] = itemParameterKeys(item);
+        for (const key of Object.keys(item.parameters).filter((key) => !keys.includes(key))) {
+          context.addIssue({ code: "custom", message: `Not used by Stage ${formatStage(item.stage)}`, path: [...path, "parameters", key] });
+        }
       }
     });
   }) satisfies z.ZodType<Protocol>;
@@ -202,15 +153,8 @@ export const parseProtocol = (contents: string): ProtocolParseResult => {
     return { success: false, errors: [`File is not valid JSON: ${(error as Error).message}`] };
   }
 
-  const format = _.get(data, "format");
-  const formatVersion = _.get(data, "format_version");
-
-  // Specific messages for a different format or a newer format version
-  if (format !== PROTOCOL_FORMAT) {
+  if (_.get(data, "format") !== PROTOCOL_FORMAT) {
     return { success: false, errors: [`Not a protocol file (expected "format": "${PROTOCOL_FORMAT}")`] };
-  }
-  if (typeof formatVersion === "number" && formatVersion > PROTOCOL_FORMAT_VERSION) {
-    return { success: false, errors: [`File uses format version ${formatVersion}, but this dashboard only supports up to version ${PROTOCOL_FORMAT_VERSION}. Update the dashboard to load it.`] };
   }
 
   return validateProtocol(data);
@@ -228,9 +172,9 @@ export const validateProtocol = (data: unknown): ProtocolParseResult => {
   return { success: true, protocol: result.data };
 };
 
-// Readable issue location, e.g. `Timeline Trial 3 ("stage_2") > parameters > Cue Minimum`
+// Readable issue location, e.g. `Timeline Trial 3 ("stage_2_1") > parameters > Reaction Window`
 const formatIssuePath = (path: PropertyKey[], data: unknown): string => {
-  const segment = (key: PropertyKey) => _.get(PARAMETER_LABELS, String(key), String(key));
+  const segment = (key: PropertyKey) => _.get(PROTOCOL_PARAMETERS, [String(key), "label"], String(key));
 
   if (path[0] === "timeline" && path[1] === "items" && typeof path[2] === "number") {
     const id = _.get(data, ["timeline", "items", path[2], "id"]);
@@ -271,11 +215,9 @@ const uniqueItemId = (prefix: string, items: TimelineItem[]): string => {
   return `${prefix}_${n}`;
 };
 
-// The duration defaults to the protocol's ITI minimum, or the default ITI minimum if that is empty
-export const createIntervalTrial = (items: TimelineItem[], parameters: ProtocolParameters): IntervalTrial => ({
+export const createIntervalTrial = (items: TimelineItem[]): IntervalTrial => ({
   id: uniqueItemId("interval", items),
   type: "interval",
-  duration_ms: Number.isNaN(parameters.iti_minimum_ms) ? DEFAULT_PARAMETERS.iti_minimum_ms : parameters.iti_minimum_ms,
   repeat: 1,
   description: INTERVAL_DESCRIPTION,
 });
@@ -285,24 +227,29 @@ export const createTrainingTrial = (stage: number, items: TimelineItem[]): Train
   type: "training",
   stage,
   repeat: 1,
-  description: TRAINING_STAGES.find((entry) => entry.stage === stage)?.description,
+  description: trainingStage(stage)?.description,
 });
 
 // e.g. `01`
 export const formatStage = (stage: number): string => String(stage).padStart(2, "0");
 
+export const isNoLimit = (info: ParameterInfo, value: number | undefined): boolean => info.unlimited === true && value === 0;
+
+// e.g. `60000 ms`, or `No limit`
+export const formatParameter = (info: ParameterInfo, value: number | undefined): string => (isNoLimit(info, value) ? "No limit" : `${value} ${info.unit}`);
+
 export const timelineItemLabel = (item: TimelineItem): string => {
-  const label = item.type === "training" ? `Training: Stage ${formatStage(item.stage)}` : `Interval (${item.duration_ms}ms)`;
+  const label = item.type === "training" ? `Stage ${formatStage(item.stage)}: ${trainingStage(item.stage)?.name}` : "Interval";
   return item.repeat > 1 ? `${label} × ${item.repeat}` : label;
 };
 
 // Description, then any parameter overrides
 export const timelineItemDetails = (item: TimelineItem): string[] => {
-  const lines = [item.description || (item.type === "interval" ? INTERVAL_DESCRIPTION : `Training stage ${formatStage(item.stage)}`)];
-  if (item.type === "training" && item.parameters) {
-    for (const [key, value] of Object.entries(item.parameters)) {
-      lines.push(`${PARAMETER_LABELS[key as keyof ProtocolParameters]}: ${value}ms`);
-    }
-  }
-  return lines;
+  return [
+    item.description || (item.type === "interval" ? INTERVAL_DESCRIPTION : `Training stage ${formatStage(item.stage)}`),
+    ...Object.entries(item.parameters ?? {}).map(([key, value]) => {
+      const info = PROTOCOL_PARAMETERS[key as keyof TrialParameters];
+      return `${info.label}: ${formatParameter(info, value)}`;
+    }),
+  ];
 };

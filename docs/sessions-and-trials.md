@@ -7,10 +7,9 @@ How the device runs a session, in `device/src/session/`. Writing new trials is c
 `SessionRunner::start()`:
 
 1. Rejects an empty subject.
-2. Checks every timeline item has an implementation. If one does not, the session is rejected before anything else changes.
-3. Stops any running session.
-4. Opens the session files. If they cannot be created, the session is rejected.
-5. Resets the statistics, hides the on-screen connection text, and starts the first trial.
+2. Stops any running session.
+3. Opens the session files. If they cannot be created, the session is rejected.
+4. Resets the statistics, hides the on-screen connection text, and starts the first trial.
 
 Each rejection is logged as an error. The device sends no other reply.
 
@@ -18,7 +17,7 @@ The runner steps through the timeline, running each item `repeat` times with a n
 
 | End state | Cause |
 | --- | --- |
-| `completed` | The last repetition of the last item finished and the timeline does not loop |
+| `completed` | The last repetition of the last item finished and the timeline does not loop, or `session_duration_min` has passed. At the session duration, the trial in progress is recorded with its end time set to the frame in which the duration passed. |
 | `stopped` | `session_stop`, a new `session_start`, the device shutting down, or a trial that cannot be recorded. The trial in progress is recorded with its end time set to the stop time. |
 
 If a trial cannot be written to the session files, for example when the disk is full, the device logs `[Storage] Unable to record trial N`, then `[Session] Stopping "<name>", trials can no longer be recorded`, and stops the session. Trials already written are kept.
@@ -39,18 +38,23 @@ For each trial:
 
 | Counter | Counts |
 | --- | --- |
-| `n_trials` | Training trials that completed (the trial called `complete()`). Intervals, and a trial interrupted by stopping the session, are recorded but not counted. |
+| `n_trials` | Training trials that completed (the trial called `complete()`). Intervals, and a trial interrupted by stopping or completing the session, are recorded but not counted. An interrupted trial has `interrupted` set in the session data. |
 | `n_correct_trials` | Counted trials with `feedbackType` 1 |
 | `n_nose_pokes`, `n_left_lever_presses`, `n_right_lever_presses` | Every activation of that input during the session, including during intervals |
 | `n_rewards` | `deliverWater()` calls |
 
 ## Implemented Trials
 
-Only training stage 1 and intervals are implemented. The dashboard allows stages 1 to 6, and a session containing stages 2 to 6 is rejected when it starts. No implemented trial shows [stimuli](stimuli.md) or gives error feedback.
+Training stages 1 to 4 and intervals are implemented. The time between trials comes from `interval` items.
+
+Each training trial shows a cue grating on a random display at onset, which is the go cue. A same-hemisphere cue (vertical bars) is rewarded at the lever on its display's side, and an opposite-hemisphere cue (horizontal bars) at the lever on the other side. The grating uses the default `Grating` settings, except that an opposite-hemisphere cue has horizontal orientation and direction `Up`. A lick is a nose poke, and the water port light is the nose light.
+
+`Cue::show()` records the cue's display and hemisphere as `cueSide` and `cueHemisphere`. Stages 3 and 4 record the lever the cue rewards as `correctChoice` when the cue is shown. Stages 1 and 2 reward any response and leave `correctChoice` empty. The grating's contrast on each display is recorded as `contrastLeft` and `contrastRight`. Stage 4 sets both.
+
+A reward turns the port light on and opens the water valve for `water_reward_ms`. The light turns off at the first lick that began after the reward, or when the reward's time limit passes. The lick that turns the light off is recorded as `rewardLick_times`. The trial completes once the light is off and the valve has closed. A `reaction_window_ms` or `reward_retrieval_ms` of 0 is no limit.
 
 | Item | Behavior | Parameters read |
 | --- | --- | --- |
-| `interval` | State `interval`. Waits `duration_ms`, then completes. | None |
-| `training`, stage 1 | State `iti` for a random duration between `iti_minimum_ms` and `iti_maximum_ms`. Presses during this time are recorded but ignored. Then both lever lights turn on, state `response`, go cue. Waits with no time limit for a lever press that began at or after the go cue, and records the choice at the time of that press (the earlier press if both levers were accepted in the same frame). Then it turns the lights off, enters state `reward`, and opens the water valve for `valve_open_ms`. Completes when the valve closes. | `iti_minimum_ms`, `iti_maximum_ms`, `valve_open_ms` |
-
-The other six [parameters](../shared/README.md#parameters) are not read by any implemented trial.
+| `interval` | State `interval`. Waits `inter_trial_interval_ms`, then completes. | `inter_trial_interval_ms` |
+| `training`, stage 1 | Same-hemisphere cue. State `response`, go cue, and a reward with `reaction_window_ms` as its time limit. The cue turns off with the port light. A lick within the reaction window is the response, recorded in `response_times` with `choice` 0, and gives reward feedback. No lick gives error feedback. | `reaction_window_ms`, `water_reward_ms` |
+| `training`, stages 2 to 4 | Stages 2 and 3 show a same-hemisphere cue. Stage 4 shows either cue with equal probability, and the other hemisphere's grating on the other display. The vertical bars are on the correct lever's side. State `response` and go cue. Waits up to `reaction_window_ms` for a lever press that began at or after the go cue, and records the choice at the time of that press (the earlier press if both levers were accepted in the same frame). The press turns the gratings off. Stage 2 rewards either lever, stages 3 and 4 the correct lever. A rewarded press enters state `reward_retrieval` and starts a reward with `reward_retrieval_ms` as its time limit. An unrewarded press, or no press within the reaction window, turns the gratings off, gives error feedback, and completes the trial. | `reaction_window_ms`, `reward_retrieval_ms`, `water_reward_ms` |

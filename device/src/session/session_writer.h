@@ -9,6 +9,10 @@
 #include "session/protocol.h"
 #include "session/session_data.h"
 
+/// The trial's row of the trials table, keyed by column in column order. Missing values are null. Used for the CSV
+/// row, the CSV header, and the `trial_record` message.
+nlohmann::ordered_json trialsTableRow(const TrialRecord& record);
+
 // Writes a session's data following IBL's iblrig and ALF conventions, under
 // `<root>/Subjects/<subject>/<yyyy-mm-dd>/<NNN>/`:
 //
@@ -16,6 +20,7 @@
 // - `raw_task_data_00/_bbox_taskSettings.raw.json`, session settings and totals, like iblrig's taskSettings
 // - `raw_task_data_00/_bbox_taskProtocol.raw.json`, the protocol file as it was sent
 // - `alf/_ibl_trials.table.csv`, one row per trial using IBL's trials columns, times in seconds from session start
+// - `alf/_ibl_licks.table.csv`, one row per lick with its time and trial number
 //
 // Each trial is written and flushed as soon as it finishes. A crash loses at most the trial in progress.
 class SessionWriter {
@@ -25,8 +30,8 @@ public:
     /// @return False if any file can't be written
     bool open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol,
               const nlohmann::json& display);
-    /// Appends a trial to the task data and trials table, flushed immediately
-    /// @throws std::runtime_error if either file could not be written, e.g. the disk is full
+    /// Appends a trial to the task data, trials table, and licks table, flushed immediately
+    /// @throws std::runtime_error if any file could not be written, e.g. the disk is full
     void writeTrial(const TrialRecord& record);
     /// Records the end time, final state, and totals, then closes the files
     /// @param state `Completed` or `Stopped`
@@ -49,4 +54,5 @@ private:
     double rewardValveTime_ = 0.0;
     std::ofstream taskData_;
     std::ofstream trialsTable_;
+    std::ofstream licksTable_;
 };

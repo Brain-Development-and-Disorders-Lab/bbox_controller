@@ -1,24 +1,16 @@
 #pragma once
 
-#include <optional>
-
-#include "session/timer.h"
 #include "session/trial.h"
+#include "session/trials/utils/reward_retrieval.h"
 
-// Training stage 01: after a random inter-trial interval both lever lights turn on (the go cue), and a press of either
-// lever that began after the cue switches them off and delivers water
+// Training stage 01: a same-hemisphere cue is shown on a random display, the port light turns on, and water is
+// delivered. The cue and port light turn off at the first lick or when the reaction window ends. A lick within the
+// reaction window is correct.
 class Stage01Trial final : public Trial {
 public:
     void begin(TrialContext& context) override;
     void update(TrialContext& context) override;
 
 private:
-    enum class Phase { Iti, Response, Reward };
-
-    /// When the lever's press accepted this frame began, empty if there was none or it began before the go cue
-    std::optional<Clock::time_point> pressAfterCue(const TrialContext& context, Input lever) const;
-
-    Phase phase_ = Phase::Iti;
-    Timer timer_;
-    Clock::time_point cueAt_;
+    RewardRetrieval reward_;
 };

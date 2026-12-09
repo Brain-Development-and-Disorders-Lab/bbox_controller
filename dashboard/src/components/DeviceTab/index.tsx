@@ -24,7 +24,7 @@ import {
 } from "../../../types";
 
 // Protocol format
-import { fileNameFromPath, parseProtocol, protocolWarningCount, timelineItemLabel } from "../../lib/protocol";
+import { fileNameFromPath, parseProtocol, timelineItemLabel } from "../../lib/protocol";
 
 // Display settings
 import { displaySettingsErrors } from "../../lib/display";
@@ -129,7 +129,6 @@ const DeviceTab = (props: DeviceTabProps) => {
 
   const [subject, setSubject] = useState("");
   const [loadedProtocol, setLoadedProtocol] = useState<LoadedProtocol>();
-  const loadedWarningCount = loadedProtocol ? protocolWarningCount(loadedProtocol.protocol) : 0;
 
   // Retained after the review closes. The dialog keeps its content during the close transition.
   const [pendingFile, setPendingFile] = useState<PendingProtocolFile>();
@@ -286,16 +285,9 @@ const DeviceTab = (props: DeviceTabProps) => {
         <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
           <p style={{ marginBottom: "0px" }}>Protocol:</p>
           {loadedProtocol ? (
-            <>
-              <Tag icon={"document"} size={"large"} minimal onRemove={isSessionRunning ? undefined : () => setLoadedProtocol(undefined)} title={loadedProtocol.filePath}>
-                {fileNameFromPath(loadedProtocol.filePath)}
-              </Tag>
-              {loadedWarningCount > 0 && (
-                <Tag icon={"warning-sign"} intent={"warning"} size={"large"} minimal>
-                  {loadedWarningCount} {loadedWarningCount === 1 ? "Warning" : "Warnings"}
-                </Tag>
-              )}
-            </>
+            <Tag icon={"document"} size={"large"} minimal onRemove={isSessionRunning ? undefined : () => setLoadedProtocol(undefined)} title={loadedProtocol.filePath}>
+              {fileNameFromPath(loadedProtocol.filePath)}
+            </Tag>
           ) : (
             <Button text={"Choose a protocol file..."} icon={"folder-open"} alignText={"start"} style={{ minWidth: "320px" }} onClick={handleProtocolOpenClick} />
           )}

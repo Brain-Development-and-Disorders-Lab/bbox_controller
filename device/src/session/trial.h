@@ -20,10 +20,6 @@ public:
     virtual void update(TrialContext& context) = 0;
 };
 
-/// True if the device has a trial for the timeline item's type and stage. New stages are added in `kStages` in
-/// `trial.cpp`.
-bool isImplemented(const TimelineItem& item);
-
 /// A new trial for a timeline item
-/// @return Null if `isImplemented()` is false for the item
+/// @return Null for a stage outside 1 to 4, which `parseProtocol()` rejects
 std::unique_ptr<Trial> createTrial(const TimelineItem& item);

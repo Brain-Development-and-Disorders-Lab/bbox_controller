@@ -16,7 +16,7 @@
 
 // Everything a trial can observe and control. Each trial starts with all outputs off and no gratings shown.
 //
-// Inputs are checked once per frame. `pressed()` stays true for the whole frame a press was accepted in. Every
+// Inputs are checked once per frame. `pressedAt()` is set for the whole frame a press was accepted in. Every
 // input change, output change, and stimulus is recorded with when it actually happened, not with the frame it was
 // handled in:
 // - Input changes at their first edge, from the kernel's timestamps (see `Gpio` and `Debouncer`)
@@ -32,16 +32,8 @@ public:
 
     // ----- Inputs -----
 
-    /// Became active this frame
-    bool pressed(Input input) const;
     /// When the input's first press accepted this frame began, empty if it wasn't pressed this frame
     std::optional<Clock::time_point> pressedAt(Input input) const;
-    /// Became inactive this frame
-    bool released(Input input) const;
-    /// Currently active
-    bool held(Input input) const;
-    /// Either lever became active this frame
-    bool anyLeverPressed() const;
 
     // ----- Outputs -----
 
@@ -72,8 +64,6 @@ public:
     void respond(Clock::time_point time, std::optional<Choice> choice = std::nullopt);
     /// Opens the water valve for the trial's `water_reward_ms`
     void deliverWater();
-    /// True while the valve opened by `deliverWater()` is still open
-    bool waterFlowing() const;
     /// Positive feedback for a correct response (`feedback_times`, `feedbackType` 1)
     void rewardFeedback();
     /// Negative feedback for an incorrect or missing response (`feedback_times`, `feedbackType` -1)
@@ -139,9 +129,8 @@ private:
     bool completed_ = false;
     TrialRecord record_;
 
-    // The first press and release of each input accepted this frame, timed at their first edge
+    // The first press of each input accepted this frame, timed at its first edge
     std::array<std::optional<Clock::time_point>, kInputCount> pressedAt_{};
-    std::array<std::optional<Clock::time_point>, kInputCount> releasedAt_{};
 
     // A stimulus waiting for the frame that shows it
     struct PendingStimulus {

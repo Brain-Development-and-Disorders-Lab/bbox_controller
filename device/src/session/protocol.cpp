@@ -8,6 +8,8 @@
 namespace {
     constexpr const char* kFormat = "bbox-protocol";
     constexpr int kFormatVersion = 1;
+    // Training stages implemented in `createTrial()`
+    constexpr int kStageCount = 4;
 
     /// Checks the values the device relies on: no negative durations, and `water_reward_ms` at most `kMaxPulse`
     /// @param context Where the parameters came from, for the error message
@@ -30,15 +32,6 @@ namespace {
                                         " ms");
         }
     }
-
-    TrialType parseTrialType(const std::string& name) {
-        for (TrialType type : {TrialType::Training, TrialType::Interval}) {
-            if (name == trialTypeName(type)) {
-                return type;
-            }
-        }
-        throw std::invalid_argument("unknown trial type \"" + name + "\"");
-    }
 }
 
 std::optional<Milliseconds> limit(int ms) {
@@ -46,13 +39,7 @@ std::optional<Milliseconds> limit(int ms) {
 }
 
 const char* trialTypeName(TrialType type) {
-    switch (type) {
-        case TrialType::Training:
-            return "training";
-        case TrialType::Interval:
-            break;
-    }
-    return "interval";
+    return type == TrialType::Training ? "training" : "interval";
 }
 
 Protocol parseProtocol(const nlohmann::json& data) {
@@ -79,14 +66,20 @@ Protocol parseProtocol(const nlohmann::json& data) {
     for (const auto& entry : timeline.at("items")) {
         TimelineItem item;
         item.id = entry.at("id").get<std::string>();
-        item.type = parseTrialType(entry.at("type").get<std::string>());
+        const std::string type = entry.at("type").get<std::string>();
+        if (type == "training") {
+            item.type = TrialType::Training;
+        } else if (type == "interval") {
+            item.type = TrialType::Interval;
+        } else {
+            throw std::invalid_argument("unknown trial type \"" + type + "\"");
+        }
         item.repeat = entry.value("repeat", 1);
         if (item.type == TrialType::Training) {
             item.stage = entry.at("stage").get<int>();
-        } else {
-            item.durationMs = entry.at("duration_ms").get<int>();
-            if (item.durationMs < 0) {
-                throw std::invalid_argument("timeline item \"" + item.id + "\": duration_ms must not be negative");
+            if (*item.stage < 1 || *item.stage > kStageCount) {
+                throw std::invalid_argument("timeline item \"" + item.id + "\": stage must be 1 to " +
+                                            std::to_string(kStageCount));
             }
         }
 

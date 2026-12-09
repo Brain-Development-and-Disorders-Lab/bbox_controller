@@ -23,7 +23,7 @@ namespace {
              {{"loop", true},
               {"items",
                {{{"id", "stage_1_1"}, {"type", "training"}, {"stage", 1}, {"repeat", 3}},
-                {{"id", "interval_1"}, {"type", "interval"}, {"duration_ms", 2000}}}}}},
+                {{"id", "interval_1"}, {"type", "interval"}, {"parameters", {{"inter_trial_interval_ms", 2000}}}}}}}},
         };
     }
 }
@@ -49,7 +49,7 @@ TEST_CASE("parseProtocol reads a valid protocol") {
     const TimelineItem& interval = protocol.items[1];
     CHECK(interval.type == TrialType::Interval);
     CHECK_FALSE(interval.stage);
-    CHECK(interval.durationMs == 2000);
+    CHECK(interval.parameters.inter_trial_interval_ms == 2000);
     CHECK(interval.repeat == 1);
 }
 
@@ -97,7 +97,7 @@ TEST_CASE("parseProtocol rejects a malformed timeline") {
         items[0]["type"] = "probe";
     }
     SUBCASE("Negative interval duration") {
-        items[1]["duration_ms"] = -1;
+        items[1]["parameters"]["inter_trial_interval_ms"] = -1;
     }
 
     CHECK_THROWS_AS(parseProtocol(data), std::invalid_argument);

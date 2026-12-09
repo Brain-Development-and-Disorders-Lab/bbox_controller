@@ -10,11 +10,11 @@
 
 // Task protocol files sent by the dashboard, the format is defined in `dashboard/src/lib/protocol.ts`
 
-// Training trial parameters, in milliseconds. A limit of 0 is no limit.
+// Timeline item parameters, in milliseconds. A `reaction_window_ms` or `reward_retrieval_ms` of 0 is no limit.
 struct Parameters {
     int reaction_window_ms = 0;
     int reward_retrieval_ms = 0;
-    int inter_trial_interval_ms = 0;  // Not used for timing, the dashboard's default duration of interval items
+    int inter_trial_interval_ms = 0;  // Duration of interval items
     int water_reward_ms = 0;
 };
 
@@ -29,7 +29,6 @@ struct TimelineItem {
     TrialType type = TrialType::Training;
     int repeat = 1;
     std::optional<int> stage;  // Training only, from 1
-    int durationMs = 0;     // Interval only
     Parameters parameters;  // Protocol parameters with this item's overrides applied
 };
 
@@ -49,6 +48,6 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Parameters, reaction_window_ms, reward_retrie
 std::optional<Milliseconds> limit(int ms);
 
 /// Parses a protocol file, applying each timeline item's parameter overrides
-/// @throws nlohmann::json::exception or std::invalid_argument if the protocol is malformed, the session duration is not
-/// positive, a duration is negative, or `water_reward_ms` exceeds `kMaxPulse`
+/// @throws nlohmann::json::exception or std::invalid_argument if the protocol is malformed, a stage is outside 1 to 4,
+/// the session duration is not positive, a duration is negative, or `water_reward_ms` exceeds `kMaxPulse`
 Protocol parseProtocol(const nlohmann::json& data);

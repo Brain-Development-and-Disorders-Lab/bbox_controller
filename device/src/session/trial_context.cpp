@@ -30,24 +30,8 @@ namespace {
 TrialContext::TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics)
     : gpio_(gpio), displays_(displays), statistics_(statistics) {}
 
-bool TrialContext::pressed(Input input) const {
-    return pressedAt_[index(input)].has_value();
-}
-
 std::optional<Clock::time_point> TrialContext::pressedAt(Input input) const {
     return pressedAt_[index(input)];
-}
-
-bool TrialContext::released(Input input) const {
-    return releasedAt_[index(input)].has_value();
-}
-
-bool TrialContext::held(Input input) const {
-    return gpio_.read(input);
-}
-
-bool TrialContext::anyLeverPressed() const {
-    return pressed(Input::LeftLever) || pressed(Input::RightLever);
 }
 
 void TrialContext::setOutput(Output output, bool on) {
@@ -114,10 +98,6 @@ void TrialContext::rewardFeedback() {
     }
 }
 
-bool TrialContext::waterFlowing() const {
-    return pulsing(Output::WaterValve);
-}
-
 void TrialContext::errorFeedback() {
     if (!record_.feedbackType) {
         record_.feedbackTime = sessionTime();
@@ -157,7 +137,6 @@ void TrialContext::begin(const TimelineItem& item, int trialNum, int itemRepetit
     // Output changes before the trial, including the switch-off by `reset()`, belong to no trial
     gpio_.takeOutputChanges();
     pressedAt_.fill(std::nullopt);
-    releasedAt_.fill(std::nullopt);
     pendingStimuli_.clear();
 }
 
@@ -165,7 +144,6 @@ void TrialContext::sample() {
     recordPresented();
 
     pressedAt_.fill(std::nullopt);
-    releasedAt_.fill(std::nullopt);
     for (const InputChange& change : gpio_.inputChanges()) {
         // A change that began before the session, e.g. a lever already held when it started, is not part of it. A
         // change that began in the previous trial and was accepted in this one is recorded here, at a negative time.
@@ -176,12 +154,11 @@ void TrialContext::sample() {
         const size_t i = index(change.input);
         record_.events[std::string(kInputNames[i]) + (change.active ? "_on" : "_off")].push_back(
             trialTime(change.time));
-        auto& first = change.active ? pressedAt_[i] : releasedAt_[i];
-        if (!first) {
-            first = change.time;
-        }
         if (!change.active) {
             continue;
+        }
+        if (!pressedAt_[i]) {
+            pressedAt_[i] = change.time;
         }
 
         // Every press is counted, even several accepted in one frame

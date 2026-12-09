@@ -16,15 +16,6 @@ bool SessionRunner::start(Protocol protocol, std::string subject, const DisplayS
         return false;
     }
 
-    // Every item must have an implementation before the hardware is used
-    for (const TimelineItem& item : protocol.items) {
-        if (!isImplemented(item)) {
-            spdlog::error("[Session] Timeline item \"{}\" (training stage {}) is not implemented on the device",
-                          item.id, item.stage.value_or(0));
-            return false;
-        }
-    }
-
     if (running()) {
         spdlog::warn("[Session] Stopping \"{}\" to start a new session", protocol_->name);
         stop();

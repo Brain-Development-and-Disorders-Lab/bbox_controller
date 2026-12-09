@@ -25,5 +25,5 @@ RewardRetrieval::Result RewardRetrieval::update(TrialContext& context) {
 }
 
 bool RewardRetrieval::done(const TrialContext& context) const {
-    return !waiting_ && !context.waterFlowing();
+    return !waiting_ && !context.pulsing(Output::WaterValve);
 }

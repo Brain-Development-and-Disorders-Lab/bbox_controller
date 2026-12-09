@@ -6,7 +6,6 @@ The dashboard is an Electron desktop application for running behavior box device
 
 Version 1.4.0. Current limitations:
 
-* The protocol editor offers training stages 1 to 4, but the device only implements stage 1. A session using any other stage is rejected by the device when it starts.
 * The editor does not edit the protocol's description and author. These can be set by editing the JSON file, and the editor keeps them when saving.
 * Connections to devices are unencrypted and unauthenticated (`ws://`).
 * The subject, loaded protocol, and console of each device tab are not saved between launches.

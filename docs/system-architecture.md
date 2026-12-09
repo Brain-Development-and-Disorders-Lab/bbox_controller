@@ -44,4 +44,3 @@ Supported platforms, build tools, and releases are in [Building and Releasing](b
 
 * The WebSocket server has no authentication or encryption. Any client that can reach the port can connect and send any command, including starting and stopping sessions.
 * The device and dashboard validate protocols separately. See [Validation Differences](protocols.md#validation-differences).
-* Training stages and parameters that are not implemented are listed in [Implemented Trials](sessions-and-trials.md#implemented-trials).

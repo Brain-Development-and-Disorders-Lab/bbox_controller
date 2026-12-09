@@ -2,43 +2,42 @@
 
 A trial is one run of a timeline item in a protocol. This folder holds the trial implementations. Each training stage is a class here, as is the interval.
 
-The implemented trials and their behavior are listed in [Sessions and Trials](../../../../docs/sessions-and-trials.md#implemented-trials). Each is a class in this folder: `interval_trial.{h,cpp}` and `stage_01_trial.{h,cpp}`.
+The implemented trials and their behavior are listed in [Sessions and Trials](../../../../docs/sessions-and-trials.md#implemented-trials).
+
+| File | Contents |
+| --- | --- |
+| `interval_trial.{h,cpp}` | `IntervalTrial`, the `interval` timeline item |
+| `stage_01_trial.{h,cpp}` | `Stage01Trial`, training stage 1 |
+| `stage_02_trial.h`, `stage_03_trial.h`, `stage_04_trial.h` | Training stages 2 to 4, each a `LeverTrial` with its rewarded levers and cues |
+| `lever_trial.{h,cpp}` | `LeverTrial`, the lever task shared by stages 2 to 4 |
+| `cue.{h,cpp}` | `Cue`, the grating shown at onset and the lever it rewards |
+| `reward_retrieval.{h,cpp}` | `RewardRetrieval`, the port light and water delivery that end at a lick |
 
 ## How a Trial Runs
 
 `SessionRunner` creates a new trial object for every repetition of a timeline item, so member variables start fresh each trial. The sequence of calls is described in [Trial Cycle](../../../../docs/sessions-and-trials.md#trial-cycle).
 
-`update()` runs once per display frame and returns without waiting or sleeping. `Timer` provides time-based checks. A trial is written as a state machine: an `enum class Phase` member, a `Timer`, and a `switch` in `update()`.
+`update()` runs once per display frame and returns without waiting or sleeping. `Timer` provides time-based checks, and an empty duration never expires. A trial is written as a state machine: an `enum class Phase` member, a `Timer`, and a `switch` in `update()`, as in `LeverTrial`.
 
 ## Adding a Training Stage
 
-The dashboard already offers training stages 1 to 6. To implement stage X:
-
-1. Create `stage_0X_trial.h`:
+1. A stage that is a variation of the lever task is a `LeverTrial` subclass in `stage_0X_trial.h`:
 
    ```cpp
    #pragma once
 
-   #include "session/timer.h"
-   #include "session/trial.h"
+   #include "session/trials/lever_trial.h"
 
    // Training stage 0X: <one-line description of the task>
-   class Stage0XTrial final : public Trial {
+   class Stage0XTrial final : public LeverTrial {
    public:
-       void begin(TrialContext& context) override;
-       void update(TrialContext& context) override;
-
-   private:
-       enum class Phase { Iti, Response, Reward };
-
-       Phase phase_ = Phase::Iti;
-       Timer timer_;
+       Stage0XTrial() : LeverTrial(RewardedLever::Correct, Cues::EitherHemisphere) {}
    };
    ```
 
-2. Create `stage_0X_trial.cpp` with `begin()` and `update()`. `stage_01_trial.cpp` is a complete example.
+   Another task is a `Trial` subclass with its own `begin()` and `update()` in `stage_0X_trial.{h,cpp}`, as `Stage01Trial` is. `Cue` and `RewardRetrieval` provide the cue and the reward.
 
-3. Register the stage in `kStages` in [../trial.cpp](../trial.cpp):
+2. Register the stage in `kStages` in [../trial.cpp](../trial.cpp):
 
    ```cpp
    #include "session/trials/stage_0X_trial.h"
@@ -46,12 +45,14 @@ The dashboard already offers training stages 1 to 6. To implement stage X:
    // ...
 
    const std::map<int, Factory> kStages = {
-       {1, make<Stage01Trial>},
+       // ...
        {X, make<Stage0XTrial>},
    };
    ```
 
    A protocol that uses a stage not in `kStages` is rejected when the session starts.
+
+3. Add the stage to `TRAINING_STAGES` in `dashboard/src/lib/protocol.ts`, with the parameters it reads.
 
 4. Run `make mac`. New `.cpp` files are compiled automatically.
 
@@ -64,12 +65,12 @@ The dashboard already offers training stages 1 to 6. To implement stage X:
 * Inputs: `pressed()`, `pressedAt()`, `released()`, `held()`, `anyLeverPressed()`
 * Outputs: `setOutput()`, `pulse()`, `pulsing()`
 * Displays: `showGrating()`, `clearDisplays()`
-* Task events: `enterState()`, `goCue()`, `respond()`, `deliverWater()`, `errorFeedback()`
-* Timing: `parameters()`, `item()`, `elapsed()`, `randomDuration()`, `complete()`
+* Task events: `enterState()`, `goCue()`, `respond()`, `deliverWater()`, `rewardFeedback()`, `errorFeedback()`
+* Timing: `parameters()`, `item()`, `elapsed()`, `coinFlip()`, `complete()`
 
-A change is accepted one [debounce](../../../../docs/device-architecture.md#input-debounce) period after its last edge, so a press that began just before the go cue can be seen after it. Compare `pressedAt()` with the time `goCue()` returned to ignore such presses, as `Stage01Trial` does.
+A change is accepted one [debounce](../../../../docs/device-architecture.md#input-debounce) period after its last edge, so a press that began just before the go cue can be seen after it. Compare `pressedAt()` with the time `goCue()` returned to ignore such presses, as `LeverTrial` does.
 
-The protocol parameters are listed in [shared/README.md](../../../../shared/README.md#parameters) and defined in `Parameters` in [../protocol.h](../protocol.h). A trial reads only the parameters that apply to its task. Adding a parameter requires changes in both applications: `Parameters` and its `NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE` line in `protocol.h`, and the parameter definitions in `dashboard/src/lib/protocol.ts` and `ProtocolParameters` in `dashboard/types/index.d.ts`.
+The protocol parameters are listed in [shared/README.md](../../../../shared/README.md#parameters) and defined in `Parameters` in [../protocol.h](../protocol.h). A trial reads only the parameters that apply to its task. `limit()` converts a limit parameter to a `Timer` duration. Adding a parameter requires changes in both applications: `Parameters` and its `NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE` line in `protocol.h`, and the parameter definitions in `dashboard/src/lib/protocol.ts` and `ProtocolParameters` in `dashboard/types/index.d.ts`.
 
 ## Adding a Trial Type
 

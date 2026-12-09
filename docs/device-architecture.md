@@ -57,6 +57,6 @@ Every input uses one debounce period, `kInputDebounce` (10 ms) in `hardware/chan
 * Every trial start and end switches all outputs off.
 * `Gpio::pulse()` switches an output on, and the pulse thread switches it off at the deadline, timed from the switch-on. The thread waits in steps of at most 1 ms. A pulse ends within about 0.3 ms of its deadline.
 * A failed switch-off, from a pulse or from `Gpio::write()`, is retried every millisecond by the pulse thread until it succeeds. `pulsing()` stays true until then. During destruction, when the thread has stopped, it is retried in place up to 100 times.
-* `kMaxPulse` (10,000 ms) in `hardware/channels.h` is the longest output pulse. It limits hardware test durations (1 to `kMaxPulse` ms) and the protocol's `valve_open_ms`. Longer values are rejected.
+* `kMaxPulse` (10,000 ms) in `hardware/channels.h` is the longest output pulse. It limits hardware test durations (1 to `kMaxPulse` ms) and the protocol's `water_reward_ms`. Longer values are rejected.
 * A device name must be 8 to 32 characters of letters, digits, `_`, or `-`, and a port 1 to 65535. Invalid values exit with code 1.
 * Protocol validation is described in [Protocols](protocols.md#device).

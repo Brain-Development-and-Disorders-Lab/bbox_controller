@@ -87,8 +87,8 @@ A protocol file is a JSON object describing a session. The dashboard creates and
 | Parameter | Description |
 | --- | --- |
 | `session_duration_min` | Session length in minutes, a positive integer |
-| `reaction_window_ms` | Time allowed to respond, or `null` for no limit |
-| `reward_retrieval_ms` | Time allowed to retrieve the reward, or `null` for no limit |
+| `reaction_window_ms` | Time allowed to respond, or 0 for no limit |
+| `reward_retrieval_ms` | Time allowed to retrieve the reward, or 0 for no limit |
 | `inter_trial_interval_ms` | Default duration of `interval` items added after a training item in the dashboard |
 | `water_reward_ms` | How long the water valve opens for a reward |
 

@@ -45,6 +45,8 @@ Output tests pass when their duration ends. Sending a test command while that te
 | `test_state` | `test`, `state` | A hardware test changed state. `state` is `running`, `passed`, or `failed`. |
 | `input_state` | `state` | The state of every input and output, as an object of booleans keyed `left_lever`, `right_lever`, `nose_poke`, `left_lever_light`, `right_lever_light`, `nose_light`, and `water_valve`. Sent when any of them changes. |
 | `session_state` | `state`, `protocol_name`, `subject`, `session_path`, `session_elapsed_ms`, `trial`, `statistics` | The session's progress. Sent when a trial starts, when statistics change, and when the session ends. See below. |
+| `trial_record` | `trial` | A finished trial, as an object keyed by the [trials table](../docs/data.md#trials-table) columns, in column order. Missing values are `null` and `interrupted` is a boolean. Sent for every trial after it is recorded, including intervals and interrupted trials. See below. |
+| `input_event` | `event`, `time`, `trial_num`, `state` | An input change recorded in a trial. Sent for every input change. See below. |
 | `data_file` | `name`, `contents` | One data file, in reply to `data_sync`. `name` is its path relative to the data folder, and `contents` is the file's text. Invalid UTF-8 is replaced with U+FFFD. |
 | `data_sync_complete` | `error` (optional) | All files for a `data_sync` have been sent. The dashboard reports the sync as failed if `error` is present. The device does not send it. |
 
@@ -60,14 +62,28 @@ Output tests pass when their duration ends. Sending a test command while that te
 | `trial` | While running, an object with `trial_num` (from 0), `item_id` (the timeline item's `id`), and `elapsed_ms`. Otherwise `null`. |
 | `statistics` | `n_trials`, `n_correct_trials`, `n_nose_pokes`, `n_left_lever_presses`, `n_right_lever_presses`, `n_rewards` |
 
+#### `trial_record` and `input_event` Fields
+
+The device sends raw data only. Accuracy, reaction-time averages, and similar measures are computed by the receiver.
+
+| Message | Field | Description |
+| --- | --- | --- |
+| `trial_record` | `trial` | The trial's row of the trials table. `trialNum` identifies the trial. |
+| `input_event` | `event` | The event name as recorded in the trial's `Events timestamps`, such as `nose_poke_on` or `left_lever_off` |
+| `input_event` | `time` | Seconds from session start at the change's first edge. A change that began before the trial started and was accepted in it has a time before the trial's `intervals_0`. |
+| `input_event` | `trial_num` | The trial the change was recorded in |
+| `input_event` | `state` | Name of the trial's open state, such as `response`, or `null` if none is open |
+
+The device keeps the `trial_record` messages of the current or last session. They are cleared when a session starts. `input_event` messages are not kept.
+
 ### On Connection
 
 When a dashboard connects, the device sends:
 
 1. Up to 200 recent `log` messages
-2. `device_info`, `session_state`, and `input_state`, on the next frame
+2. `device_info`, `session_state`, every kept `trial_record`, and `input_state`, on the next frame
 
-The second group goes to every connected dashboard, not only the new one.
+The second group goes to every connected dashboard, not only the new one. Dashboards that are already connected receive the `trial_record` messages again. Receivers can de-duplicate by `trialNum`. `input_event` messages are not replayed.
 
 ## Protocol Files
 

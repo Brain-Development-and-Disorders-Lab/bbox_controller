@@ -18,12 +18,7 @@ namespace {
     constexpr const char* kTaskSettingsFile = "_bbox_taskSettings.raw.json";
     constexpr const char* kTaskProtocolFile = "_bbox_taskProtocol.raw.json";
     constexpr const char* kTrialsTableFile = "alf/_ibl_trials.table.csv";
-
-    // IBL's trials columns first, then the device's own
-    constexpr const char* kTrialsColumns =
-        "intervals_0,intervals_1,stimOn_times,stimOff_times,goCue_times,response_times,choice,feedback_times,"
-        "feedbackType,rewardVolume,trialNum,timelineItem,itemRepetition,trialType,stage,rewardValveTime,nosePokes,"
-        "leftLeverPresses,rightLeverPresses,interrupted";
+    constexpr const char* kLicksTableFile = "alf/_ibl_licks.table.csv";
 
     // Local wall-clock time, formatted like iblrig's `datetime.now().isoformat()`
     std::string isoTime(std::chrono::system_clock::time_point time) {
@@ -63,14 +58,6 @@ namespace {
         return highest + 1;
     }
 
-    std::string number(std::optional<double> value) {
-        return value ? fmt::format("{:.6f}", *value) : "NaN";
-    }
-
-    std::string integer(std::optional<int> value) {
-        return value ? std::to_string(*value) : "NaN";
-    }
-
     std::string text(const std::string& value) {
         std::string quoted = "\"";
         for (char c : value) {
@@ -79,10 +66,70 @@ namespace {
         return quoted + "\"";
     }
 
+    // A CSV cell: times with six decimal places, quoted text, booleans as 1 or 0, and NaN for a missing value
+    std::string cell(const nlohmann::ordered_json& value) {
+        if (value.is_null()) {
+            return "NaN";
+        }
+        if (value.is_boolean()) {
+            return value.get<bool>() ? "1" : "0";
+        }
+        if (value.is_string()) {
+            return text(value.get<std::string>());
+        }
+        if (value.is_number_float()) {
+            return fmt::format("{:.6f}", value.get<double>());
+        }
+        return value.dump();
+    }
+
+    std::string csvLine(const nlohmann::ordered_json& row, bool header) {
+        std::string line;
+        for (const auto& [column, value] : row.items()) {
+            line += (line.empty() ? "" : ",") + (header ? column : cell(value));
+        }
+        return line;
+    }
+
     template <class T>
     nlohmann::json optionalJson(const std::optional<T>& value) {
         return value ? nlohmann::json(*value) : nlohmann::json(nullptr);
     }
+}
+
+nlohmann::ordered_json trialsTableRow(const TrialRecord& record) {
+    // IBL's trials columns first, then the device's own
+    return {
+        {"intervals_0", record.startTime},
+        {"intervals_1", record.endTime},
+        {"stimOnTrigger_times", optionalJson(record.stimOnTriggerTime)},
+        {"stimOn_times", optionalJson(record.stimOnTime)},
+        {"stimOffTrigger_times", optionalJson(record.stimOffTriggerTime)},
+        {"stimOff_times", optionalJson(record.stimOffTime)},
+        {"goCue_times", optionalJson(record.goCueTime)},
+        {"response_times", optionalJson(record.responseTime)},
+        {"choice", optionalJson(iblCode(record.choice))},
+        {"feedback_times", optionalJson(record.feedbackTime)},
+        {"feedbackType", optionalJson(iblCode(record.feedbackType))},
+        {"rewardVolume", optionalJson(record.rewardVolume)},
+        {"contrastLeft", optionalJson(record.contrastLeft)},
+        {"contrastRight", optionalJson(record.contrastRight)},
+        {"trialNum", record.trialNum},
+        {"timelineItem", record.itemId},
+        {"itemRepetition", record.itemRepetition},
+        {"trialType", trialTypeName(record.type)},
+        {"stage", optionalJson(record.stage)},
+        {"cueSide", optionalJson(record.cueSide)},
+        {"cueHemisphere", optionalJson(record.cueHemisphere)},
+        {"correctChoice", optionalJson(iblCode(record.correctChoice))},
+        {"valveOpen_times", optionalJson(record.valveOpenTime)},
+        {"rewardLick_times", optionalJson(record.rewardLickTime)},
+        {"rewardValveTime", record.rewardValveTime},
+        {"nosePokes", record.nosePokes},
+        {"leftLeverPresses", record.leftLeverPresses},
+        {"rightLeverPresses", record.rightLeverPresses},
+        {"interrupted", record.interrupted},
+    };
 }
 
 bool SessionWriter::open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol,
@@ -113,11 +160,14 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
 
     taskData_.open(directory_ / kRawCollection / kTaskDataFile);
     trialsTable_.open(directory_ / kTrialsTableFile);
-    trialsTable_ << kTrialsColumns << std::endl;
-    if (!protocolFile || !taskData_ || !trialsTable_) {
+    trialsTable_ << csvLine(trialsTableRow({}), true) << std::endl;
+    licksTable_.open(directory_ / kLicksTableFile);
+    licksTable_ << "times,trialNum" << std::endl;
+    if (!protocolFile || !taskData_ || !trialsTable_ || !licksTable_) {
         spdlog::error("[Storage] Unable to write session files in {}", directory_.string());
         taskData_.close();
         trialsTable_.close();
+        licksTable_.close();
         return false;
     }
 
@@ -144,6 +194,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
     if (!writeSettings()) {
         taskData_.close();
         trialsTable_.close();
+        licksTable_.close();
         return false;
     }
 
@@ -176,6 +227,9 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
         {"trial_type", trialTypeName(record.type)},
         {"stage", optionalJson(record.stage)},
         {"parameters", record.parameters},
+        {"cue_side", optionalJson(record.cueSide)},
+        {"cue_hemisphere", optionalJson(record.cueHemisphere)},
+        {"correct_choice", optionalJson(iblCode(record.correctChoice))},
         {"response_side", optionalJson(iblCode(record.choice))},
         {"response_time", optionalJson(reactionTime)},
         {"trial_correct", record.feedbackType ? nlohmann::json(*record.feedbackType == Feedback::Reward)
@@ -195,20 +249,15 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
     // Invalid UTF-8, e.g. in a file name, is replaced and does not throw
     taskData_ << line.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << std::endl;
 
-    trialsTable_ << fmt::format("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}", number(record.startTime),
-                                number(record.endTime), number(record.stimOnTime), number(record.stimOffTime),
-                                number(record.goCueTime), number(record.responseTime), integer(iblCode(record.choice)),
-                                number(record.feedbackTime), integer(iblCode(record.feedbackType)),
-                                number(record.rewardVolume), record.trialNum, text(record.itemId),
-                                record.itemRepetition, text(trialTypeName(record.type)), integer(record.stage),
-                                number(record.rewardValveTime), record.nosePokes, record.leftLeverPresses,
-                                record.rightLeverPresses, record.interrupted ? 1 : 0)
-                 << std::endl;
+    trialsTable_ << csvLine(trialsTableRow(record), false) << std::endl;
+    for (const double time : record.lickTimes) {
+        licksTable_ << fmt::format("{:.6f},{}", time, record.trialNum) << std::endl;
+    }
 
     rewardValveTime_ += record.rewardValveTime;
 
     // Streams do not throw. A full disk or I/O error is detected here. A failed stream stays failed.
-    if (!taskData_ || !trialsTable_) {
+    if (!taskData_ || !trialsTable_ || !licksTable_) {
         throw std::runtime_error("unable to write to " + directory_.string());
     }
 }
@@ -229,7 +278,8 @@ void SessionWriter::close(SessionState state, const Statistics& statistics) {
 
     taskData_.close();
     trialsTable_.close();
-    if (saved && taskData_ && trialsTable_) {
+    licksTable_.close();
+    if (saved && taskData_ && trialsTable_ && licksTable_) {
         logSuccess("[Storage] Session saved to {}", directory_.string());
     } else {
         spdlog::error("[Storage] Session in {} was not saved completely", directory_.string());

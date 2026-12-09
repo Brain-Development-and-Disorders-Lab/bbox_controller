@@ -22,6 +22,7 @@ Grating gratingFor(Cue::Hemisphere hemisphere) {
 
 void Cue::show(TrialContext& context) const {
     context.showGrating(side, gratingFor(hemisphere));
+    context.recordCue(side, hemisphere == Hemisphere::Same ? "same" : "opposite");
 }
 
 void Cue::showWithOther(TrialContext& context) const {

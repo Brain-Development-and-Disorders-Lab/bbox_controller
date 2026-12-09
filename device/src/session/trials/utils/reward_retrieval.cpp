@@ -19,6 +19,9 @@ RewardRetrieval::Result RewardRetrieval::update(TrialContext& context) {
     if (!licked && !timer_.expired()) {
         return Result::Waiting;
     }
+    if (licked) {
+        context.rewardLick(*lick);
+    }
     context.setOutput(Output::NoseLight, false);
     waiting_ = false;
     return licked ? Result::Licked : Result::Expired;

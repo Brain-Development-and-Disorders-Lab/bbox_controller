@@ -11,6 +11,7 @@ void Stage03Trial::fail(TrialContext& context) {
 void Stage03Trial::begin(TrialContext& context) {
     cue_ = Cue::random(context, false);
     cue_.show(context);
+    context.setCorrectChoice(cue_.correctChoice());
     context.enterState("response");
     cueAt_ = context.goCue();
     timer_.start(limit(context.parameters().reaction_window_ms));

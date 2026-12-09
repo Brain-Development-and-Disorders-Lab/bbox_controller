@@ -12,6 +12,7 @@ void Stage04Trial::begin(TrialContext& context) {
     // Same- or opposite-hemisphere cue, with the other hemisphere's grating on the other display
     cue_ = Cue::random(context, true);
     cue_.showWithOther(context);
+    context.setCorrectChoice(cue_.correctChoice());
     context.enterState("response");
     cueAt_ = context.goCue();
     timer_.start(limit(context.parameters().reaction_window_ms));

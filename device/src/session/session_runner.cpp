@@ -8,7 +8,7 @@ SessionRunner::SessionRunner(Gpio& gpio, DisplayManager& displays, std::filesyst
     : displays_(displays),
       dataRoot_(std::move(dataRoot)),
       reporter_(std::move(reporter)),
-      context_(gpio, displays, statistics_) {}
+      context_(gpio, displays, statistics_, reporter_) {}
 
 bool SessionRunner::start(Protocol protocol, std::string subject, const DisplaySettings& displaySettings) {
     if (subject.empty()) {
@@ -43,6 +43,7 @@ bool SessionRunner::start(Protocol protocol, std::string subject, const DisplayS
     protocol_ = std::move(protocol);
     subject_ = std::move(subject);
     statistics_ = {};
+    trialRecords_.clear();
     state_ = SessionState::Running;
     startedAt_ = Clock::now();
     itemIndex_ = 0;
@@ -114,6 +115,12 @@ void SessionRunner::publishState() const {
     });
 }
 
+void SessionRunner::publishTrialRecords() const {
+    for (const nlohmann::json& message : trialRecords_) {
+        reporter_(message);
+    }
+}
+
 void SessionRunner::startTrial() {
     const TimelineItem& item = protocol_->items[itemIndex_];
     trial_ = createTrial(item);
@@ -139,6 +146,9 @@ bool SessionRunner::finishTrial() {
         spdlog::error("[Storage] Unable to record trial {}: {}", record.trialNum, error.what());
         written = false;
     }
+
+    trialRecords_.push_back({{"type", "trial_record"}, {"trial", trialsTableRow(record)}});
+    reporter_(trialRecords_.back());
 
     const auto code = [](std::optional<int> value) { return value ? std::to_string(*value) : "NaN"; };
     spdlog::info("[Session] Trial {} finished after {:.3f}s, choice: {}, feedback: {}", record.trialNum,

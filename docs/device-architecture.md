@@ -20,7 +20,7 @@ Overview of the device application in `device/src/` for maintainers. The source 
 2. Reads input edges with `Gpio::poll()`.
 3. Handles every command received since the last iteration. A message that fails validation is logged as `[Networking] Invalid message for command "<command>": <reason>` and dropped.
 4. Updates hardware tests, then the active session, then any data sync.
-5. Sends `device_info` and `session_state` if the number of connections changed.
+5. Sends `device_info`, `session_state`, and the session's `trial_record` messages if the number of connections changed.
 6. Sends `input_state` if any input or output changed.
 7. Draws every display.
 

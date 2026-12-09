@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <random>
 #include <string>
@@ -22,10 +23,17 @@
 // - Input changes at their first edge, from the kernel's timestamps (see `Gpio` and `Debouncer`)
 // - Output changes when the pin was set, including a pulse ending between frames
 // - Stimuli when the frame showing them was presented, see `DisplayManager::presentedAt()`
+//
+// Stimulus request times (`stimOnTrigger_times`, `stimOffTrigger_times`) are the times of the `showGrating()` and
+// `clearDisplays()` calls. Each recorded input change is also sent to the `Reporter` as an `input_event` message.
 class TrialContext {
 public:
+    // Sends `input_event` messages to the dashboard
+    using Reporter = std::function<void(const nlohmann::json& message)>;
+
     /// @param statistics The session's totals, updated as inputs, rewards, and trials are recorded
-    TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics);
+    /// @param reporter Receives an `input_event` message for each input change recorded
+    TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics, Reporter reporter);
 
     TrialContext(const TrialContext&) = delete;
     TrialContext& operator=(const TrialContext&) = delete;
@@ -46,10 +54,11 @@ public:
 
     // ----- Displays -----
 
-    /// Shows a grating, the first stimulus shown sets `stimOn_times`
+    /// Shows a grating. The first grating sets `stimOnTrigger_times` and `stimOn_times`, and the first on each display
+    /// sets `contrastLeft` or `contrastRight`.
     /// @throws std::invalid_argument if the grating is invalid, see `validate()`
     void showGrating(DisplaySide side, const Grating& grating);
-    /// Clears the gratings, the first clear after a stimulus sets `stimOff_times`
+    /// Clears the gratings, the first clear after a grating sets `stimOffTrigger_times` and `stimOff_times`
     void clearDisplays(DisplaySide side = DisplaySide::Both);
 
     // ----- Task events, recorded with IBL's trials definitions -----
@@ -62,8 +71,16 @@ public:
     /// The subject's response (`response_times`, and `choice` if given), only the first response is kept
     /// @param time When the response happened, e.g. from `pressedAt()`
     void respond(Clock::time_point time, std::optional<Choice> choice = std::nullopt);
+    /// The cue shown, its display and hemisphere (`cueSide`, `cueHemisphere`)
+    /// @param hemisphere "same" or "opposite"
+    void recordCue(DisplaySide side, const std::string& hemisphere);
+    /// The only lever press rewarded (`correctChoice`), not set when any response is rewarded
+    void setCorrectChoice(Choice choice);
     /// Opens the water valve for the trial's `water_reward_ms`
     void deliverWater();
+    /// The lick that collected the reward (`rewardLick_times`), only the first is kept
+    /// @param time When the lick began, from `pressedAt()`
+    void rewardLick(Clock::time_point time);
     /// Positive feedback for a correct response (`feedback_times`, `feedbackType` 1)
     void rewardFeedback();
     /// Negative feedback for an incorrect or missing response (`feedback_times`, `feedbackType` -1)
@@ -113,6 +130,9 @@ private:
     double trialTime(Clock::time_point time = Clock::now()) const;
     /// Records the output changes logged by `Gpio` since the last call as events
     void recordOutputs();
+    /// Sends an `input_event` message for an input change
+    /// @param event The event's name in the record, e.g. "nose_poke_on"
+    void reportInput(const std::string& event, Clock::time_point time) const;
     /// Adds a stimulus event with its request time and display, its presentation time is set by `recordPresented()`
     void recordStimulus(DisplaySide side, nlohmann::json stimulus);
     /// Sets the time of each stimulus presented since it was requested, and the stimulus on and off times
@@ -121,6 +141,7 @@ private:
     Gpio& gpio_;
     DisplayManager& displays_;
     Statistics& statistics_;
+    Reporter reporter_;
     std::mt19937 random_{std::random_device{}()};
 
     const TimelineItem* item_ = nullptr;

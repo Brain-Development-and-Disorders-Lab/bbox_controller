@@ -61,6 +61,15 @@ namespace {
         record.feedbackType = Feedback::Reward;
         record.rewardValveTime = 0.1;
         record.leftLeverPresses = 1;
+        record.stimOnTriggerTime = 1.9;
+        record.contrastLeft = 1.0;
+        record.cueSide = "left";
+        record.cueHemisphere = "same";
+        record.correctChoice = Choice::Left;
+        record.valveOpenTime = 2.3;
+        record.rewardLickTime = 3.0;
+        record.nosePokes = 2;
+        record.lickTimes = {0.5, 3.0};
         record.states = {{"iti", {0.0, 1.0}}, {"response", {1.0, 1.25}}};
         return record;
     }
@@ -107,13 +116,23 @@ TEST_CASE("SessionWriter writes each trial to the trials table and task data") {
     SUBCASE("Trials table") {
         const auto table = lines(session / "alf/_ibl_trials.table.csv");
         REQUIRE(table.size() == 3);
-        CHECK(table[0].rfind("intervals_0,intervals_1,", 0) == 0);
+        CHECK(table[0] ==
+              "intervals_0,intervals_1,stimOnTrigger_times,stimOn_times,stimOffTrigger_times,stimOff_times,goCue_times,"
+              "response_times,choice,feedback_times,feedbackType,rewardVolume,contrastLeft,contrastRight,trialNum,"
+              "timelineItem,itemRepetition,trialType,stage,cueSide,cueHemisphere,correctChoice,valveOpen_times,"
+              "rewardLick_times,rewardValveTime,nosePokes,leftLeverPresses,rightLeverPresses,interrupted");
         CHECK(table[1] ==
-              "1.000000,4.500000,NaN,NaN,2.000000,2.250000,-1,2.250000,1,NaN,0,\"stage_1_1\",0,\"training\",1,"
-              "0.100000,0,1,0,0");
-        // Intervals have no choice, feedback, or stage
+              "1.000000,4.500000,1.900000,NaN,NaN,NaN,2.000000,2.250000,-1,2.250000,1,NaN,1.000000,NaN,0,"
+              "\"stage_1_1\",0,\"training\",1,\"left\",\"same\",-1,2.300000,3.000000,0.100000,2,1,0,0");
+        // Intervals have no choice, feedback, stage, or cue
         CHECK(table[2] ==
-              "4.500000,6.500000,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,1,\"interval_1\",0,\"interval\",NaN,0.000000,0,0,0,0");
+              "4.500000,6.500000,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,1,\"interval_1\",0,\"interval\","
+              "NaN,NaN,NaN,NaN,NaN,NaN,0.000000,0,0,0,0");
+    }
+
+    SUBCASE("Licks table") {
+        const auto table = lines(session / "alf/_ibl_licks.table.csv");
+        CHECK(table == std::vector<std::string>{"times,trialNum", "0.500000,0", "3.000000,0"});
     }
 
     SUBCASE("Task data") {
@@ -125,11 +144,16 @@ TEST_CASE("SessionWriter writes each trial to the trials table and task data") {
         CHECK(trial["trial_correct"] == true);
         CHECK(trial["response_time"].get<double>() == doctest::Approx(0.25));
         CHECK(trial["behavior_data"]["States timestamps"]["response"] == nlohmann::json{{1.0, 1.25}});
+        CHECK(trial["cue_side"] == "left");
+        CHECK(trial["cue_hemisphere"] == "same");
+        CHECK(trial["correct_choice"] == -1);
 
         const auto pause = nlohmann::json::parse(taskData[1]);
         CHECK(pause["response_side"].is_null());
         CHECK(pause["trial_correct"].is_null());
         CHECK(pause["stage"].is_null());
+        CHECK(pause["cue_side"].is_null());
+        CHECK(pause["correct_choice"].is_null());
     }
 
     writer.close(SessionState::Stopped, {});

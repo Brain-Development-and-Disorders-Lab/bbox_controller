@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -19,10 +20,10 @@
 
 // Runs a session of a task protocol from the main loop, stepping through its timeline, running each item `repeat`
 // times and starting over at the end if the timeline loops. The session completes at the end of the timeline or when
-// the session duration has passed. Every trial is recorded with `SessionWriter`.
+// the session duration has passed. Every trial is recorded with `SessionWriter` and sent as a `trial_record` message.
 class SessionRunner {
 public:
-    // Sends `session_state` messages to the dashboard
+    // Sends `session_state`, `trial_record`, and `input_event` messages to the dashboard
     using Reporter = std::function<void(const nlohmann::json& message)>;
 
     /// @param dataRoot Where sessions are recorded, see `Storage`
@@ -39,6 +40,9 @@ public:
 
     /// Sends the current `session_state`, e.g. to a newly connected dashboard
     void publishState() const;
+    /// Sends a `trial_record` for every trial of the current or last session. Used when a dashboard connects. All
+    /// connected dashboards receive the messages.
+    void publishTrialRecords() const;
 
     bool running() const { return state_ == SessionState::Running; }
 
@@ -48,7 +52,7 @@ public:
 private:
     /// Creates and begins the trial for the current timeline item and repetition
     void startTrial();
-    /// Records the active trial
+    /// Records the active trial, then sends and keeps its `trial_record` message
     /// @return False if it could not be written to the session files
     bool finishTrial();
     /// Moves to the next repetition or item, looping or completing at the end of the timeline
@@ -76,4 +80,6 @@ private:
     int repetition_ = 0;
     int trialNum_ = 0;
     std::unique_ptr<Trial> trial_;
+    // The `trial_record` messages of the current or last session, cleared when a session starts
+    std::vector<nlohmann::json> trialRecords_;
 };

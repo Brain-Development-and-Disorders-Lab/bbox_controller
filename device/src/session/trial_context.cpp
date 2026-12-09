@@ -27,8 +27,8 @@ namespace {
     }
 }
 
-TrialContext::TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics)
-    : gpio_(gpio), displays_(displays), statistics_(statistics) {}
+TrialContext::TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics, Reporter reporter)
+    : gpio_(gpio), displays_(displays), statistics_(statistics), reporter_(std::move(reporter)) {}
 
 std::optional<Clock::time_point> TrialContext::pressedAt(Input input) const {
     return pressedAt_[index(input)];
@@ -53,11 +53,23 @@ bool TrialContext::pulsing(Output output) const {
 void TrialContext::showGrating(DisplaySide side, const Grating& grating) {
     validate(grating);
     displays_.showGrating(side, grating);
+    if (!record_.stimOnTriggerTime) {
+        record_.stimOnTriggerTime = sessionTime();
+    }
+    if (side != DisplaySide::Right && !record_.contrastLeft) {
+        record_.contrastLeft = grating.contrast;
+    }
+    if (side != DisplaySide::Left && !record_.contrastRight) {
+        record_.contrastRight = grating.contrast;
+    }
     recordStimulus(side, {{"action", "grating"}, {"grating", grating}});
 }
 
 void TrialContext::clearDisplays(DisplaySide side) {
     displays_.clearStimuli(side);
+    if (record_.stimOnTriggerTime && !record_.stimOffTriggerTime) {
+        record_.stimOffTriggerTime = sessionTime();
+    }
     recordStimulus(side, {{"action", "clear"}});
 }
 
@@ -85,10 +97,25 @@ void TrialContext::respond(Clock::time_point time, std::optional<Choice> choice)
     }
 }
 
+void TrialContext::recordCue(DisplaySide side, const std::string& hemisphere) {
+    record_.cueSide = sideName(side);
+    record_.cueHemisphere = hemisphere;
+}
+
+void TrialContext::setCorrectChoice(Choice choice) {
+    record_.correctChoice = choice;
+}
+
 void TrialContext::deliverWater() {
     pulse(Output::WaterValve, Milliseconds(parameters().water_reward_ms));
     statistics_.n_rewards++;
     record_.rewardValveTime += parameters().water_reward_ms / 1000.0;
+}
+
+void TrialContext::rewardLick(Clock::time_point time) {
+    if (!record_.rewardLickTime) {
+        record_.rewardLickTime = sessionTime(time);
+    }
 }
 
 void TrialContext::rewardFeedback() {
@@ -152,8 +179,9 @@ void TrialContext::sample() {
         }
 
         const size_t i = index(change.input);
-        record_.events[std::string(kInputNames[i]) + (change.active ? "_on" : "_off")].push_back(
-            trialTime(change.time));
+        const std::string event = std::string(kInputNames[i]) + (change.active ? "_on" : "_off");
+        record_.events[event].push_back(trialTime(change.time));
+        reportInput(event, change.time);
         if (!change.active) {
             continue;
         }
@@ -166,6 +194,7 @@ void TrialContext::sample() {
             case Input::NosePoke:
                 statistics_.n_nose_pokes++;
                 record_.nosePokes++;
+                record_.lickTimes.push_back(sessionTime(change.time));
                 break;
             case Input::LeftLever:
                 statistics_.n_left_lever_presses++;
@@ -192,6 +221,9 @@ TrialRecord TrialContext::finish() {
     closeState(trialTime());
     record_.endTime = sessionTime();
     record_.interrupted = !completed_;
+    if (record_.stimOnTriggerTime && !record_.stimOffTriggerTime) {
+        record_.stimOffTriggerTime = record_.endTime;
+    }
     if (record_.stimOnTime && !record_.stimOffTime) {
         record_.stimOffTime = record_.endTime;
     }
@@ -227,9 +259,23 @@ double TrialContext::trialTime(Clock::time_point time) const {
 
 void TrialContext::recordOutputs() {
     for (const OutputChange& change : gpio_.takeOutputChanges()) {
+        if (change.output == Output::WaterValve && change.on && !record_.valveOpenTime) {
+            record_.valveOpenTime = sessionTime(change.time);
+        }
         const size_t i = index(change.output);
         record_.events[std::string(kOutputNames[i]) + (change.on ? "_on" : "_off")].push_back(trialTime(change.time));
     }
+}
+
+void TrialContext::reportInput(const std::string& event, Clock::time_point time) const {
+    const bool inState = !record_.states.empty() && std::isnan(record_.states.back().second[1]);
+    reporter_({
+        {"type", "input_event"},
+        {"event", event},
+        {"time", sessionTime(time)},
+        {"trial_num", record_.trialNum},
+        {"state", inState ? nlohmann::json(record_.states.back().first) : nlohmann::json(nullptr)},
+    });
 }
 
 void TrialContext::recordStimulus(DisplaySide side, nlohmann::json stimulus) {

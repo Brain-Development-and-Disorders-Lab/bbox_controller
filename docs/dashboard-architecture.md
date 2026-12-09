@@ -25,6 +25,8 @@ Commands from the renderer use `ipcRenderer.send` (connect, disconnect, device c
 | `device-input-state` | `input_state` |
 | `device-session-state` | `session_state`, with `received_at` added on arrival |
 
+`main.js` validates `trial_record` and `input_event` messages and does not forward them to the renderer.
+
 The full API is typed as `DashboardAPI` in `types/index.d.ts`.
 
 ## Interface

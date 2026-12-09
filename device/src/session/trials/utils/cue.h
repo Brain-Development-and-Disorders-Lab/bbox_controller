@@ -13,11 +13,11 @@ struct Cue {
     /// A cue on a random display, same-hemisphere or, if `includeOpposite`, either hemisphere with equal probability
     static Cue random(TrialContext& context, bool includeOpposite);
 
-    /// Shows the cue's grating on its display
+    /// Shows the cue's grating on its display and records the cue
     void show(TrialContext& context) const;
 
-    /// Shows the cue's grating on its display and the other hemisphere's grating on the other display, so the vertical
-    /// bars are on the correct lever's side
+    /// Shows the cue's grating on its display and the other hemisphere's grating on the other display. The vertical bars
+    /// are on the correct lever's side.
     void showWithOther(TrialContext& context) const;
 
     /// The lever press rewarded for this cue

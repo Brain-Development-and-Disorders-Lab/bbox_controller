@@ -198,14 +198,15 @@ void Application::handleMessage(const nlohmann::json& message) {
 }
 
 void Application::syncClients() {
-    // New dashboards are sent the device info, the session state, and the input state. Between connections, the input
-    // state is sent only when it changes.
+    // New dashboards are sent the device info, the session state, the session's trial records, and the input state.
+    // Between connections, the input state is sent only when it changes.
     const int connectionCount = server_.connectionCount();
     if (connectionCount != lastConnectionCount_) {
         lastConnectionCount_ = connectionCount;
         lastInputState_.reset();
         server_.broadcast(deviceInfo());
         session_.publishState();
+        session_.publishTrialRecords();
     }
 
     const int clientCount = server_.clientCount();

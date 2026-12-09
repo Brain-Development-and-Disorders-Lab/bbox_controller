@@ -5,6 +5,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include "logging.h"
+
 namespace {
     constexpr std::chrono::seconds kInputTestTimeout{10};
 
@@ -146,7 +148,7 @@ void TestRunner::finish(const std::string& test, bool passed) {
     active_.erase(it);
 
     if (passed) {
-        spdlog::info("[Test] {} passed", test);
+        logSuccess("[Test] {} passed", test);
     } else {
         spdlog::warn("[Test] {} failed", test);
     }

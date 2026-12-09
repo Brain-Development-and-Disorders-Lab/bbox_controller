@@ -2,6 +2,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include "logging.h"
+
 SessionRunner::SessionRunner(Gpio& gpio, DisplayManager& displays, std::filesystem::path dataRoot, Reporter reporter)
     : displays_(displays),
       dataRoot_(std::move(dataRoot)),
@@ -155,7 +157,7 @@ void SessionRunner::advance() {
     repetition_ = 0;
     if (++itemIndex_ >= protocol_->items.size()) {
         if (!protocol_->loop) {
-            spdlog::info("[Session] Completed \"{}\"", protocol_->name);
+            logSuccess("[Session] Completed \"{}\"", protocol_->name);
             finish(SessionState::Completed);
             return;
         }

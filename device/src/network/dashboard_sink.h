@@ -10,6 +10,8 @@
 #include <nlohmann/json.hpp>
 #include <spdlog/sinks/base_sink.h>
 
+#include "logging.h"
+
 // spdlog sink that forwards log messages to connected dashboards as JSON messages:
 //   { "type": "log", "level": "info", "timestamp": <ms since epoch>, "message": "..." }
 // Recent messages are kept and replayed to each dashboard when it connects
@@ -36,10 +38,11 @@ public:
 protected:
     void sink_it_(const spdlog::details::log_msg& msg) override {
         const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(msg.time.time_since_epoch());
-        const auto level = spdlog::level::to_string_view(msg.level);
+        const auto levelName = spdlog::level::to_string_view(msg.level);
+        const std::string level = msg.logger_name == kSuccessLoggerName ? "success" : std::string(levelName.data(), levelName.size());
         const nlohmann::json record = {
             {"type", "log"},
-            {"level", std::string(level.data(), level.size())},
+            {"level", level},
             {"timestamp", timestamp.count()},
             {"message", std::string(msg.payload.data(), msg.payload.size())},
         };

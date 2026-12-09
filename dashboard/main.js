@@ -48,7 +48,7 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("log"),
-    level: z.enum(["trace", "debug", "info", "warning", "error", "critical"]),
+    level: z.enum(["trace", "debug", "info", "success", "warning", "error", "critical"]),
     timestamp: z.number(),
     message: z.string(),
   }),

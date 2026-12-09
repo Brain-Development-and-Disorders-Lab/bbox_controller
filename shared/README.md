@@ -41,7 +41,7 @@ Output tests pass when their duration ends. Sending a test command while that te
 | Type | Fields | Description |
 | --- | --- | --- |
 | `device_info` | `name`, `version`, `simulated`, `hostname`, `os`, `started_at`, `storage_free_bytes` | Sent when a dashboard connects. `name` is the device's name, also its Wi-Fi access point's SSID on the Pi. `started_at` is milliseconds since the Unix epoch. `storage_free_bytes` is the free space on the data drive at connection time, or -1 if it cannot be read. |
-| `log` | `level`, `timestamp`, `message` | A device log message. `level` is `trace`, `debug`, `info`, `warning`, `error`, or `critical`, and `timestamp` is milliseconds since the Unix epoch. |
+| `log` | `level`, `timestamp`, `message` | A device log message. `level` is `trace`, `debug`, `info`, `success`, `warning`, `error`, or `critical`, and `timestamp` is milliseconds since the Unix epoch. |
 | `test_state` | `test`, `state` | A hardware test changed state. `state` is `running`, `passed`, or `failed`. |
 | `input_state` | `state` | The state of every input and output, as an object of booleans keyed `left_lever`, `right_lever`, `nose_poke`, `left_lever_light`, `right_lever_light`, `nose_light`, and `water_valve`. Sent when any of them changes. |
 | `session_state` | `state`, `protocol_name`, `subject`, `session_path`, `session_elapsed_ms`, `trial`, `statistics` | The session's progress. Sent when a trial starts, when statistics change, and when the session ends. See below. |
@@ -86,7 +86,7 @@ A protocol file is a JSON object describing a session. The dashboard creates and
 
 | Parameter | Description |
 | --- | --- |
-| `iti_minimum_ms`, `iti_maximum_ms` | Range of the inter-trial interval |
+| `iti_minimum_ms`, `iti_maximum_ms` | Range of `interval` item durations |
 | `response_limit_ms` | Time allowed to respond |
 | `cue_minimum_ms`, `cue_maximum_ms` | Range of the cue duration |
 | `hold_minimum_ms`, `hold_maximum_ms` | Range of the hold duration |
@@ -101,5 +101,5 @@ Every item has an `id`, unique within the protocol, an optional `description`, a
 
 | `type` | Additional fields | Description |
 | --- | --- | --- |
-| `training` | `stage` (1 to 6), `parameters` (optional) | One trial of a training stage. `parameters` overrides any of the protocol's parameters for this item. |
+| `training` | `stage` (1 to 6), `parameters` (optional) | One trial of a training stage. `parameters` overrides any of the protocol's parameters except `iti_minimum_ms` and `iti_maximum_ms` for this item. |
 | `interval` | `duration_ms` | A pause with all outputs off and blank displays |

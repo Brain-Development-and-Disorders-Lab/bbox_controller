@@ -56,7 +56,7 @@ export type DeviceUpdate = {
 
 export type DeviceLog = {
   id: Device["id"];
-  level: "trace" | "debug" | "info" | "warning" | "error" | "critical";
+  level: "trace" | "debug" | "info" | "success" | "warning" | "error" | "critical";
   timestamp: number;
   message: string;
 };
@@ -139,10 +139,13 @@ type TimelineItemBase = {
   repeat: number;
 };
 
+// The ITI parameters apply only to interval items
+export type TrainingParameters = Omit<ProtocolParameters, "iti_minimum_ms" | "iti_maximum_ms">;
+
 export type TrainingTrial = TimelineItemBase & {
   type: "training";
   stage: number;
-  parameters?: Partial<ProtocolParameters>;
+  parameters?: Partial<TrainingParameters>;
 };
 
 export type IntervalTrial = TimelineItemBase & {
@@ -251,13 +254,21 @@ export type ErrorCalloutProps = {
 
 export type ProtocolTimelineProps = {
   items: TimelineItem[];
+  // Warning messages for each item, by index
+  warnings?: string[][];
   selectedIndex?: number;
   onSelect?: (index: number) => void;
 };
 
-export type ProtocolParameterListProps = {
-  parameters: ProtocolParameters;
-  onChange?: (key: keyof ProtocolParameters, value: number) => void;
+// With `defaults`, unset parameters show the default as a placeholder and clearing an input passes `undefined`
+export type ProtocolParameterListProps<K extends keyof ProtocolParameters = keyof ProtocolParameters> = {
+  parameters: Partial<Pick<ProtocolParameters, K>>;
+  // Parameters shown, all if not given
+  keys?: K[];
+  defaults?: ProtocolParameters;
+  warnings?: Partial<Record<K, string>>;
+  disabled?: boolean;
+  onChange?: (key: K, value: number | undefined) => void;
 };
 
 // Adds a new device unless `device` is given

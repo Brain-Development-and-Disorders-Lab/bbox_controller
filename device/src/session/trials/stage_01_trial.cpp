@@ -1,6 +1,6 @@
 #include "session/trials/stage_01_trial.h"
 
-#include "session/trials/cue.h"
+#include "session/trials/utils/cue.h"
 
 void Stage01Trial::begin(TrialContext& context) {
     Cue::random(context, false).show(context);

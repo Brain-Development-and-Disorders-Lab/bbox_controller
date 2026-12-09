@@ -1,4 +1,4 @@
-#include "session/trials/reward_retrieval.h"
+#include "session/trials/utils/reward_retrieval.h"
 
 void RewardRetrieval::start(TrialContext& context, std::optional<Milliseconds> limit) {
     context.setOutput(Output::NoseLight, true);

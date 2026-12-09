@@ -7,35 +7,22 @@ The implemented trials and their behavior are listed in [Sessions and Trials](..
 | File | Contents |
 | --- | --- |
 | `interval_trial.{h,cpp}` | `IntervalTrial`, the `interval` timeline item |
-| `stage_01_trial.{h,cpp}` | `Stage01Trial`, training stage 1 |
-| `stage_02_trial.h`, `stage_03_trial.h`, `stage_04_trial.h` | Training stages 2 to 4, each a `LeverTrial` with its rewarded levers and cues |
-| `lever_trial.{h,cpp}` | `LeverTrial`, the lever task shared by stages 2 to 4 |
-| `cue.{h,cpp}` | `Cue`, the grating shown at onset and the lever it rewards |
-| `reward_retrieval.{h,cpp}` | `RewardRetrieval`, the port light and water delivery that end at a lick |
+| `stage_0X_trial.{h,cpp}` | `Stage0XTrial`, training stage X, for stages 1 to 4 |
+| `utils/cue.{h,cpp}` | `Cue`, the grating shown at onset and the lever it rewards |
+| `utils/reward_retrieval.{h,cpp}` | `RewardRetrieval`, the port light and water delivery that end at a lick |
+| `utils/lever_press.{h,cpp}` | `leverPressSince()`, the lever press made after the cue |
+
+Each stage is a `Trial` subclass with its own `begin()` and `update()`, built from the utilities in `utils/`.
 
 ## How a Trial Runs
 
 `SessionRunner` creates a new trial object for every repetition of a timeline item, so member variables start fresh each trial. The sequence of calls is described in [Trial Cycle](../../../../docs/sessions-and-trials.md#trial-cycle).
 
-`update()` runs once per display frame and returns without waiting or sleeping. `Timer` provides time-based checks, and an empty duration never expires. A trial is written as a state machine: an `enum class Phase` member, a `Timer`, and a `switch` in `update()`, as in `LeverTrial`.
+`update()` runs once per display frame and returns without waiting or sleeping. `Timer` provides time-based checks, and an empty duration never expires. A trial is written as a state machine: an `enum class Phase` member, a `Timer`, and a `switch` in `update()`, as in `Stage03Trial`.
 
 ## Adding a Training Stage
 
-1. A stage that is a variation of the lever task is a `LeverTrial` subclass in `stage_0X_trial.h`:
-
-   ```cpp
-   #pragma once
-
-   #include "session/trials/lever_trial.h"
-
-   // Training stage 0X: <one-line description of the task>
-   class Stage0XTrial final : public LeverTrial {
-   public:
-       Stage0XTrial() : LeverTrial(RewardedLever::Correct, Cues::EitherHemisphere) {}
-   };
-   ```
-
-   Another task is a `Trial` subclass with its own `begin()` and `update()` in `stage_0X_trial.{h,cpp}`, as `Stage01Trial` is. `Cue` and `RewardRetrieval` provide the cue and the reward.
+1. Create `stage_0X_trial.h` and `stage_0X_trial.cpp` with a `Stage0XTrial` class that overrides `begin()` and `update()`. The closest existing stage is the starting point, and `utils/` provides the cue, lever press, and reward.
 
 2. Register the stage in `kStages` in [../trial.cpp](../trial.cpp):
 
@@ -68,7 +55,7 @@ The implemented trials and their behavior are listed in [Sessions and Trials](..
 * Task events: `enterState()`, `goCue()`, `respond()`, `deliverWater()`, `rewardFeedback()`, `errorFeedback()`
 * Timing: `parameters()`, `item()`, `elapsed()`, `coinFlip()`, `complete()`
 
-A change is accepted one [debounce](../../../../docs/device-architecture.md#input-debounce) period after its last edge, so a press that began just before the go cue can be seen after it. Compare `pressedAt()` with the time `goCue()` returned to ignore such presses, as `LeverTrial` does.
+A change is accepted one [debounce](../../../../docs/device-architecture.md#input-debounce) period after its last edge, so a press that began just before the go cue can be seen after it. Compare `pressedAt()` with the time `goCue()` returned to ignore such presses, as `leverPressSince()` does.
 
 The protocol parameters are listed in [shared/README.md](../../../../shared/README.md#parameters) and defined in `Parameters` in [../protocol.h](../protocol.h). A trial reads only the parameters that apply to its task. `limit()` converts a limit parameter to a `Timer` duration. Adding a parameter requires changes in both applications: `Parameters` and its `NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE` line in `protocol.h`, and the parameter definitions in `dashboard/src/lib/protocol.ts` and `ProtocolParameters` in `dashboard/types/index.d.ts`.
 

@@ -9,7 +9,7 @@
 // `update()` is called every frame to check inputs and timers, and the trial calls `context.complete()` when it is
 // done. Calling `context.enterState()` on each change of state, and the task event functions (`goCue()`, `respond()`,
 // `deliverWater()`, `rewardFeedback()`, `errorFeedback()`) as they happen, fills in the trial's data.
-// See `trials/lever_trial.cpp` for an example.
+// See `trials/stage_03_trial.cpp` for an example.
 class Trial {
 public:
     virtual ~Trial() = default;

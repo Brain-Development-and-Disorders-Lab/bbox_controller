@@ -1,4 +1,4 @@
-#include "session/trials/cue.h"
+#include "session/trials/utils/cue.h"
 
 Cue Cue::random(TrialContext& context, bool includeOpposite) {
     Cue cue;

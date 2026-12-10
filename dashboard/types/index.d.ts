@@ -116,7 +116,13 @@ export type TrialRow = {
   response_times: number | null;
   // 1 for reward, -1 for error, `null` when no feedback was given
   feedbackType: number | null;
+  // -1 for left, 1 for right, 0 for no-go, `null` when the trial has no choice
+  choice: number | null;
   cueSide: "left" | "right" | null;
+  // Seconds the water valve was opened for rewards in the trial, 0 if none
+  rewardValveTime: number;
+  // The session ended before the trial completed
+  interrupted: boolean;
 };
 
 // A finished trial. `events` are seconds from the trial's start, keyed by event name such as `nose_poke_on`.
@@ -273,7 +279,7 @@ export type StatisticsDialogProps = {
   records: TrialRecord[];
   // The session's folder relative to the data root, e.g. `Subjects/M001/2026-10-20/001`
   sessionPath: string;
-  // *Save Plot* is enabled while false
+  // Shown as Running or Stopped above the plots
   isSessionRunning: boolean;
   onClose: () => void;
 };

@@ -91,7 +91,10 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
       stimOn_times: z.number().nullable(),
       response_times: z.number().nullable(),
       feedbackType: z.number().nullable(),
+      choice: z.number().nullable(),
       cueSide: z.enum(["left", "right"]).nullable(),
+      rewardValveTime: z.number(),
+      interrupted: z.boolean(),
     }),
     // Seconds from the trial's start, keyed by event name
     events: z.record(z.string(), z.array(z.number())),

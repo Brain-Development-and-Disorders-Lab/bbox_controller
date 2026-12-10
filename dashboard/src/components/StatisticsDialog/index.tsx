@@ -1,18 +1,40 @@
 // React
-import { ReactNode, useMemo, useRef } from "react";
+import { ReactNode, useMemo, useRef, useState } from "react";
 
 // Blueprint components
-import { Button, Card, Colors, Dialog, DialogBody, Icon, Intent, OverlayToaster } from "@blueprintjs/core";
+import { Button, Card, Colors, Dialog, DialogBody, Icon, Intent, OverlayToaster, SegmentedControl } from "@blueprintjs/core";
 
 // Charts
-import { BarElement, CategoryScale, Chart as ChartJS, ChartDataset, ChartOptions, Legend, LinearScale, LineElement, Plugin, PointElement, Tooltip } from "chart.js";
+import { BarElement, CategoryScale, Chart as ChartJS, ChartDataset, ChartOptions, ChartType, Legend, LinearScale, LineElement, Plugin, PointElement, Scale, Tooltip } from "chart.js";
 import { Bar, Scatter } from "react-chartjs-2";
 
 // Custom types
 import { StatisticsDialogProps } from "../../../types";
 
 // Measures
-import { averageAccuracy, averageReactionTime, longestTrial, RasterRow, rasterRows, reactionTimes, runningAccuracy, TrialPoint, trainingTrials } from "../../lib/statistics";
+import {
+  averageAccuracy,
+  averageReactionTime,
+  cumulativeRewards,
+  IntervalBand,
+  intervalBands,
+  longestTrial,
+  Outcome,
+  outcomeCounts,
+  OUTCOMES,
+  RasterRow,
+  rasterRows,
+  rasterTrials,
+  reactionTimes,
+  rewardCount,
+  rollingAccuracy,
+  runningAccuracy,
+  TimePoint,
+  totalRewardValveTime,
+  TrialPoint,
+  trainingTrials,
+  trialRate,
+} from "../../lib/statistics";
 
 ChartJS.register(BarElement, CategoryScale, Legend, LinearScale, LineElement, PointElement, Tooltip);
 
@@ -23,6 +45,37 @@ const CUES = { left: { label: "Left Cue", color: Colors.BLUE3 }, right: { label:
 const RASTER_START_S = -0.5;
 
 const PLOT_HEIGHT = "240px";
+
+// Rolling accuracy is over this many of the latest trials
+const ROLLING_WINDOW = 20;
+const ROLLING_COLOR = Colors.VIOLET3;
+
+const OUTCOME_STYLES: Record<Outcome, { label: string; color: string }> = {
+  correct: { label: "Correct", color: Colors.GREEN3 },
+  wrongChoice: { label: "Wrong Choice", color: Colors.RED3 },
+  noResponse: { label: "No Response", color: Colors.GOLD3 },
+  interrupted: { label: "Interrupted", color: Colors.GRAY3 },
+};
+
+// Trial rate is over this many of the latest minutes
+const RATE_WINDOW_MIN = 5;
+const RATE_COLOR = Colors.INDIGO3;
+const REWARD_COLOR = Colors.TURQUOISE3;
+
+// How many of the latest trials the rasters show
+const RASTER_WINDOWS = ["5", "10", "20", "All"] as const;
+type RasterWindow = (typeof RASTER_WINDOWS)[number];
+const DEFAULT_RASTER_WINDOW: RasterWindow = "10";
+
+// Background of the inter-trial interval in the rasters
+const INTERVAL_COLOR = `${Colors.GRAY4}40`;
+
+declare module "chart.js" {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  interface PluginOptionsByType<TType extends ChartType> {
+    intervalShading?: { bands: IntervalBand[] };
+  }
+}
 
 // Saved images have a white background instead of a transparent one
 const whiteBackground: Plugin = {
@@ -36,7 +89,31 @@ const whiteBackground: Plugin = {
     ctx.restore();
   },
 };
+// Shades each raster row's interval, behind the events
+const intervalShading: Plugin<"scatter"> = {
+  id: "intervalShading",
+  beforeDatasetsDraw: (chart) => {
+    // Chart.js types resolved options as partial. The bands are set whole by `rasterOptions`.
+    const bands = (chart.options.plugins?.intervalShading?.bands ?? []) as IntervalBand[];
+    const { ctx, chartArea, scales } = chart;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
+    ctx.clip();
+    ctx.fillStyle = INTERVAL_COLOR;
+    for (const { trial, start, end } of bands) {
+      const left = scales.x.getPixelForValue(start);
+      const right = scales.x.getPixelForValue(end);
+      const top = scales.y.getPixelForValue(trial - 0.5);
+      const bottom = scales.y.getPixelForValue(trial + 0.5);
+      ctx.fillRect(left, Math.min(top, bottom), right - left, Math.abs(bottom - top));
+    }
+    ctx.restore();
+  },
+};
+
 const PLUGINS = [whiteBackground];
+const RASTER_PLUGINS = [whiteBackground, intervalShading];
 
 // Options shared by every plot
 const baseOptions = (xTitle: string, yTitle: string, x: object, y: object) => ({
@@ -47,6 +124,14 @@ const baseOptions = (xTitle: string, yTitle: string, x: object, y: object) => ({
     y: { title: { display: true, text: yTitle }, ...y },
   },
 });
+
+// A trial axis has a tick at each whole trial only. Chart.js also adds ticks at the axis limits, such as 0.5.
+const TRIAL_AXIS = {
+  ticks: { precision: 0 },
+  afterBuildTicks: (axis: Scale) => {
+    axis.ticks = axis.ticks.filter((tick) => Number.isInteger(tick.value));
+  },
+};
 
 // ----- Trial plots -----
 
@@ -73,8 +158,20 @@ const trialData = (points: TrialPoint[]) => ({
   ],
 });
 
-const trialOptions = (yTitle: string, yMax?: number): ChartOptions<"scatter"> =>
-  baseOptions("Trial", yTitle, { min: 1, ticks: { precision: 0 } }, { min: 0, max: yMax });
+// Half a trial of margin at each end, so the first and last dots are not on the plot's edge
+const trialOptions = (trialCount: number, yTitle: string, yMax?: number): ChartOptions<"scatter"> =>
+  baseOptions("Trial", yTitle, { min: 0.5, max: Math.max(trialCount, 1) + 0.5, ...TRIAL_AXIS }, { min: 0, max: yMax });
+
+// The rolling accuracy line, drawn over the cumulative one
+const rollingDataset = (points: TrialPoint[]): ChartDataset<"scatter"> => ({
+  label: `Last ${ROLLING_WINDOW} Trials`,
+  data: points.map(({ trial, value }) => ({ x: trial, y: value })),
+  showLine: true,
+  borderColor: ROLLING_COLOR,
+  backgroundColor: ROLLING_COLOR,
+  pointRadius: 0,
+  order: 2,
+});
 
 // ----- Average plots -----
 
@@ -90,14 +187,59 @@ const averageOptions = (yTitle: string, yMax?: number): ChartOptions<"bar"> => (
 });
 
 // Options that do not depend on the data
-const ACCURACY_OPTIONS = trialOptions("Accuracy", 1);
 const AVERAGE_ACCURACY_OPTIONS = averageOptions("Accuracy", 1);
-const REACTION_TIME_OPTIONS = trialOptions("Reaction Time (s)");
 const AVERAGE_REACTION_TIME_OPTIONS = averageOptions("Reaction Time (s)");
+
+// ----- Outcome plot -----
+
+// One stacked bar each for every trial, left-cue trials, and right-cue trials
+const outcomeData = (counts: Record<Outcome, number[]>) => ({
+  labels: ["Overall", CUES.left.label, CUES.right.label],
+  datasets: OUTCOMES.map((result) => ({ label: OUTCOME_STYLES[result].label, data: counts[result], backgroundColor: OUTCOME_STYLES[result].color })),
+});
+
+const OUTCOME_OPTIONS: ChartOptions<"bar"> = baseOptions("Cue", "Trials", { stacked: true }, { stacked: true, min: 0, ticks: { precision: 0 } });
+
+// ----- Trial rate and rewards plot -----
+
+const timeData = (rate: TimePoint[], rewards: TimePoint[]) => ({
+  datasets: [
+    {
+      label: `Trials per Minute (last ${RATE_WINDOW_MIN} min)`,
+      data: rate.map(({ minutes, value }) => ({ x: minutes, y: value })),
+      showLine: true,
+      borderColor: RATE_COLOR,
+      backgroundColor: RATE_COLOR,
+      pointRadius: 2,
+      yAxisID: "y",
+    },
+    {
+      label: "Rewards",
+      data: rewards.map(({ minutes, value }) => ({ x: minutes, y: value })),
+      showLine: true,
+      stepped: true,
+      borderColor: REWARD_COLOR,
+      backgroundColor: REWARD_COLOR,
+      pointRadius: 0,
+      yAxisID: "y1",
+    },
+  ],
+});
+
+// Trial rate on the left axis, the running reward count on the right
+const TIME_OPTIONS: ChartOptions<"scatter"> = {
+  animation: false,
+  maintainAspectRatio: false,
+  scales: {
+    x: { title: { display: true, text: "Session Time (min)" }, min: 0 },
+    y: { title: { display: true, text: "Trials per Minute" }, min: 0 },
+    y1: { title: { display: true, text: "Rewards" }, position: "right", min: 0, ticks: { precision: 0 }, grid: { drawOnChartArea: false } },
+  },
+};
 
 // ----- Raster plots -----
 
-// One vertical tick per event, with trial 1 at the top
+// One vertical tick per event, with the earliest shown trial at the top
 const rasterDataset = (label: string, rows: RasterRow[], color: string): ChartDataset<"scatter"> => ({
   label,
   data: rows.flatMap(({ trial, times }) => times.map((time) => ({ x: time, y: trial }))),
@@ -109,10 +251,10 @@ const rasterDataset = (label: string, rows: RasterRow[], color: string): ChartDa
   borderWidth: 2,
 });
 
-// Dashed line at stimulus onset
-const onsetDataset = (trialCount: number): ChartDataset<"scatter"> => ({
+// Dashed line at stimulus onset, across the shown trials
+const onsetDataset = (firstTrial: number, lastTrial: number): ChartDataset<"scatter"> => ({
   label: "Stimulus Onset",
-  data: [{ x: 0, y: 0.5 }, { x: 0, y: trialCount + 0.5 }],
+  data: [{ x: 0, y: firstTrial - 0.5 }, { x: 0, y: lastTrial + 0.5 }],
   showLine: true,
   borderColor: Colors.GRAY1,
   borderDash: [4, 4],
@@ -120,13 +262,23 @@ const onsetDataset = (trialCount: number): ChartDataset<"scatter"> => ({
   pointRadius: 0,
 });
 
-const rasterOptions = (trialCount: number, maxTime: number): ChartOptions<"scatter"> =>
-  baseOptions(
+// Legend entry for the shaded intervals. It has no points.
+const intervalLegendDataset: ChartDataset<"scatter"> = {
+  label: "Inter-trial Interval",
+  data: [],
+  borderColor: INTERVAL_COLOR,
+  backgroundColor: INTERVAL_COLOR,
+};
+
+const rasterOptions = (firstTrial: number, lastTrial: number, maxTime: number, bands: IntervalBand[]): ChartOptions<"scatter"> => ({
+  ...baseOptions(
     "Time from Stimulus Onset (s)",
     "Trial",
     { min: RASTER_START_S, max: Math.max(maxTime, 1) },
-    { reverse: true, min: 0.5, max: Math.max(trialCount, 1) + 0.5, ticks: { precision: 0 } },
-  );
+    { reverse: true, min: firstTrial - 0.5, max: Math.max(lastTrial, firstTrial) + 0.5, ...TRIAL_AXIS },
+  ),
+  plugins: { intervalShading: { bands } },
+});
 
 // ----- Panels -----
 
@@ -135,7 +287,6 @@ type PlotPanelProps = {
   // Saved as `<subject>_<date>_<number>_<fileSuffix>.png`
   fileSuffix: string;
   sessionPath: string;
-  canSave: boolean;
   onSaveError: (message: string) => void;
   children: ReactNode;
 };
@@ -157,42 +308,59 @@ const PlotPanel = (props: PlotPanelProps) => {
       <p style={{ marginBottom: "0px", fontWeight: "bold" }}>{props.title}</p>
       <div ref={plotRef} style={{ position: "relative", height: PLOT_HEIGHT }}>{props.children}</div>
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <Button text={"Save Plot"} icon={"download"} size={"small"} disabled={!props.canSave} onClick={savePlot} />
+        <Button text={"Save Plot"} icon={"download"} size={"small"} onClick={savePlot} />
       </div>
     </Card>
   );
 };
 
 const StatisticsDialog = (props: StatisticsDialogProps) => {
-  // Recomputed when `props.records` changes
+  const [rasterWindow, setRasterWindow] = useState<RasterWindow>(DEFAULT_RASTER_WINDOW);
+
+  // Recomputed when `props.records` or the raster window changes
   const plots = useMemo(() => {
     const trials = trainingTrials(props.records);
     const trialCount = trials.length;
-    const rasterEnd = longestTrial(trials);
+
+    // Rasters show the latest trials only. Rows keep their trial numbers.
+    const allRaster = rasterTrials(props.records);
+    const firstIndex = rasterWindow === "All" ? 0 : Math.max(0, allRaster.length - Number(rasterWindow));
+    const raster = allRaster.slice(firstIndex);
+    const firstTrial = firstIndex + 1;
+    const rows = (event: string) => rasterRows(raster, event).map((row) => ({ ...row, trial: row.trial + firstIndex }));
+    const bands = intervalBands(raster).map((band) => ({ ...band, trial: band.trial + firstIndex }));
+    // Only shown when the timeline has intervals
+    const intervalLegend = bands.length > 0 ? [intervalLegendDataset] : [];
     return {
       trialCount,
-      accuracy: trialData(runningAccuracy(trials)),
+      rewards: rewardCount(props.records),
+      rewardValveTime: totalRewardValveTime(props.records),
+      accuracy: { datasets: [...trialData(runningAccuracy(trials)).datasets, rollingDataset(rollingAccuracy(trials, ROLLING_WINDOW))] },
+      accuracyOptions: trialOptions(trialCount, "Accuracy", 1),
       averageAccuracy: averageData(averageAccuracy(trials)),
       reactionTime: trialData(reactionTimes(trials)),
+      reactionTimeOptions: trialOptions(trialCount, "Reaction Time (s)"),
       averageReactionTime: averageData(averageReactionTime(trials)),
-      lick: { datasets: [rasterDataset("Lick", rasterRows(trials, "nose_poke_on"), Colors.BLACK), onsetDataset(trialCount)] },
+      outcomes: outcomeData(outcomeCounts(trials)),
+      time: timeData(trialRate(trials, RATE_WINDOW_MIN), cumulativeRewards(props.records)),
+      lick: { datasets: [rasterDataset("Lick", rows("nose_poke_on"), Colors.BLACK), onsetDataset(firstTrial, trialCount), ...intervalLegend] },
       lever: {
         datasets: [
-          rasterDataset("Left Lever", rasterRows(trials, "left_lever_on"), CUES.left.color),
-          rasterDataset("Right Lever", rasterRows(trials, "right_lever_on"), CUES.right.color),
-          onsetDataset(trialCount),
+          rasterDataset("Left Lever", rows("left_lever_on"), CUES.left.color),
+          rasterDataset("Right Lever", rows("right_lever_on"), CUES.right.color),
+          onsetDataset(firstTrial, trialCount),
+          ...intervalLegend,
         ],
       },
-      rasterOptions: rasterOptions(trialCount, rasterEnd),
+      rasterOptions: rasterOptions(firstTrial, trialCount, longestTrial(raster), bands),
     };
-  }, [props.records]);
+  }, [props.records, rasterWindow]);
 
   const statusColor = props.isSessionRunning ? Colors.GREEN3 : Colors.RED3;
 
   const toasterRef = useRef<OverlayToaster>(null);
   const panelProps = {
     sessionPath: props.sessionPath,
-    canSave: !props.isSessionRunning,
     onSaveError: (message: string) => toasterRef.current?.show({ message: `Could not save plot: ${message}`, intent: Intent.DANGER, icon: "error", timeout: 6000 }),
   };
 
@@ -201,7 +369,18 @@ const StatisticsDialog = (props: StatisticsDialogProps) => {
       <OverlayToaster ref={toasterRef} position={"bottom-right"} />
       <DialogBody style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
         <div style={{ display: "flex", flexDirection: "row", gap: "16px", alignItems: "center", justifyContent: "space-between" }}>
-          <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Trials: {plots.trialCount}</p>
+          <p style={{ marginBottom: "0px", fontWeight: "bold" }}>
+            Trials: {plots.trialCount} · Rewards: {plots.rewards} · Valve Open: {plots.rewardValveTime.toFixed(2)} s
+          </p>
+          <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center", marginLeft: "auto" }}>
+            <p style={{ marginBottom: "0px" }}>Event plots, latest trials:</p>
+            <SegmentedControl
+              size={"small"}
+              options={RASTER_WINDOWS.map((value) => ({ label: value, value }))}
+              value={rasterWindow}
+              onValueChange={(value) => setRasterWindow(value as RasterWindow)}
+            />
+          </div>
           <div style={{ display: "flex", flexDirection: "row", gap: "6px", alignItems: "center" }}>
             <Icon icon={"offline"} color={statusColor} className={props.isSessionRunning ? "status-pulse" : undefined} />
             <p style={{ marginBottom: "0px", fontWeight: "bold", color: statusColor }}>{props.isSessionRunning ? "Running" : "Stopped"}</p>
@@ -209,22 +388,28 @@ const StatisticsDialog = (props: StatisticsDialogProps) => {
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
           <PlotPanel title={"Accuracy by Trial"} fileSuffix={"accuracy"} {...panelProps}>
-            <Scatter data={plots.accuracy} options={ACCURACY_OPTIONS} plugins={PLUGINS} />
+            <Scatter data={plots.accuracy} options={plots.accuracyOptions} plugins={PLUGINS} />
           </PlotPanel>
           <PlotPanel title={"Averaged Accuracy"} fileSuffix={"accuracy_average"} {...panelProps}>
             <Bar data={plots.averageAccuracy} options={AVERAGE_ACCURACY_OPTIONS} plugins={PLUGINS} />
           </PlotPanel>
           <PlotPanel title={"Reaction Time by Trial"} fileSuffix={"reaction_time"} {...panelProps}>
-            <Scatter data={plots.reactionTime} options={REACTION_TIME_OPTIONS} plugins={PLUGINS} />
+            <Scatter data={plots.reactionTime} options={plots.reactionTimeOptions} plugins={PLUGINS} />
           </PlotPanel>
           <PlotPanel title={"Averaged Reaction Time"} fileSuffix={"reaction_time_average"} {...panelProps}>
             <Bar data={plots.averageReactionTime} options={AVERAGE_REACTION_TIME_OPTIONS} plugins={PLUGINS} />
           </PlotPanel>
+          <PlotPanel title={"Trial Outcomes"} fileSuffix={"outcomes"} {...panelProps}>
+            <Bar data={plots.outcomes} options={OUTCOME_OPTIONS} plugins={PLUGINS} />
+          </PlotPanel>
+          <PlotPanel title={"Trial Rate and Rewards"} fileSuffix={"trial_rate_rewards"} {...panelProps}>
+            <Scatter data={plots.time} options={TIME_OPTIONS} plugins={PLUGINS} />
+          </PlotPanel>
           <PlotPanel title={"Lick Events"} fileSuffix={"lick_raster"} {...panelProps}>
-            <Scatter data={plots.lick} options={plots.rasterOptions} plugins={PLUGINS} />
+            <Scatter data={plots.lick} options={plots.rasterOptions} plugins={RASTER_PLUGINS} />
           </PlotPanel>
           <PlotPanel title={"Lever Press Events"} fileSuffix={"lever_raster"} {...panelProps}>
-            <Scatter data={plots.lever} options={plots.rasterOptions} plugins={PLUGINS} />
+            <Scatter data={plots.lever} options={plots.rasterOptions} plugins={RASTER_PLUGINS} />
           </PlotPanel>
         </div>
       </DialogBody>

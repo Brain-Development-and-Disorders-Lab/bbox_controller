@@ -1,6 +1,6 @@
 # Sessions and Trials
 
-How the device runs a session, in `device/src/session/`. Writing new trials is covered in [device/src/session/trials/README.md](../device/src/session/trials/README.md), the `TrialContext` interface in [trial_context.h](../device/src/session/trial_context.h), protocol parsing in [Protocols](protocols.md), and the files written in [Data](data.md).
+How the device runs a session, in `device/src/session/`. Writing trials is covered in [Trials](../device/src/session/trials/README.md), the `TrialContext` interface in [trial_context.h](../device/src/session/trial_context.h), protocol parsing in [Protocols](protocols.md#device), and the files written in [Data](data.md).
 
 ## Session Lifecycle
 
@@ -8,8 +8,9 @@ How the device runs a session, in `device/src/session/`. Writing new trials is c
 
 1. Rejects an empty subject.
 2. Stops any running session.
-3. Opens the session files. If they cannot be created, the session is rejected.
-4. Resets the statistics, hides the on-screen connection text, and starts the first trial.
+3. Prepares the displays and hides the on-screen connection text. If that fails, the session is rejected.
+4. Opens the session files. If they cannot be created, the session is rejected.
+5. Resets the statistics and starts the first trial.
 
 Each rejection is logged as an error. The device sends no other reply.
 
@@ -18,9 +19,11 @@ The runner steps through the timeline, running each item `repeat` times with a n
 | End state | Cause |
 | --- | --- |
 | `completed` | The last repetition of the last item finished and the timeline does not loop, or `session_duration_min` has passed. At the session duration, the trial in progress is recorded with its end time set to the frame in which the duration passed. |
-| `stopped` | `session_stop`, a new `session_start`, the device shutting down, or a trial that cannot be recorded. The trial in progress is recorded with its end time set to the stop time. |
+| `stopped` | `session_stop`, a new `session_start`, the device shutting down, a trial that cannot be recorded, or an exception thrown by a trial. The trial in progress is recorded with its end time set to the stop time. |
 
 If a trial cannot be written to the session files, for example when the disk is full, the device logs `[Storage] Unable to record trial N`, then `[Session] Stopping "<name>", trials can no longer be recorded`, and stops the session. Trials already written are kept.
+
+If a trial's `begin()` or `update()` throws, the device logs `[Session] Stopping "<name>" after an error in trial N: <message>`, records the trial as interrupted, and stops the session. The device keeps running.
 
 ## Trial Cycle
 

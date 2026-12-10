@@ -49,7 +49,12 @@ bool SessionRunner::start(Protocol protocol, std::string subject, const DisplayS
     itemIndex_ = 0;
     repetition_ = 0;
     trialNum_ = 0;
+    try {
     startTrial();
+    } catch (const std::exception& error) {
+        stopOnError(error);
+        return false;
+    }
     return true;
 }
 
@@ -76,6 +81,7 @@ void SessionRunner::update() {
         return;
     }
 
+    try {
     const Statistics before = statistics_;
     context_.sample();
     trial_->update(context_);
@@ -91,6 +97,17 @@ void SessionRunner::update() {
     } else if (statistics_ != before) {
         publishState();
     }
+    } catch (const std::exception& error) {
+        stopOnError(error);
+    }
+}
+
+void SessionRunner::stopOnError(const std::exception& error) {
+    spdlog::error("[Session] Stopping \"{}\" after an error in trial {}: {}", protocol_->name, trialNum_, error.what());
+    if (trial_) {
+        finishTrial();
+    }
+    finish(SessionState::Stopped);
 }
 
 void SessionRunner::publishState() const {

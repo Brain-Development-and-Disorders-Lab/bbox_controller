@@ -1,5 +1,6 @@
 #pragma once
 
+#include <exception>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -30,7 +31,8 @@ public:
     SessionRunner(Gpio& gpio, DisplayManager& displays, std::filesystem::path dataRoot, Reporter reporter);
 
     /// Starts the display stimuli, recording, and the first trial, stopping any running session first
-    /// @return False if the subject is empty, the displays can't be prepared, or the session can't be recorded
+    /// @return False if the subject is empty, the displays can't be prepared, the session can't be recorded, or the first
+    /// trial throws
     bool start(Protocol protocol, std::string subject, const DisplaySettings& displaySettings);
     /// Ends the session early, recording the interrupted trial
     void stop();
@@ -52,11 +54,13 @@ public:
 private:
     /// Creates and begins the trial for the current timeline item and repetition
     void startTrial();
-    /// Records the active trial, then sends and keeps its `trial_record` message
+    /// Records the active trial, then sends its `trial_record` message and keeps it for `publishTrialRecords()`
     /// @return False if it could not be written to the session files
     bool finishTrial();
     /// Moves to the next repetition or item, looping or completing at the end of the timeline
     void advance();
+    /// Records the active trial as interrupted and stops the session. Used when a trial throws.
+    void stopOnError(const std::exception& error);
     /// Closes the recording and reports the final state
     /// @param state `Completed` or `Stopped`
     void finish(SessionState state);

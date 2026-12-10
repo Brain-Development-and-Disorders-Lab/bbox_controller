@@ -1,16 +1,15 @@
 # Device Architecture
 
-Overview of the device application in `device/src/` for maintainers. The source layout is in [device/README.md](../device/README.md#source-layout). Session running is covered in [Sessions and Trials](sessions-and-trials.md), storage in [Data](data.md), and messages in [shared/README.md](../shared/README.md#messages).
+The device application in `device/src/`. The source layout is in [device/README.md](../device/README.md#source-layout). Session running is in [Sessions and Trials](sessions-and-trials.md), storage in [Data](data.md), and messages in [shared/README.md](../shared/README.md#messages).
 
 ## Components
 
-* `Application` owns every component and runs the main loop. `main.cpp` sets up logging, parses `[--name <name>] [port]`, and on the Pi starts the Wi-Fi access point before creating `Application`.
+* `Application` owns every component and runs the main loop. `main.cpp` sets up logging and parses `[port]` before creating `Application`.
 * `Gpio` is the single interface to the box's three inputs and four outputs. It debounces inputs, pulses outputs, and logs output changes with their times. It owns a `GpioBackend`: `PiGpioBackend` (Pi build, Raspberry Pi 5 only) or `SimulatedGpioBackend` (every other build, driven by `Simulator` from the keyboard). Pin numbers are in `hardware/pins.h`.
 * `DisplayManager` draws up to two displays. The first is `Left` and the second `Right`. Only the first uses VSync. The main loop runs once per refresh of the first display. Between `startStimuli()` and `stopStimuli()` it draws the background and [gratings](stimuli.md), otherwise the device's status.
 * `DeviceServer` runs the WebSocket server and queues incoming messages. `DashboardSink` forwards log records to connected dashboards and keeps the last 200 for replay on connection.
 * `SessionRunner` runs a protocol's timeline. Trials act through `TrialContext`, and `SessionWriter` records them.
 * `TestRunner` runs hardware tests, `DataSync` sends data files.
-* `startAccessPoint()` (Pi build) runs `nmcli` to create the hotspot. On failure the device continues on its existing network.
 
 ## Main Loop
 
@@ -18,10 +17,10 @@ Overview of the device application in `device/src/` for maintainers. The source 
 
 1. Handles SDL events: quit, window close, `Esc`, and the simulator's keys.
 2. Reads input edges with `Gpio::poll()`.
-3. Handles every command received since the last iteration. A message that fails validation is logged as `[Networking] Invalid message for command "<command>": <reason>` and dropped.
+3. Handles every command received since the last iteration. A message that fails validation is logged and dropped (see [Dashboard to Device](../shared/README.md#dashboard-to-device)).
 4. Updates hardware tests, then the active session, then any data sync.
-5. Sends `device_info`, `session_state`, and the session's `trial_record` messages if the number of connections changed.
-6. Sends `input_state` if any input or output changed.
+5. If a dashboard connected since the last iteration, sends `device_info`, `session_state`, and the session's `trial_record` messages. If the number of connected dashboards changed, updates the on-screen connection text.
+6. Sends `input_state` if any input or output changed, and after step 5.
 7. Draws every display.
 
 ## Threads
@@ -55,8 +54,7 @@ Every input uses one debounce period, `kInputDebounce` (10 ms) in `hardware/chan
 * Outputs are switched off on every shutdown path: `Esc`, closing a simulator window, `SIGINT`, `SIGTERM`, `SIGHUP`, and an unhandled error in the main loop (exit code 1). Shutdown stops and records any running session, calls `Gpio::resetOutputs()`, stops the server, and closes the displays. A failure while stopping the session does not skip `resetOutputs()`. `Gpio`'s destructor also switches every output off.
 * `SIGKILL` and crashes cannot be handled. Outputs keep their last value.
 * Every trial start and end switches all outputs off.
-* `Gpio::pulse()` switches an output on, and the pulse thread switches it off at the deadline, timed from the switch-on. The thread waits in steps of at most 1 ms. A pulse ends within about 0.3 ms of its deadline.
+* `Gpio::pulse()` switches an output on, and the pulse thread switches it off at the deadline, timed from the switch-on. The thread waits in steps of at most 1 ms.
 * A failed switch-off, from a pulse or from `Gpio::write()`, is retried every millisecond by the pulse thread until it succeeds. `pulsing()` stays true until then. During destruction, when the thread has stopped, it is retried in place up to 100 times.
 * `kMaxPulse` (10,000 ms) in `hardware/channels.h` is the longest output pulse. It limits hardware test durations (1 to `kMaxPulse` ms) and the protocol's `water_reward_ms`. Longer values are rejected.
-* A device name must be 8 to 32 characters of letters, digits, `_`, or `-`, and a port 1 to 65535. Invalid values exit with code 1.
-* Protocol validation is described in [Protocols](protocols.md#device).
+* Protocol validation is in [Protocols](protocols.md#device).

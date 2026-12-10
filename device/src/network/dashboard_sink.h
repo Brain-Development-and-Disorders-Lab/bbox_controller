@@ -47,7 +47,7 @@ protected:
             {"message", std::string(msg.payload.data(), msg.payload.size())},
         };
 
-        // Invalid UTF-8 is replaced. Serializing does not throw inside the logger.
+        // Invalid UTF-8 is replaced
         std::string payload = record.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 
         for (ix::WebSocket* client : clients_) {

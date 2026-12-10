@@ -1,0 +1,74 @@
+name: Checks
+
+# Type checks and builds the dashboard, and tests and builds the device, for pull requests and pushes to main
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dashboard:
+    name: Dashboard
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: dashboard/yarn.lock
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Type check
+        run: yarn typecheck
+
+      - name: Build
+        run: yarn vite:build
+
+  device-mac:
+    name: Device (macOS)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: device
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SDL
+        run: brew install sdl3 sdl3_ttf pkg-config
+
+      - name: Test
+        run: make test
+
+      - name: Build
+        run: make mac
+
+  device-pi:
+    name: Device (Raspberry Pi)
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    steps:
+      - name: Install build tools, SDL, and libgpiod
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates build-essential pkg-config \
+            libsdl3-dev libsdl3-ttf-dev libgpiod-dev
+
+      - uses: actions/checkout@v4
+
+      - name: Test
+        working-directory: device
+        run: make test
+
+      - name: Build
+        working-directory: device
+        run: make pi

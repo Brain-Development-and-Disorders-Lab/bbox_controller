@@ -143,7 +143,6 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
     const std::string sessionFolder = fmt::format("{:03d}", sessionNumber);
     directory_ = dateDirectory / sessionFolder;
 
-    // Each folder's error is checked separately. A later success clears the error code.
     for (const auto& folder : {directory_ / kRawCollection, directory_ / "alf"}) {
         std::error_code error;
         std::filesystem::create_directories(folder, error);
@@ -188,7 +187,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
         {"NTRIALS_CORRECT", 0},
         {"NREWARDS", 0},
         {"TOTAL_REWARD_VALVE_TIME", 0.0},
-        {"TOTAL_WATER_DELIVERED", nullptr},  // uL, unknown until the water valve is calibrated
+        {"TOTAL_WATER_DELIVERED", nullptr},  // uL, never set (null)
         {"TIMEBASE", "Seconds from SESSION_START_TIME, measured with the device's monotonic clock"},
     };
     if (!writeSettings()) {
@@ -266,7 +265,6 @@ void SessionWriter::close(SessionState state, const Statistics& statistics) {
     if (!active_) {
         return;
     }
-    // Set first. The writer is inactive even if a step below fails.
     active_ = false;
     settings_["SESSION_END_TIME"] = isoTime(std::chrono::system_clock::now());
     settings_["SESSION_END_STATE"] = sessionStateName(state);

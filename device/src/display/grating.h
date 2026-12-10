@@ -8,7 +8,7 @@
 // Sinusoidal and square-wave grating stimuli, shown in a circular patch centered on each display. Sizes are in degrees
 // of visual angle at the subject's eye. This file has no SDL dependency. `DisplayManager` draws the gratings.
 
-// Active area of each display, placeholder values. Mirrored by `DISPLAY_SIZE_CM` in `dashboard/src/lib/display.ts`.
+// Active area of each display. Mirrored by `DISPLAY_SIZE_CM` in `dashboard/src/lib/display.ts`.
 inline constexpr double kDisplayWidthCm = 52.7;
 inline constexpr double kDisplayHeightCm = 29.6;
 

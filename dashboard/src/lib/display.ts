@@ -4,7 +4,7 @@
 // Custom types
 import { DisplaySettings } from "../../types";
 
-// Placeholder values for each display: active area in centimeters and width in pixels. The size mirrors
+// Each display's active area in centimeters and width in pixels. The size mirrors
 // `kDisplayWidthCm` and `kDisplayHeightCm` in `device/src/display/grating.h`.
 export const DISPLAY_SIZE_CM = { width: 52.7, height: 29.6 };
 export const DISPLAY_WIDTH_PX = 1920;

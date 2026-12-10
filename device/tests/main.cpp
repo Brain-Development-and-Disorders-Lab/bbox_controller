@@ -5,7 +5,7 @@
 #include <spdlog/spdlog.h>
 
 int main(int argc, char** argv) {
-    // Logging is disabled to keep the code under test's log output out of doctest's report
+    // Logging is disabled
     spdlog::set_level(spdlog::level::off);
     return doctest::Context(argc, argv).run();
 }

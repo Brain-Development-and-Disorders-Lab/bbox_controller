@@ -94,7 +94,7 @@ struct TrialRecord {
     std::optional<Choice> choice;          // Empty for intervals
     std::optional<Feedback> feedbackType;  // Empty when no feedback was given
     bool interrupted = false;              // Ended by the session stopping or completing before the trial completed
-    std::optional<double> rewardVolume;    // uL, NaN until the water valve is calibrated
+    std::optional<double> rewardVolume;    // uL, never set (NaN)
     double rewardValveTime = 0.0;          // Total seconds the valve was open for rewards
     std::optional<double> valveOpenTime;   // The first time the water valve opened
     std::optional<double> rewardLickTime;  // The lick that collected the reward

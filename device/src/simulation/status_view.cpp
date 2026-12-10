@@ -28,7 +28,7 @@ namespace {
         return control.keyName ? std::string(control.keyName) : "";
     }
 
-    // Draws the indicator as a triangle fan, as SDL has no circle primitive
+    // Draws a filled circle as a triangle fan
     void fillCircle(SDL_Renderer* renderer, float cx, float cy, float radius, SDL_FColor color) {
         std::vector<SDL_Vertex> vertices;
         std::vector<int> indices;

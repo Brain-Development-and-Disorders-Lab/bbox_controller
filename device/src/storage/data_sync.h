@@ -10,8 +10,7 @@
 #include "storage/storage.h"
 
 // Sends stored files to the dashboard in reply to `data_sync`: a `data_file` message per file, then
-// `data_sync_complete`. One file is sent per frame. A large sync does not stall input handling, the session, or
-// rendering.
+// `data_sync_complete`. One file is sent per frame.
 class DataSync {
 public:
     using Sender = std::function<void(const nlohmann::json& message)>;

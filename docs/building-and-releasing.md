@@ -1,6 +1,6 @@
 # Building and Releasing
 
-How to build the device and the dashboard from source, run them together for development, and publish a release. Installing release builds on a behavior box is covered in [Setup and Operation](setup-and-operation.md).
+Building the device and the dashboard from source, running them together for development, versions, checks, and publishing a release. Installing release builds is in [Setup and Operation](setup-and-operation.md).
 
 ## Supported Platforms
 
@@ -46,25 +46,25 @@ make mac
 ./dist/mac/behavior_box_device
 ```
 
-The macOS build always runs in simulation mode. See [device/README.md](../device/README.md#simulation-mode).
+The macOS build runs in simulation mode (see [Simulation Mode](../device/README.md#simulation-mode)).
 
 ### Raspberry Pi OS Trixie
 
-These steps apply to Raspberry Pi OS Trixie only. Build on the Pi:
+Build on the Pi:
 
 ```bash
 sudo apt update
 sudo apt install build-essential pkg-config libsdl3-dev libsdl3-ttf-dev libgpiod-dev
 cd ~/bbox_controller/device
 make pi
-./dist/pi/behavior_box_device --name <name>
+./dist/pi/behavior_box_device
 ```
 
 The Pi must be prepared as in [Setup and Operation](setup-and-operation.md#1-prepare-the-pi) before the device runs.
 
 ### Raspberry Pi OS Bookworm
 
-These steps apply to Raspberry Pi OS Bookworm only. Bookworm does not package SDL3 or libgpiod 2. These steps build SDL3, SDL3_ttf, and libgpiod from source and install them to `/usr/local`. Steps 2 to 4 download and build in `~/build-deps`, which can be deleted afterwards. Release builds do not run on Bookworm.
+Bookworm does not package SDL3 or libgpiod 2. These steps build SDL3, SDL3_ttf, and libgpiod from source and install them to `/usr/local`. Steps 2 to 4 download and build in `~/build-deps`.
 
 1. Install the build tools and display libraries:
 
@@ -157,7 +157,7 @@ Run from `device/`.
 * `make test` compiles every `.cpp` file in `tests/` with the `src/` files listed in `TEST_SRCS`. Only sources that need neither SDL nor libgpiod can be tested. `Gpio` is tested through a fake backend in `tests/test_gpio.h`. Arguments after the executable select tests, for example `dist/test/run_tests --test-case="Gpio*"`.
 * `assets/` is copied next to the executable. The device must be run from a folder containing `assets/`.
 * `BUNDLE_LOCAL_LIBS=1`, set by `make pi-bookworm`, copies the executable's libraries from `/usr/local/lib` into `lib/` next to it, and sets its rpath to `$ORIGIN/lib`.
-* `make pi` defines `TARGET_PI`, which selects `PiGpioBackend`, fullscreen displays, and the Wi-Fi access point, and links libgpiod's C++ bindings. `src/hardware/gpio_backend_pi.cpp` is listed in `PI_ONLY_SRCS` and left out of the macOS build.
+* `make pi` defines `TARGET_PI`, which selects `PiGpioBackend` and fullscreen displays, and links libgpiod's C++ bindings. `src/hardware/gpio_backend_pi.cpp` is listed in `PI_ONLY_SRCS` and left out of the macOS build.
 
 ## Dashboard
 
@@ -172,25 +172,38 @@ yarn install
 | `yarn vite:dev` | Starts the Vite development server for the interface on port 5173 |
 | `yarn electron:dev` | Opens the dashboard window using the development server, with developer tools open |
 | `yarn vite:build` | Builds the interface into `dist/` |
+| `yarn typecheck` | Type checks `src/` and `types/` with `tsc`, using `tsconfig.json` |
 | `yarn electron:build` | Builds the interface and packages the application with electron-builder into `release/` |
 
 During development, run `yarn vite:dev` and `yarn electron:dev` in separate terminals. The interface reloads when files in `src/` change. Changes to `main.js` or `preload.js` require restarting `yarn electron:dev`.
 
 ## Running Both Locally
 
-The device and dashboard can run on one Mac, with the device in simulation mode.
+The device in simulation mode and the dashboard run on one Mac.
 
 1. Build and start the device: `cd ~/bbox_controller/device && make mac && ./dist/mac/behavior_box_device`.
 2. In a second terminal: `cd ~/bbox_controller/dashboard && yarn install && yarn vite:dev`.
 3. In a third terminal: `cd ~/bbox_controller/dashboard && yarn electron:dev`.
-4. In the dashboard, click *Add Device*, keep the address `localhost` and port `8765`, and click *Add*, then *Connect*.
+4. In the dashboard, click *Add Device*, keep the address `localhost` and port `8765`, and click *Add*, then *Connect*. To run a macOS release build instead, see [Simulation Mode](../device/README.md#simulation-mode).
 
 ## Versions
+
+Both versions must be updated for each release and equal the release tag without the leading `v`.
 
 | Application | Set in | Used |
 | --- | --- | --- |
 | Device | `kDeviceVersion` in `device/src/version.h` | Logged at startup, sent in `device_info` |
 | Dashboard | `version` in `dashboard/package.json` | Window title, saved as `dashboard_version` in protocol files |
+
+## Checks
+
+`.github/workflows/checks.yml` runs on every pull request and on each push to `main`:
+
+| Job | Steps |
+| --- | --- |
+| Dashboard | `yarn typecheck` and `yarn vite:build` on `ubuntu-latest` with Node 22 |
+| Device (macOS) | `make test` and `make mac` on `macos-latest` |
+| Device (Raspberry Pi) | `make test` and `make pi` in a `debian:trixie` container on `ubuntu-24.04-arm` |
 
 ## Publishing a Release
 

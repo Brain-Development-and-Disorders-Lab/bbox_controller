@@ -39,7 +39,7 @@ public:
 
     bool active() const { return active_; }
     /// The last session opened, relative to the data root, e.g. "Subjects/M001/2026-10-20/001". Kept after `close()`
-    /// and after a failed `open()`, for the dashboard's summary of the last session.
+    /// and after a failed `open()`.
     const std::string& sessionPath() const { return sessionPath_; }
 
 private:

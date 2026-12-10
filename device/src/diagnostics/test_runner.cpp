@@ -58,8 +58,7 @@ void TestRunner::start(const std::string& test, int durationMs, const DisplaySet
         }
         active.deadline = Clock::now() + duration;
 
-        // Outputs are pulsed and switch off at the deadline, between frames. The water valve's open time sets the
-        // volume delivered.
+        // Outputs are pulsed and switch off at the deadline, between frames.
         for (const Output output : definition->outputs) {
             if (!gpio_.pulse(output, duration)) {
                 // Switches off any output of the test already on

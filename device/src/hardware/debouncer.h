@@ -8,10 +8,11 @@
 //
 // Edges closer together than the debounce period form a burst. Once the input has had no edge for the period, the
 // burst has settled. A burst ending at a new level is a change, at the time of the burst's first edge. A burst ending
-// at the starting level is ignored. A change is reported one period after its last edge, with the time of its first. Changes shorter than the period are ignored.
+// at the starting level is ignored. A change is reported one period after its last edge, with the time of its first.
+// Changes shorter than the period are ignored.
 //
-// Only the level after a burst's last edge is used. Edges reported with the wrong level, e.g. when the kernel reads the
-// level after a later bounce, do not affect the result.
+// Only the level after a burst's last edge is used. Edges reported with the wrong level, e.g. when the kernel reads
+// the level after a later bounce, do not affect the result.
 class Debouncer {
 public:
     explicit Debouncer(Clock::duration period = {}) : period_(period) {}

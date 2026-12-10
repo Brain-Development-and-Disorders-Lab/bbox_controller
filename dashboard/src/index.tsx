@@ -17,7 +17,7 @@ import App from "./App";
 import { version } from "../package.json";
 document.title = `Behavior Box Dashboard (v${version})`;
 
-ReactDOM.createRoot(document.getElementById("root")).render(
+ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />
   </React.StrictMode>

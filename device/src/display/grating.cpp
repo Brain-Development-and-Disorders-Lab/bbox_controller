@@ -86,7 +86,7 @@ uint8_t backgroundLevel(double brightnessPercent) {
 
 void gratingLevels(const Grating& grating, double brightnessPercent, double pxPerDeg, bool forwardIsRight,
                    uint64_t frame, double refreshHz, std::vector<uint8_t>& levels) {
-    // Mean level G and amplitude A, as output values from 0 to 1
+    // Mean level and amplitude, as output values from 0 to 1
     const double mean = brightnessPercent / 100.0;
     const double amplitude = grating.contrast * std::min(mean, 1.0 - mean);
 

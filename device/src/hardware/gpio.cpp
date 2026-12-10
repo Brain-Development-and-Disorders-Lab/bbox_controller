@@ -8,8 +8,7 @@ namespace {
     constexpr Milliseconds kPulseRetry{1};
     /// Once the pulse thread has stopped (during destruction), a failed switch-off is retried in place this many times
     constexpr int kStoppedRetries = 100;
-    /// Longest single wait of the pulse thread while a pulse is active. Long timed waits can wake several milliseconds
-    /// late, while waits of 1 ms or less wake within about 0.3 ms. A pulse ends within about 0.3 ms of its deadline.
+    /// Longest single wait of the pulse thread while a pulse is active
     constexpr Milliseconds kPulseStep{1};
 }
 
@@ -50,7 +49,7 @@ void Gpio::poll() {
     Clock::time_point settleTime;
     {
         std::lock_guard lock(mutex_);
-        // Taken before reading. Every edge up to `settleTime`, allowing for the backend's edge latency, is read.
+        // Changes settle at `settleTime`, which allows for the backend's edge latency
         settleTime = Clock::now() - backend_->edgeLatency();
         backend_->readEdges(edges_);
     }
@@ -110,7 +109,7 @@ bool Gpio::pulse(Output output, Clock::duration duration) {
     if (!switchedOn) {
         return false;
     }
-    // Timed from the switch-on. The output is on for `duration` regardless of how long the write took.
+    // Timed from the switch-on
     pulseEnds_[static_cast<size_t>(output)] = *switchedOn + duration;
     startPulseThread();
     return true;

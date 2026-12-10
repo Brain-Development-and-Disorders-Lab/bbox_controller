@@ -30,7 +30,7 @@ public:
     /// Dashboards currently connected
     int clientCount() const { return clientCount_; }
 
-    /// Total connections since starting, used to spot new clients even if another left
+    /// Total connections since starting
     int connectionCount() const { return connectionCount_; }
 
 private:

@@ -50,7 +50,7 @@ export const TRAINING_STAGES: TrainingStage[] = [
   },
 ];
 
-// Parameters of a new protocol. The water reward duration is a placeholder value.
+// Parameters of a new protocol
 export const DEFAULT_PARAMETERS: ProtocolParameters = {
   session_duration_min: 60,
   reaction_window_ms: 0,
@@ -61,7 +61,7 @@ export const DEFAULT_PARAMETERS: ProtocolParameters = {
 
 export const trainingStage = (stage: number): TrainingStage | undefined => TRAINING_STAGES.find((entry) => entry.stage === stage);
 
-// Parameters a timeline item uses and may override
+// Parameters a timeline item uses and can override
 export const itemParameterKeys = (item: TimelineItem): (keyof TrialParameters)[] =>
   item.type === "interval" ? ["inter_trial_interval_ms"] : trainingStage(item.stage)?.parameters ?? [];
 

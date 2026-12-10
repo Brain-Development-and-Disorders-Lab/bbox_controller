@@ -80,7 +80,7 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
       n_rewards: count,
     }),
   }),
-  // Trials table columns used by the statistics plots, with the trial's events
+  // Trials table columns used by the statistics plots, with the trial's states and events
   z.object({
     type: z.literal("trial_record"),
     trial: z.object({
@@ -91,8 +91,13 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
       stimOn_times: z.number().nullable(),
       response_times: z.number().nullable(),
       feedbackType: z.number().nullable(),
+      choice: z.number().nullable(),
       cueSide: z.enum(["left", "right"]).nullable(),
+      rewardValveTime: z.number(),
+      interrupted: z.boolean(),
     }),
+    // [start, end] pairs in seconds from the trial's start, one per entry into the state, keyed by state name
+    states: z.record(z.string(), z.array(z.tuple([z.number(), z.number()]))),
     // Seconds from the trial's start, keyed by event name
     events: z.record(z.string(), z.array(z.number())),
   }),

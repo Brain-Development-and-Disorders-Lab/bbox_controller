@@ -185,8 +185,8 @@ const DeviceTab = (props: DeviceTabProps) => {
       }
     });
     // The device sends `session_state` before its trial records, including replayed records
-    const unsubscribeTrial = window.dashboardAPI.onDeviceTrialRecord(({ id, trial, events }) => {
-      if (id === device.id) setSessionTrials((current) => ({ ...current, records: { ...current.records, [trial.trialNum]: { trial, events } } }));
+    const unsubscribeTrial = window.dashboardAPI.onDeviceTrialRecord(({ id, trial, states, events }) => {
+      if (id === device.id) setSessionTrials((current) => ({ ...current, records: { ...current.records, [trial.trialNum]: { trial, states, events } } }));
     });
     return () => {
       unsubscribeInput();

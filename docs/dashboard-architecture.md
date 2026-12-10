@@ -24,7 +24,7 @@ Commands from the renderer use `ipcRenderer.send` (connect, disconnect, device c
 | `device-test-state` | `test_state` |
 | `device-input-state` | `input_state` |
 | `device-session-state` | `session_state`, with `received_at` added on arrival |
-| `device-trial-record` | `trial_record`, with `events` and the trials table columns used by the statistics plots |
+| `device-trial-record` | `trial_record`, with `states`, `events`, and the trials table columns used by the statistics plots (`trialNum`, `trialType`, `intervals_0`, `intervals_1`, `stimOn_times`, `response_times`, `feedbackType`, `choice`, `cueSide`, `rewardValveTime`, `interrupted`) |
 
 `main.js` validates `input_event` messages and does not forward them to the renderer.
 
@@ -41,7 +41,7 @@ The full API is typed as `DashboardAPI` in `types/index.d.ts`.
 | `DisplaySettingsDialog` | Edit a device's [display settings](stimuli.md#display-settings) |
 | `SettingsDialog` | Data, protocol, and devices directories |
 | `DeviceTab` | Session controls, Input Status, Test Status, Session Statistics, and Console for one device. Holds the current session's trial records. |
-| `StatisticsDialog` | The six session plots, drawn with Chart.js. Measures are computed in `src/lib/statistics.ts`. |
+| `StatisticsDialog` | The eight session plots, drawn with Chart.js. Measures are computed in `src/lib/statistics.ts`. |
 | `ProtocolLoadDialog` | Read-only review of a protocol file before it is loaded |
 | `ProtocolEditDialog` | Create or edit a protocol |
 | `ProtocolTimeline`, `ProtocolParameterList` | Timeline and parameter views shared by both protocol dialogs |
@@ -65,27 +65,33 @@ Status is `disconnected`, `connecting`, `connected`, or `disconnecting`. Connect
 
 ## Statistics
 
-The *Statistics* dialog plots the session from the device's `trial_record` messages. The device sends raw data, and the dashboard computes every measure. Above the plots, it shows the number of training trials plotted and the session's state: a pulsing green icon and *Running* while the device is connected and running the session, or a red icon and *Stopped* otherwise.
+![The Statistics dialog, showing the Trial Outcomes, Trial Rate and Rewards, Lick Events, and Lever Press Events plots. The event plots shade each inter-trial interval grey.](../dashboard-statistics.png)
 
-* Only training trials are plotted, sorted by trial number and numbered from 1. Intervals are left out.
+The *Statistics* dialog plots the session from the device's `trial_record` messages. The device sends raw data, and the dashboard computes every measure. Above the plots, it shows the number of training trials plotted, the number of rewarded trials and the total reward valve time, the number of latest trials shown in the event plots, and the session's state: a pulsing green icon and *Running* while the device is connected and running the session, or a red icon and *Stopped* otherwise.
+
+* Training trials are plotted, sorted by trial number and numbered from 1. Interval trials appear only in the event plots and in the reward count.
 * A trial is correct when `feedbackType` is 1. Every other training trial is an error, including one with no response and one interrupted by the session ending.
+* Each training trial has one outcome: *Correct* (`feedbackType` 1), otherwise *Interrupted* (`interrupted`), otherwise *Wrong Choice* (`choice` −1 or 1), otherwise *No Response*.
+* A trial is rewarded when its `rewardValveTime` is above 0.
 * Reaction time is `response_times − stimOn_times`. A trial without a response has no reaction time and is left out of the reaction time plots.
 * Colors: grey for every trial, blue for a left cue, orange for a right cue (`cueSide`).
 
 | Plot | Contents |
 | --- | --- |
-| Accuracy by Trial | Accuracy over every trial up to and including each trial. A grey line, with a dot per trial colored by cue side. |
+| Accuracy by Trial | Accuracy over every trial up to and including each trial: a grey line, with a dot per trial colored by cue side. A violet line shows accuracy over the latest 20 trials. |
 | Averaged Accuracy | Accuracy over every trial, left-cue trials, and right-cue trials |
 | Reaction Time by Trial | Each trial's reaction time. A grey line, with a dot per trial colored by cue side. |
 | Averaged Reaction Time | Mean reaction time over every trial, left-cue trials, and right-cue trials |
-| Lick Events | One row per trial, trial 1 at the top. A black tick per `nose_poke_on`, in seconds from stimulus onset (a dashed line). |
+| Trial Outcomes | The number of trials with each outcome, stacked, for every trial, left-cue trials, and right-cue trials |
+| Trial Rate and Rewards | Against minutes from session start: training trials per minute over the last 5 minutes (or since session start, if shorter) at the end of each trial, and the running number of rewarded trials on the right axis |
+| Lick Events | One row per trial, the earliest shown at the top. A black tick per `nose_poke_on`, in seconds from stimulus onset (a dashed line). |
 | Lever Press Events | As *Lick Events*, with a blue tick per `left_lever_on` and an orange tick per `right_lever_on` |
 
-The event plots run from 0.5 s before stimulus onset to the end of the longest trial. Trials without stimulus onset have empty rows. The plots update as each trial record arrives.
+The event plots show the latest 5, 10 (the default), or 20 trials, or all of them, chosen above the plots. Rows keep their trial numbers. A training trial's `reward_retrieval` state is shaded turquoise: it runs from water delivery to the end of the trial, after the first lick or the time limit and once the water valve has closed, so the rewarded lick falls inside it. When the trial after a training trial is an interval, the interval's events are included in the training trial's row and the interval's time is shaded grey. Each shaded period has a legend entry when the shown trials include it. The plots run from 0.5 s before stimulus onset to the end of the longest trial shown, including its interval, or to at least 1 s. Trials without stimulus onset have empty rows. Trial axes show whole trial numbers only. The plots update as each trial record arrives.
 
 The records are kept by `trialNum`, so records replayed on connection replace rather than duplicate. They are kept across reconnections and replaced when `session_state` reports a different, non-empty `session_path`. A device that restarted reports an empty path, and the last session's plots are kept.
 
-Each plot's *Save Plot* button is enabled while the session is not running or the device is disconnected. The image is a PNG named `<subject>_<date>_<number>_<plot>.png`.
+Each plot's *Save Plot* button is always enabled and saves the plot as currently shown. The image is a PNG named `<subject>_<date>_<number>_<plot>.png`.
 
 ## Stored Files
 

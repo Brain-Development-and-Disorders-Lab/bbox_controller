@@ -2,7 +2,9 @@
 
 Software for running behavioral training sessions on a behavior box. A Raspberry Pi 5 in each box runs the device application, which reads the levers and nose poke, drives the lights, water valve, and stimulus displays, and records session data. The dashboard is a desktop application that connects to one or more devices over the network to run sessions, test hardware, view session statistics, and copy data. Each box is connected by Ethernet to a dedicated lab router and reached as `<hostname>.local`.
 
-![The dashboard connected to a simulated device, with a session running. The left panel lists devices and shows the selected device's information. The right panel shows session controls, input status, hardware tests, session statistics, and the device's console log.](dashboard.png)
+![The dashboard connected to a simulated device after a session. The left panel lists devices and shows the selected device's information. The right panel shows session controls, input status, hardware tests, session statistics, and the device's console log.](dashboard-main.png)
+
+![The Statistics dialog over the dashboard, showing the Trial Outcomes, Trial Rate and Rewards, Lick Events, and Lever Press Events plots. The event plots shade each inter-trial interval grey.](dashboard-statistics.png)
 
 ## Status
 
@@ -11,7 +13,7 @@ Version 1.4.0. Limitations are listed in [docs/system-architecture.md](docs/syst
 ## Features
 
 * **Sessions:** start and stop sessions for a subject from the dashboard, with live trial counts, presses, nose pokes, rewards, and timers.
-* **Statistics:** a live dialog with six plots of accuracy, reaction time, licks, and lever presses.
+* **Statistics:** a live dialog with eight plots of accuracy, reaction time, trial outcomes, trial rate and rewards, licks, and lever presses.
 * **Protocols:** create, edit, check, and load protocol files, each a timeline of training stages and intervals with timing parameters.
 * **Hardware tests:** test the water valve, lever lights, nose light, displays, levers, and nose poke from the dashboard.
 * **Monitoring:** live input and output state and the device's log for each connected device.

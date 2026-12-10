@@ -164,7 +164,10 @@ bool SessionRunner::finishTrial() {
         written = false;
     }
 
-    trialRecords_.push_back({{"type", "trial_record"}, {"trial", trialsTableRow(record)}, {"events", record.events}});
+    trialRecords_.push_back({{"type", "trial_record"},
+                             {"trial", trialsTableRow(record)},
+                             {"states", statesTimestamps(record)},
+                             {"events", record.events}});
     reporter_(trialRecords_.back());
 
     const auto code = [](std::optional<int> value) { return value ? std::to_string(*value) : "NaN"; };

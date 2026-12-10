@@ -13,6 +13,10 @@
 /// row, the CSV header, and the `trial_record` message.
 nlohmann::ordered_json trialsTableRow(const TrialRecord& record);
 
+/// The trial's `States timestamps`: an object keyed by state name, each a list of [start, end] pairs in seconds from
+/// trial start, one per entry into the state. Used for the task data file and the `trial_record` message.
+nlohmann::json statesTimestamps(const TrialRecord& record);
+
 // Writes a session's data following IBL's iblrig and ALF conventions, under
 // `<root>/Subjects/<subject>/<yyyy-mm-dd>/<NNN>/`:
 //

@@ -125,7 +125,7 @@ Columns: `times`, `trialNum`. One row per accepted nose poke press, in the order
 1. The dashboard lists every file under `<data directory>/Subjects/`, as paths relative to the data directory.
 2. It sends `data_sync` with that list as `exclude`.
 3. The device lists every file under its data root in sorted order and skips those named in `exclude` and those inside the session being recorded (logged as `[Storage] Skipping <folder> until its session ends`). It sends the remaining files from the main loop, one per frame, each as a `data_file` message containing the whole file as a string, then sends `data_sync_complete`. A `data_sync` received while one is in progress restarts it with the new `exclude` list.
-4. The dashboard writes each file to the same relative path under its data directory. It rejects paths that resolve outside the data directory and never overwrites an existing file.
+4. The dashboard writes each file to the same relative path under its data directory, as `<file>.part` renamed to `<file>` once written. It rejects paths that resolve outside the data directory and never overwrites an existing file. A `.part` file left by an interrupted write is replaced by the next sync.
 5. The dashboard reports how many files were written and lists any that failed.
 
 * Exclusion is by path only, so a file that has changed on the device but already exists on the dashboard is not sent again.

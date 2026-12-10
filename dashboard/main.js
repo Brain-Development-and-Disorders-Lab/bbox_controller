@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { constants } from "fs";
-import { copyFile, mkdir, readdir, readFile, rename, writeFile } from "fs/promises";
+import { access, copyFile, mkdir, readdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import consola from "consola";
 import { WebSocket } from "ws";
@@ -303,15 +303,23 @@ const receiveDataFile = (id, { name, contents }) => {
   }
 
   sync.writes.push(
-    mkdir(path.dirname(target), { recursive: true })
-      .then(() => writeFile(target, contents, { encoding: "utf8", flag: "wx" }))
-      .then(() => ({ name, status: "written" }))
+    writeDataFile(target, contents)
+      .then((status) => ({ name, status }))
       .catch((error) => {
-        if (error.code === "EEXIST") return { name, status: "skipped" };
         consola.error(`Failed to write data file: ${target}`, error);
         return { name, status: "failed" };
       })
   );
+};
+
+// Writes `<target>.part`, then renames it to `target`. An existing file is not overwritten.
+const writeDataFile = async (target, contents) => {
+  if (await access(target).then(() => true, () => false)) return "skipped";
+  await mkdir(path.dirname(target), { recursive: true });
+  const partial = `${target}.part`;
+  await writeFile(partial, contents, "utf8");
+  await rename(partial, target);
+  return "written";
 };
 
 const completeDataSync = async (id, error) => {

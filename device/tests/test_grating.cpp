@@ -10,7 +10,7 @@
 
 namespace {
     constexpr double kPi = 3.14159265358979323846;
-    // The placeholder display, 1920 px wide
+    // A display of width `kDisplayWidthCm`, 1920 px wide
     constexpr double kCmPerPx = kDisplayWidthCm / 1920.0;
 
     // 20 px per degree at 0.05 cycles per degree is a 400 px period. At 15 Hz and 60 Hz refresh the phase advances a

@@ -121,13 +121,12 @@ pi-trixie pi-bookworm: pi-%:
 	$(DOCKER) run --rm --platform $(DOCKER_PLATFORM) --user "$$(id -u):$$(id -g)" -v "$(CURDIR)":/device \
 		bbox-device-build:$* make -j$(JOBS) pi PI_DIR=$(BUILD_DIR)/pi-$* $(DOCKER_MAKE_ARGS)
 
-# Unit tests, built for and run on the host. Only sources without SDL or libgpiod dependencies are included, so no
+# Unit tests, built for and run on the host. Only sources without SDL or libgpiod dependencies are included. No
 # system dependencies are needed.
 TEST_DIR := $(BUILD_DIR)/test
 DOCTEST_DIR := third_party/doctest
 TEST_SRCS := $(wildcard tests/*.cpp) $(SRC_DIR)/hardware/gpio.cpp $(SRC_DIR)/session/protocol.cpp $(SRC_DIR)/display/grating.cpp \
-             $(SRC_DIR)/session/session_writer.cpp $(SRC_DIR)/storage/storage.cpp $(SRC_DIR)/storage/data_sync.cpp \
-             $(SRC_DIR)/network/device_name.cpp
+             $(SRC_DIR)/session/session_writer.cpp $(SRC_DIR)/storage/storage.cpp $(SRC_DIR)/storage/data_sync.cpp
 TEST_OBJS := $(TEST_SRCS:%.cpp=$(TEST_DIR)/obj/%.o)
 
 .PHONY: test

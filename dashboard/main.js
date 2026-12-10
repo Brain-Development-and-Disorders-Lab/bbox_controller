@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { constants } from "fs";
-import { copyFile, mkdir, readdir, readFile, rename, writeFile } from "fs/promises";
+import { access, copyFile, mkdir, readdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import consola from "consola";
 import { WebSocket } from "ws";
@@ -80,10 +80,21 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
       n_rewards: count,
     }),
   }),
-  // Raw data for live analysis, not used by the dashboard yet
+  // Trials table columns used by the statistics plots, with the trial's events
   z.object({
     type: z.literal("trial_record"),
-    trial: z.record(z.string(), z.unknown()),
+    trial: z.object({
+      trialNum: count,
+      trialType: z.enum(["training", "interval"]),
+      intervals_0: z.number(),
+      intervals_1: z.number(),
+      stimOn_times: z.number().nullable(),
+      response_times: z.number().nullable(),
+      feedbackType: z.number().nullable(),
+      cueSide: z.enum(["left", "right"]).nullable(),
+    }),
+    // Seconds from the trial's start, keyed by event name
+    events: z.record(z.string(), z.array(z.number())),
   }),
   z.object({
     type: z.literal("input_event"),
@@ -110,7 +121,7 @@ const deviceMessageHandlers = {
   input_state: (id, { state }) => notifyDashboard("device-input-state", { id, state }),
   // Adds `received_at`, the arrival time in milliseconds since the epoch
   session_state: (id, { type, ...state }) => notifyDashboard("device-session-state", { id, received_at: Date.now(), ...state }),
-  trial_record: () => {},
+  trial_record: (id, { type, ...record }) => notifyDashboard("device-trial-record", { id, ...record }),
   input_event: () => {},
   data_file: (id, file) => receiveDataFile(id, file),
   data_sync_complete: (id, { error }) => completeDataSync(id, error),
@@ -118,14 +129,20 @@ const deviceMessageHandlers = {
 
 // ----- Device connections -----
 
+// Limit for opening a connection, and for closing one before the socket is destroyed
+const CONNECTION_TIMEOUT_MS = 5000;
+// A connection with no pong between two pings is closed
+const HEARTBEAT_INTERVAL_MS = 5000;
+
 ipcMain.on("device-connect", (event, device) => {
-  const url = `ws://${device.network.ip}:${device.network.port}`;
+  const url = `ws://${device.network.host}:${device.network.port}`;
   consola.start(`Connecting to: ${url}`);
 
   // Closes any existing connection for this device
   const existing = connectedDevices.get(device.id);
   if (existing) {
     existing.removeAllListeners();
+    existing.on("error", () => {});
     existing.terminate();
     connectedDevices.delete(device.id);
     finishDataSync(device.id, { status: "error", message: "Device reconnected during sync" });
@@ -133,16 +150,36 @@ ipcMain.on("device-connect", (event, device) => {
 
   let ws;
   try {
-    ws = new WebSocket(url);
+    ws = new WebSocket(url, { handshakeTimeout: CONNECTION_TIMEOUT_MS });
   } catch (error) {
     sendDeviceUpdate(device.id, "disconnected", error.message);
     return;
   }
   connectedDevices.set(device.id, ws);
 
+  // Set when the heartbeat closes the connection
+  let closeError;
+
   ws.on("open", () => {
     consola.success(`Successfully connected to device: ${url}`);
     sendDeviceUpdate(device.id, "connected");
+
+    let isResponding = true;
+    ws.on("pong", () => {
+      isResponding = true;
+    });
+    const heartbeat = setInterval(() => {
+      if (ws.readyState !== WebSocket.OPEN) {
+        clearInterval(heartbeat);
+      } else if (!isResponding) {
+        consola.warn(`No response from ${url}, closing the connection`);
+        closeError = "Device stopped responding";
+        ws.terminate();
+      } else {
+        isResponding = false;
+        ws.ping();
+      }
+    }, HEARTBEAT_INTERVAL_MS);
   });
 
   ws.on("message", (data) => {
@@ -178,7 +215,7 @@ ipcMain.on("device-connect", (event, device) => {
       connectedDevices.delete(device.id);
       finishDataSync(device.id, { status: "error", message: "Device disconnected during sync" });
     }
-    sendDeviceUpdate(device.id, "disconnected");
+    sendDeviceUpdate(device.id, "disconnected", closeError);
   });
 });
 
@@ -192,6 +229,7 @@ ipcMain.on("device-disconnect", (event, device) => {
 
   consola.start(`Disconnecting from: ${device.id}`);
   ws.close();
+  setTimeout(() => ws.terminate(), CONNECTION_TIMEOUT_MS);
 });
 
 ipcMain.on("device-command", (event, device, command) => {
@@ -276,15 +314,23 @@ const receiveDataFile = (id, { name, contents }) => {
   }
 
   sync.writes.push(
-    mkdir(path.dirname(target), { recursive: true })
-      .then(() => writeFile(target, contents, { encoding: "utf8", flag: "wx" }))
-      .then(() => ({ name, status: "written" }))
+    writeDataFile(target, contents)
+      .then((status) => ({ name, status }))
       .catch((error) => {
-        if (error.code === "EEXIST") return { name, status: "skipped" };
         consola.error(`Failed to write data file: ${target}`, error);
         return { name, status: "failed" };
       })
   );
+};
+
+// Writes `<target>.part`, then renames it to `target`. An existing file is not overwritten.
+const writeDataFile = async (target, contents) => {
+  if (await access(target).then(() => true, () => false)) return "skipped";
+  await mkdir(path.dirname(target), { recursive: true });
+  const partial = `${target}.part`;
+  await writeFile(partial, contents, "utf8");
+  await rename(partial, target);
+  return "written";
 };
 
 const completeDataSync = async (id, error) => {
@@ -354,6 +400,31 @@ ipcMain.handle("protocol-save", async (event, defaultPath, contents) => {
     return { status: "saved", filePath };
   } catch (error) {
     consola.error(`Failed to save protocol: ${filePath}`, error);
+    return { status: "error", message: error.message };
+  }
+});
+
+// ----- Statistics plots -----
+
+const PNG_DATA_URL_PREFIX = "data:image/png;base64,";
+
+// Opens a save dialog in the session's folder under the data directory setting. The folder is not created.
+ipcMain.handle("plot-save", async (event, sessionPath, fileName, dataUrl) => {
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: "Save Plot",
+    defaultPath: path.join((await loadSettings()).settings.dataDirectory, sessionPath, path.basename(fileName)),
+    filters: [{ name: "PNG Image", extensions: ["png"] }],
+  });
+  if (canceled || !filePath) {
+    return { status: "canceled" };
+  }
+
+  try {
+    await writeFile(filePath, Buffer.from(dataUrl.slice(PNG_DATA_URL_PREFIX.length), "base64"));
+    consola.success(`Saved plot: ${filePath}`);
+    return { status: "saved", filePath };
+  } catch (error) {
+    consola.error(`Failed to save plot: ${filePath}`, error);
     return { status: "error", message: error.message };
   }
 });
@@ -489,7 +560,7 @@ const DevicesFileSchema = z.object({
       id: z.string().min(1),
       name: z.string().min(1),
       network: z.object({
-        ip: z.string().min(1),
+        host: z.string().min(1),
         port: z.int().min(1).max(65535),
       }),
       // Optional, the renderer uses the defaults when absent

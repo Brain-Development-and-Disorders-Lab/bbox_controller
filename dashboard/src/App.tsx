@@ -125,7 +125,7 @@ const App = () => {
       }
       if (update.error) {
         toasterRef.current?.show({
-          message: `Connection Failed: ${update.error}`,
+          message: `Connection Error: ${update.error}`,
           intent: Intent.DANGER,
           icon: "error",
           timeout: 4000
@@ -321,7 +321,7 @@ const App = () => {
 
                   <div style={{ display: "flex", flexDirection: "row", gap: "4px" }}>
                     <p style={{ marginBottom: "0px", fontWeight: "bold", fontSize: "12px" }}>Network Address:</p>
-                    <p style={{ marginBottom: "0px", fontSize: "12px" }}>{selectedDevice.network.ip}:{selectedDevice.network.port}</p>
+                    <p style={{ marginBottom: "0px", fontSize: "12px" }}>{selectedDevice.network.host}:{selectedDevice.network.port}</p>
                   </div>
 
                   <div style={{ display: "flex", flexDirection: "row", gap: "4px" }}>

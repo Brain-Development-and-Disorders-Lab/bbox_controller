@@ -10,9 +10,7 @@
 
 #include "application.h"
 #include "logging.h"
-#include "network/access_point.h"
 #include "network/dashboard_sink.h"
-#include "network/device_name.h"
 #include "platform.h"
 #include "version.h"
 
@@ -20,41 +18,26 @@ namespace {
     constexpr int kDefaultPort = 8765;
     constexpr size_t kLogHistorySize = 200;
 
-    struct Options {
-        std::string name;  // Empty to generate one
-        int port = kDefaultPort;
-    };
-
-    /// Parses `[--name <name>] [port]`
-    /// @return Empty if an argument is invalid, the reason is logged
-    std::optional<Options> parseArguments(int argc, char* argv[]) {
-        Options options;
-        for (int i = 1; i < argc; i++) {
-            const std::string arg = argv[i];
-            if (arg == "--name") {
-                if (i + 1 >= argc) {
-                    spdlog::error("--name requires a value");
-                    return std::nullopt;
-                }
-                options.name = argv[++i];
-                if (!isValidDeviceName(options.name)) {
-                    spdlog::error("Invalid name: \"{}\", it must be 8 to 32 letters, digits, '_', or '-'",
-                                  options.name);
-                    return std::nullopt;
-                }
-                continue;
-            }
-
-            // The whole argument must be the number. "8765abc" is rejected.
-            int port = 0;
-            const auto [end, error] = std::from_chars(arg.data(), arg.data() + arg.size(), port);
-            if (error != std::errc() || end != arg.data() + arg.size() || port <= 0 || port > 65535) {
-                spdlog::error("Invalid port: {}", arg);
-                return std::nullopt;
-            }
-            options.port = port;
+    /// Parses `[port]`
+    /// @return Empty if the argument is invalid, the reason is logged
+    std::optional<int> parsePort(int argc, char* argv[]) {
+        if (argc < 2) {
+            return kDefaultPort;
         }
-        return options;
+        if (argc > 2) {
+            spdlog::error("Usage: behavior_box_device [port]");
+            return std::nullopt;
+        }
+
+        // The whole argument must be the number. "8765abc" is rejected.
+        const std::string arg = argv[1];
+        int port = 0;
+        const auto [end, error] = std::from_chars(arg.data(), arg.data() + arg.size(), port);
+        if (error != std::errc() || end != arg.data() + arg.size() || port <= 0 || port > 65535) {
+            spdlog::error("Invalid port: {}", arg);
+            return std::nullopt;
+        }
+        return port;
     }
 
     /// Runs the device with logging set up
@@ -67,24 +50,11 @@ namespace {
             spdlog::info("[Target: Raspberry Pi] Running on ARM Linux.");
         }
 
-        auto options = parseArguments(argc, argv);
-        if (!options) {
+        const auto port = parsePort(argc, argv);
+        if (!port) {
             return 1;
         }
-
-        // Without --name a new name is generated on each start
-        if (options->name.empty()) {
-            options->name = generateDeviceName();
-        }
-        spdlog::info("Device name: {}", options->name);
-
-        // Started before the application. The displays show the access point's address. If it fails, the device
-        // keeps running on its existing network.
-        if (!kSimulated) {
-            startAccessPoint(options->name);
-        }
-
-        return Application(options->name, options->port, dashboardSink).run();
+        return Application(*port, dashboardSink).run();
     }
 }
 

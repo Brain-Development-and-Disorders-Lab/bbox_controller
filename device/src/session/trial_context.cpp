@@ -207,7 +207,7 @@ void TrialContext::sample() {
         }
     }
 
-    // Also catches outputs changed outside the trial, such as by hardware tests or simulator keys
+    // Also catches outputs changed outside the trial, such as by simulator keys
     recordOutputs();
 }
 

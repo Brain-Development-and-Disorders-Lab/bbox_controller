@@ -2,34 +2,23 @@
 
 The device application runs on the behavior box. It reads the levers and nose poke, drives the lights, water valve, and stimulus displays, runs sessions sent from the dashboard, and records session data. On macOS it runs in simulation mode, with the keyboard standing in for the box's inputs.
 
-Limitations are listed in [Sessions and Trials](../docs/sessions-and-trials.md#implemented-trials) and [System Architecture](../docs/system-architecture.md#limitations).
-
 ## Building
 
-```bash
-make mac           # macOS, simulation mode
-make pi            # Raspberry Pi 5, run on the Pi
-make pi-trixie     # Raspberry Pi OS Trixie, in Docker on another computer
-make pi-bookworm   # Raspberry Pi OS Bookworm, in Docker on another computer
-make test          # Build and run the unit tests on this computer
-```
-
-Dependencies and instructions for each platform are in [docs/building-and-releasing.md](../docs/building-and-releasing.md#device). The Docker build environments are in [docker/](docker/).
+Build commands, dependencies, and platforms are in [Building and Releasing](../docs/building-and-releasing.md#device). The Docker build environments are in [docker/](docker/).
 
 ## Running
 
 ```bash
-./behavior_box_device [--name <name>] [port]
+./behavior_box_device [port]
 ```
 
 Run it from the folder containing the executable and `assets/`: `dist/mac/` or `dist/pi/` after building, or the extracted release folder.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--name <name>` | `bbox_device_<ID>` | Device name, 8 to 32 characters of letters, digits, `_`, or `-`. `<ID>` is 8 random uppercase letters and digits, different on every start. On the Pi the name is also the Wi-Fi network's name and password. |
-| `port` | `8765` | Port the device listens on for dashboard connections, 1 to 65535 |
+| `port` | `8765` | Port the device listens on for dashboard connections, 1 to 65535. An invalid port, or more than one argument, exits with code 1. |
 
-Log messages are printed to the terminal and sent to connected dashboards. Press `Esc` to quit, or send the process `SIGINT`, `SIGTERM`, or `SIGHUP`. The shutdown behavior is described in [Device Architecture](../docs/device-architecture.md#safety). Installing and running the device on a Raspberry Pi 5, including wiring, is covered in [docs/setup-and-operation.md](../docs/setup-and-operation.md).
+Log messages are printed to the terminal and sent to connected dashboards. Press `Esc` to quit, or send the process `SIGINT`, `SIGTERM`, or `SIGHUP`. Shutdown behavior is in [Device Architecture](../docs/device-architecture.md#safety). Installation on a Raspberry Pi 5, including wiring, is in [Setup and Operation](../docs/setup-and-operation.md).
 
 ### Simulation Mode
 
@@ -54,17 +43,17 @@ To run a macOS release build instead of building, install SDL with `brew install
 
 ## Troubleshooting
 
-Messages appear in the terminal and in the dashboard's *Console*. Pi setup problems (GPIO access, libraries, access point) are in [docs/setup-and-operation.md](../docs/setup-and-operation.md#problems).
+Messages appear in the terminal and in the dashboard's *Console*. Pi setup problems (GPIO access, libraries, network) are in [docs/setup-and-operation.md](../docs/setup-and-operation.md#problems).
 
 | Message | Cause and fix |
 | --- | --- |
 | `[Networking] Failed to listen` | The port is in use, for example by another copy of the device. Stop it or choose another port. |
 | `[Display] Failed to load font` | `assets/fonts/` is not next to the executable. Run the executable from the build or release folder. |
-| `[GPIO] ... lost N edge(s)` | More than 1024 edges arrived between two frames. Presses or releases on that input can be missing from the record. Check the input's wiring and grounding. |
+| `[GPIO] <input> lost N edge(s), the kernel's event buffer overflowed` | Presses or releases on that input are missing from the record. Check the input's wiring and grounding. |
 | `[GPIO] Unable to read input edges`, `[GPIO] Unable to switch ... on` or `off` | Reading or setting a GPIO line failed. Only the first failure is logged. Stop the session, restart the device, and check the water valve and lights by hand. |
 | `[Storage] Unable to record trial N` | A trial could not be written, for example when the disk is full. The session stops and trials already written are kept. Free space. |
-| `[Storage] Unable to create`, `Unable to write session files`, or `Unable to write ..._bbox_taskSettings.raw.json` | The data folder `~/bbox_data` cannot be written. Check permissions and free space. |
-| `[Networking] Invalid message for command "..."` | A message had a field of the wrong type, or `session_start` carried an invalid protocol, or `session_start` or `test_displays` carried invalid display settings. The message is ignored. The reason follows the command name. |
+| `[Storage] Unable to create`, `Unable to write session files`, or `Unable to write` a settings file | The data folder `~/bbox_data` cannot be written. Check permissions and free space. |
+| `[Networking] Invalid message for command "..."` | A message had a missing or mistyped field, `session_start` carried an invalid protocol, or `session_start` or `test_displays` carried invalid display settings. The message is dropped. The reason follows the command name. |
 
 ## Source Layout
 
@@ -78,7 +67,7 @@ src/
 ├── diagnostics/            Hardware tests requested from the dashboard
 ├── display/                Stimulus display windows, gratings, and text rendering
 ├── hardware/               GPIO interface, input debounce, output pulses, pin numbers, simulated and Pi backends
-├── network/                WebSocket server, log forwarding, device name, and Wi-Fi access point
+├── network/                WebSocket server, log forwarding, and the hostname and IP address
 ├── session/                Protocol parsing, session running, data recording
 │   └── trials/             Trial implementations
 ├── simulation/             Simulator: key bindings, simulation banner, and status panel
@@ -106,7 +95,7 @@ Hardware tests are added to `kTests` in [src/diagnostics/test_runner.cpp](src/di
 
 ### Messages to the Dashboard
 
-Use `server_.broadcast()` with a JSON object containing a `type` field. The dashboard ignores message types it does not know, so the dashboard must be updated to receive a new type (see [dashboard/README.md](../dashboard/README.md#adding-a-device-message)).
+Use `server_.broadcast()` with a JSON object containing a `type` field. The dashboard ignores unknown message types. Receiving a new type requires a dashboard change (see [Adding a Device Message](../dashboard/README.md#adding-a-device-message)).
 
 ### Inputs and Outputs
 
@@ -123,7 +112,7 @@ Trials show gratings with `TrialContext::showGrating()`. See [Stimuli](../docs/s
 
 ### Version
 
-Update `kDeviceVersion` in [src/version.h](src/version.h) for each release. See [Versions](../docs/building-and-releasing.md#versions).
+See [Versions](../docs/building-and-releasing.md#versions).
 
 ## Documentation
 

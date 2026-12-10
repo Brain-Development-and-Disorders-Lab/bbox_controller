@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <SDL3/SDL.h>
 #include <nlohmann/json.hpp>
@@ -22,10 +23,9 @@
 // All device components and management of the main loop
 class Application {
 public:
-    /// @param name Device name, shown on the displays and sent to dashboards
     /// @param port WebSocket port the dashboard connects to
     /// @param logSink Forwards log messages to connected dashboards
-    Application(std::string name, int port, std::shared_ptr<DashboardSink> logSink);
+    Application(int port, std::shared_ptr<DashboardSink> logSink);
 
     /// Opens the displays and server, then runs the main loop until a window is closed, Esc is pressed, or the process
     /// receives SIGINT, SIGTERM, or SIGHUP
@@ -43,7 +43,7 @@ private:
     /// The Pi's GPIO pins, or the simulator when not built for the Pi (see `kSimulated`)
     static Hardware createHardware();
 
-    Application(std::string name, int port, std::shared_ptr<DashboardSink> logSink, Hardware hardware);
+    Application(int port, std::shared_ptr<DashboardSink> logSink, Hardware hardware);
 
     /// Handles quitting (Esc or closing a window) and, when simulating, the keys standing in for the hardware
     void handleEvent(const SDL_Event& event);
@@ -58,9 +58,9 @@ private:
     /// Draws a frame on every display, with the simulator overlays when simulating
     void render();
 
-    std::string name_;
     std::chrono::system_clock::time_point startedAt_ = std::chrono::system_clock::now();
-    std::string address_;
+    // Shown on the displays: `<hostname>.local:<port>`, then `<IPv4 address>:<port>`
+    std::vector<std::string> addresses_;
     Gpio gpio_;
     std::unique_ptr<Simulator> simulator_;  // Null on the Pi
     DisplayManager displays_;

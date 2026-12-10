@@ -21,5 +21,5 @@ public:
 };
 
 /// A new trial for a timeline item
-/// @return Null for a stage outside 1 to 4, which `parseProtocol()` rejects
+/// @return Null for a stage outside 1 to 4. `parseProtocol()` rejects such stages.
 std::unique_ptr<Trial> createTrial(const TimelineItem& item);

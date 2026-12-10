@@ -1,6 +1,8 @@
 # Setup and Operation
 
-Setting up a behavior box and a dashboard computer, checking the hardware, and running sessions. These steps use release builds on Raspberry Pi OS Trixie. Building from source is covered in [Building and Releasing](building-and-releasing.md). Release builds do not run on Raspberry Pi OS Bookworm. On Bookworm, the device is built as in [Raspberry Pi OS Bookworm](building-and-releasing.md#raspberry-pi-os-bookworm) or [in Docker](building-and-releasing.md#building-for-the-pi-in-docker), in place of step 3 of [Prepare the Pi](#1-prepare-the-pi) and [Install the Device](#2-install-the-device). The device is started by hand from a terminal on the Pi. It does not start on boot.
+Setting up a behavior box and a dashboard computer, checking the hardware, and running sessions. These steps use release builds on Raspberry Pi OS Trixie. Release builds do not run on Raspberry Pi OS Bookworm. On Bookworm, build the device as described in [Building and Releasing](building-and-releasing.md#raspberry-pi-os-bookworm) in place of step 1.3 and [Install the Device](#2-install-the-device). Building from source is also covered there.
+
+The device is started by hand from a terminal on the Pi. It does not start on boot.
 
 ## What You Need
 
@@ -11,12 +13,13 @@ Setting up a behavior box and a dashboard computer, checking the hardware, and r
 | One or two displays | HDMI or DSI. Connected before the device starts. |
 | Keyboard and mouse for the Pi | `Esc` on the Pi's keyboard quits the device while its fullscreen windows are open. See [Shut Down](#10-shut-down). |
 | Behavior box wiring | Levers, nose poke, lights, and water valve connected to the GPIO pins in [Wiring](#wiring) |
-| Dashboard computer | macOS or Windows, with Wi-Fi |
-| Internet access for the Pi during installation | Ethernet, or Wi-Fi before the device first runs. See [Network](#network). |
+| Dashboard computer | macOS or Windows |
+| Lab router | Every Pi is connected to it by Ethernet, and the dashboard computer joins its network. See [Network](#network). |
+| Internet access for the Pi during installation | Through the lab router, or another network |
 
 ## 1. Prepare the Pi
 
-1. Flash **Raspberry Pi OS (64-bit), Trixie, with desktop** to the microSD card with Raspberry Pi Imager. The access point needs NetworkManager and permission to manage network connections, which the desktop image's default user has.
+1. Flash **Raspberry Pi OS (64-bit), Trixie, with desktop** to the microSD card with Raspberry Pi Imager. Set a hostname that identifies the box, for example `bbox-room2-box1`. It must be letters, digits, and `-`, and is how the dashboard finds the box. It can be changed later with `sudo raspi-config`.
 2. Boot the Pi, complete the first-boot setup, and connect it to the internet.
 3. Update the system and install the libraries the device needs:
 
@@ -41,11 +44,9 @@ Setting up a behavior box and a dashboard computer, checking the hardware, and r
 
    `sha256sum` prints `OK` for the file. The device is in `~/bbox-device-<version>-pi-arm64/`.
 
-## 3. Choose a Device Name
+## 3. Connect the Pi to the Lab Router
 
-The name identifies the box in the dashboard and is the Wi-Fi network name **and** password. It must be 8 to 32 characters of letters, digits, `_`, or `-`, for example `bbox_room2_box1`.
-
-Always pass the same name with `--name`. Without it the device picks a random name on each start, and the Wi-Fi network name and password change with it.
+Connect the Pi's Ethernet port to the lab router. The Pi is reachable on the router's network as `<hostname>.local`. `hostname` prints the hostname, and `hostname -I` the Pi's IP addresses. See [Network](#network).
 
 ## 4. Install the Dashboard
 
@@ -60,26 +61,23 @@ On the Pi, with the displays connected, open a terminal and run:
 
 ```bash
 cd ~/bbox-device-<version>-pi-arm64
-./behavior_box_device --name <name>
+./behavior_box_device
 ```
 
 On startup the device:
 
-1. Switches the Pi's Wi-Fi to an access point named `<name>`, with `<name>` as the password. See [Network](#network).
-2. Claims the GPIO pins. If this fails, the device exits. See [Problems](#problems).
-3. Opens a fullscreen window on each display, showing *Waiting for connection...*, the device name, and its address. With NetworkManager's default hotspot settings, the address is `10.42.0.1:8765`.
+1. Claims the GPIO pins. If this fails, the device exits. See [Problems](#problems).
+2. Opens a fullscreen window on each display, showing *Waiting for connection...*, `<hostname>.local:8765`, and the Pi's IP address and port.
 
 The terminal is hidden behind the fullscreen windows. Log messages are also shown in the dashboard's *Console* once connected. Closing the terminal stops the device.
 
-Run the device from a terminal on the Pi itself. An SSH session over Wi-Fi disconnects when the access point starts, which stops the device.
-
 ## 6. Connect the Dashboard
 
-1. On the dashboard computer, join the Wi-Fi network named after the device, using the device name as the password. The computer has no internet access while on this network.
-2. Open the dashboard and click *Add Device*. Enter a name, the IP address shown on the displays (`10.42.0.1`), and port `8765`, then click *Add*. The device is saved and only needs adding once.
+1. Connect the dashboard computer to the lab router's network.
+2. Open the dashboard and click *Add Device*. Enter a name, the address shown on the displays (`<hostname>.local`), and port `8765`, then click *Add*. The device is saved and only needs adding once. The IP address shown on the displays also works, but can change when the router assigns a new one.
 3. Click *Select* on the device, then *Connect* under *Device Information*. The device's tab icon turns green and the displays show *Connected to Dashboard*.
 
-Every box uses the same address, `10.42.0.1`, on its own Wi-Fi network. A dashboard computer joins one Wi-Fi network at a time, and connects to one box at a time. Running several boxes at once requires one dashboard computer per box.
+One dashboard computer can connect to every box on the lab router's network at the same time, each in its own tab.
 
 ## 7. Check the Hardware
 
@@ -87,23 +85,22 @@ Do this after installing a box, after any wiring change, and after updating the 
 
 1. **Idle state.** With nothing touching the box, every row of *Input Status* is inactive. A row that is active while idle has the wrong polarity. See [Wiring](#wiring).
 2. **Water valve.** Set the duration next to *Test Water Delivery* to `100` ms and run it. Check the valve opens briefly, then increase the duration to measure flow. The valve stays open for the full duration.
-3. **Outputs.** Run *Test Lever Lights*, *Test Nose Light*, and *Test Displays*. Each switches on for the duration entered (default 1000 ms), and its indicator turns green when the duration ends. The indicator turns green whether or not the hardware responded. Watch the box to confirm each output. *Test Displays* shows a vertical grating drifting toward the nose on the left display and a horizontal grating drifting up on the right display, using the values in *Display Settings* (see [Stimuli](stimuli.md#display-settings)).
+3. **Outputs.** Run *Test Lever Lights*, *Test Nose Light*, and *Test Displays*. Each switches on for the duration entered (default 1000 ms), and its indicator turns green when the duration ends. The indicator turns green whether or not the hardware responded. Watch the box to confirm each output. *Test Displays* shows a [test grating](stimuli.md#display-test) on each display, using the values in *Display Settings*.
 4. **Inputs.** Run *Test Levers* and press each lever within 10 seconds. Run *Test IR* and break the nose poke beam within 10 seconds. Each indicator turns green when the inputs are seen, or red after 10 seconds without them. *Input Status* also shows each press as it happens.
 
 ## 8. Run a Session
 
 1. Enter the subject.
-2. Click *Choose a protocol file...*, select a protocol, check it, and click *Confirm*. Protocols are created with *New Protocol*. See [dashboard/README.md](../dashboard/README.md#protocols).
+2. Click *Choose a protocol file...*, select a protocol, check it, and click *Confirm*. Protocols are created with *New Protocol* (see [Protocols](../dashboard/README.md#protocols)).
 3. Click *Start Session*. The tab icon pulses green, and *Session Statistics* updates as trials run.
-4. The session ends when the protocol's timeline finishes, or when *Stop Session* is clicked.
+4. Click *Statistics* to view the session's plots.
+5. The session ends when the protocol's timeline finishes, the session duration passes, or *Stop Session* is clicked.
 
-The session is saved on the Pi as it runs, one trial at a time. If the dashboard disconnects, the session continues. Reconnect to see its progress.
+The session is saved on the Pi one trial at a time. If the dashboard disconnects, the session continues. Reconnect to see its progress.
 
 ## 9. Copy the Data
 
-While connected, click *Sync Data*. Files the dashboard computer does not already have are copied into its data directory (`Documents/Behavior Box/Data` by default), under `Subjects/<subject>/<date>/<NNN>/`. A session still running is skipped until it ends. Existing files are never overwritten, and the Pi keeps its copies.
-
-The file contents are described in [Data](data.md).
+While connected, click *Sync Data*. Files the dashboard computer does not already have are copied into its data directory (`Documents/Behavior Box/Data` by default). Behavior is described in [Data Sync](data.md#data-sync), and the files in [Data](data.md).
 
 ## 10. Shut Down
 
@@ -115,12 +112,11 @@ If the device is stopped by `kill -9`, by a crash, or by removing power, the out
 
 ## Network
 
-Starting the access point replaces the Pi's existing Wi-Fi connection. The access point stays up after the device quits. While it is up, the Pi has no internet access over Wi-Fi. To reach the internet, for example to install an update:
+The boxes and the dashboard computer share one dedicated lab router. Each Pi is connected by Ethernet.
 
-* Connect an Ethernet cable, or
-* Stop the access point with `nmcli connection down bbox-hotspot`, then join a Wi-Fi network from the desktop's network menu.
-
-The device starts the access point again the next time it runs.
+* Dashboards reach each box at `<hostname>.local`. This uses multicast DNS, which the router must not block.
+* Each box's hostname must be unique on the network.
+* The device accepts commands from any computer that can reach its port, without authentication. Only lab computers are connected to the router.
 
 ## Updating the Device
 
@@ -144,7 +140,7 @@ Pins use BCM numbering. Every input has the Pi's internal pull-up resistor enabl
 | 27 | Nose light (output) | High |
 | 25 | Water valve (output) | High |
 
-The pins and polarity are set in [device/src/hardware/pins.h](../device/src/hardware/pins.h). Release builds use the values above. To change a polarity, flip that channel's `activeLow`, then rebuild the device as described in [Building and Releasing](building-and-releasing.md#device).
+The pins and polarity are set in [device/src/hardware/pins.h](../device/src/hardware/pins.h). Release builds use the values above. To change a polarity, flip that channel's `activeLow` and rebuild the device ([Building and Releasing](building-and-releasing.md#device)).
 
 ## Problems
 
@@ -153,7 +149,6 @@ The pins and polarity are set in [device/src/hardware/pins.h](../device/src/hard
 | `[GPIO] Unable to claim the GPIO pins`, and the device exits | The user is not in the `gpio` group, or another process holds a pin. `gpioinfo` lists each pin's consumer. |
 | `[GPIO] /dev/gpiochip0 is "...", not "pinctrl-rp1"` | The Pi is not a Raspberry Pi 5, or its kernel numbers the header chip differently. `gpiodetect` lists the chips. Update the OS. |
 | `error while loading shared libraries` | A library from step 1.3 is not installed. |
-| `[Networking] nmcli failed to start the access point` | The device keeps running on the Pi's current network, at the address shown on the displays. Check `nmcli` works for the current user. |
-| The dashboard shows *Connection Failed* | The dashboard computer is not on the box's Wi-Fi network, or the device is not running. |
+| The dashboard shows *Connection Error* | The dashboard computer is not on the lab router's network, the device is not running, or the address is wrong. If `<hostname>.local` does not connect, try the IP address shown on the displays. |
 
 Other device messages are listed in [device/README.md](../device/README.md#troubleshooting) and dashboard problems in [dashboard/README.md](../dashboard/README.md#troubleshooting).

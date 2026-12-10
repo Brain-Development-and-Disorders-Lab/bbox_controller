@@ -5,7 +5,7 @@
 #include <spdlog/spdlog.h>
 
 namespace {
-    // Simulated display size in pixels. Both windows fit side by side on a laptop screen.
+    // Simulated display size in pixels
     constexpr int kSimulatorWidth = 720;
     constexpr int kSimulatorHeight = 450;
     constexpr int kSimulatorGap = 16;

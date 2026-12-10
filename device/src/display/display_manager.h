@@ -52,7 +52,7 @@ public:
     /// The display's patch size, empty outside `startStimuli()` and `stopStimuli()`, or if the display is not open
     /// @param side `Left` or `Right`
     std::optional<PatchGeometry> patchGeometry(DisplaySide side) const;
-    /// The primary display's refresh rate, which sets the gratings' temporal frequency
+    /// The primary display's refresh rate
     double refreshHz() const { return refreshHz_; }
 
     /// Draws and presents a frame on every display, paced to the primary display's refresh rate
@@ -62,7 +62,7 @@ public:
     /// Frames presented by `render()` so far. A stimulus change made while this is `n` is shown by frame `n + 1`.
     uint64_t frameCount() const { return frames_; }
     /// When the last frame was presented on the displays matching `side`, the latest of them for `Both`. This is
-    /// when `SDL_RenderPresent()` returned, the closest the device can measure to when the frame appeared.
+    /// when `SDL_RenderPresent()` returned.
     /// @return Empty if no open display matches, e.g. `Right` with one display
     std::optional<Clock::time_point> presentedAt(DisplaySide side) const;
 

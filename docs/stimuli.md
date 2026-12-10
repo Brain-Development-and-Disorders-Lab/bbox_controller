@@ -4,7 +4,7 @@ The device shows sinusoidal and square-wave gratings, each in a circular patch c
 
 ## Display Settings
 
-The display settings are fixed for a session. They are edited in the *Display Settings* dialog, opened from the device tab's session controls. They are saved with the device in `devices.json`, and sent with `session_start` and `test_displays` as `display_settings`. The dialog is read-only while a session runs.
+Display settings are edited in the *Display Settings* dialog, opened from the device tab's session controls, and are read-only while a session runs. They are saved with the device in `devices.json` and sent with `session_start` and `test_displays` as `display_settings`.
 
 | Field | Label | Unit | Scope | Range | Default |
 | --- | --- | --- | --- | --- | --- |
@@ -27,9 +27,9 @@ The display settings are fixed for a session. They are edited in the *Display Se
 * The eye distance is measured from the eye, perpendicular to the display's center.
 * The radius plus the border must fit on the display: at most `atan(display height / 2 / eye_distance_cm) - border_width_deg`.
 * The dialog shows each display's pixels per degree, circle diameter, and maximum radius, and the largest change from the background a grating can make. It lists invalid settings and saves only valid ones. Invalid settings in `devices.json` disable *Start Session* and the display test.
-* The device checks the same ranges. A message with invalid settings is logged as `[Networking] Invalid message for command "<command>": <reason>` and dropped.
+* The device checks the same ranges. A message with invalid settings is logged and dropped (see [Dashboard to Device](../shared/README.md#dashboard-to-device)).
 
-The display size is `kDisplayWidthCm` × `kDisplayHeightCm` (52.7 × 29.6 cm) in `grating.h`, mirrored by `DISPLAY_SIZE_CM` in `dashboard/src/lib/display.ts`. The dashboard's readouts assume 1920 pixels across (`DISPLAY_WIDTH_PX`). The device uses each display's actual output width. The display size and the 1920 pixel width are placeholder values.
+The display size is `kDisplayWidthCm` × `kDisplayHeightCm` (52.7 × 29.6 cm) in `grating.h`, mirrored by `DISPLAY_SIZE_CM` in `dashboard/src/lib/display.ts`. The dashboard's readouts assume 1920 pixels across (`DISPLAY_WIDTH_PX`). The device uses each display's actual output width.
 
 ## Gratings
 
@@ -64,11 +64,11 @@ Output levels are not gamma corrected. `brightness_percent` and `contrast` are p
 * Forward is toward the subject's nose: +x on the left display and −x on the right display.
 * The background is `G` everywhere outside the patch and border, and on a display with no grating. Between sessions and display tests the displays are black and show the device's status.
 * The border is drawn outside the circle only while a grating is shown.
-* The refresh rate is the primary display's, read when the displays open, and is logged as `[Display] Opened N display(s), refreshing at R Hz`.
+* The refresh rate is the primary display's, read when the displays open, and is logged as `[Display] Opened N display(s) with the <driver> video driver, refreshing at R Hz`.
 
 ### Drawing
 
-The carrier varies along one axis. Each frame the device computes one row (vertical bars) or column (horizontal bars) of levels on the CPU, uploads it to a texture, and stretches it across the patch with nearest-neighbor scaling. A mask texture drawn over it holds the border and background outside the circle. Both are created when the session or display test starts. If they cannot be created, `[Display] Failed to create the grating patch` is logged and the session or display test does not start. Pixels are inside the circle or border by the distance of their centers from the display's center.
+The carrier varies along one axis. Each frame the device computes one row (vertical bars) or column (horizontal bars) of levels on the CPU, uploads it to a texture, and stretches it across the patch with nearest-neighbor scaling. A mask texture drawn over it holds the border and background outside the circle. Both are created when the session or display test starts. If they cannot be created, `[Display] Failed to create the grating patch for <display>: <error>` is logged and the session or display test does not start. Pixels are inside the circle or border by the distance of their centers from the display's center.
 
 Only the primary display uses VSync (see [Device Architecture](device-architecture.md#components)). The secondary display presents without waiting for its refresh, and a drifting grating on it can tear.
 

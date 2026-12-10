@@ -65,7 +65,7 @@ void DeviceServer::onMessage(std::shared_ptr<ix::ConnectionState> connectionStat
     } else if (msg->type == ix::WebSocketMessageType::Message) {
         auto message = nlohmann::json::parse(msg->str, nullptr, false);
         if (message.is_discarded() || !message.is_object()) {
-            // The size only, a malformed message can be large
+            // Only the size is logged
             spdlog::warn("[Networking] Ignoring a malformed message of {} bytes", msg->str.size());
             return;
         }

@@ -19,7 +19,7 @@
 // off by a background thread at its deadline, between frames. Every output change is logged with its
 // time for the session record.
 //
-// Inputs are main-thread only. Outputs may be used from any thread.
+// Inputs are main-thread only. Outputs can be used from any thread.
 class Gpio {
 public:
     explicit Gpio(std::unique_ptr<GpioBackend> backend);
@@ -71,7 +71,6 @@ private:
     /// The pulse thread: switches pulsed outputs off at their deadlines, and retries failed switch-offs
     void runPulses();
 
-    // Declared first. It is destroyed last, after the pulse thread has stopped.
     std::unique_ptr<GpioBackend> backend_;
     /// Guards the backend, the outputs, and the output log
     mutable std::mutex mutex_;

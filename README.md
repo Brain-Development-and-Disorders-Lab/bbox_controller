@@ -1,20 +1,17 @@
 # Behavior Box Controller
 
-Software for running behavioral training sessions on a behavior box. A Raspberry Pi in each box runs the device application, which reads the levers and nose poke, drives the lights, water valve, and stimulus displays, and records session data. The dashboard is a desktop application that connects to one or more devices over the network to run sessions, test hardware, and copy data.
+Software for running behavioral training sessions on a behavior box. A Raspberry Pi 5 in each box runs the device application, which reads the levers and nose poke, drives the lights, water valve, and stimulus displays, and records session data. The dashboard is a desktop application that connects to one or more devices over the network to run sessions, test hardware, view session statistics, and copy data. Each box is connected by Ethernet to a dedicated lab router and reached as `<hostname>.local`.
 
 ![The dashboard connected to a simulated device, with a session running. The left panel lists devices and shows the selected device's information. The right panel shows session controls, input status, hardware tests, session statistics, and the device's console log.](dashboard.png)
 
 ## Status
 
-Version 1.4.0, pre-deployment. The current limitations are:
-
-* The connection between the dashboard and devices has no authentication or encryption.
-
-The full list is in [docs/system-architecture.md](docs/system-architecture.md#limitations).
+Version 1.4.0. Limitations are listed in [docs/system-architecture.md](docs/system-architecture.md#limitations). The connection between the dashboard and devices has no authentication or encryption.
 
 ## Features
 
 * **Sessions:** start and stop sessions for a subject from the dashboard, with live trial counts, presses, nose pokes, rewards, and timers.
+* **Statistics:** a live dialog with six plots of accuracy, reaction time, licks, and lever presses.
 * **Protocols:** create, edit, check, and load protocol files, each a timeline of training stages and intervals with timing parameters.
 * **Hardware tests:** test the water valve, lever lights, nose light, displays, levers, and nose poke from the dashboard.
 * **Monitoring:** live input and output state and the device's log for each connected device.
@@ -29,7 +26,7 @@ The full list is in [docs/system-architecture.md](docs/system-architecture.md#li
 | Use the dashboard | [dashboard/README.md](dashboard/README.md#using-the-dashboard) |
 | Try the software on a Mac without a behavior box | [Simulation mode](device/README.md#simulation-mode) |
 | Build the device or dashboard from source | [docs/building-and-releasing.md](docs/building-and-releasing.md) |
-| Understand how the software works | [docs/](docs/README.md#reference) |
+| Understand how the software works | [Reference](docs/README.md#reference) |
 
 Ready-to-use builds are attached to each [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases):
 
@@ -50,25 +47,12 @@ bbox_controller/
 ├── dashboard/   Electron desktop application (React, TypeScript)
 ├── device/      Device application (C++17, SDL3)
 ├── docs/        Setup, build, and reference documentation
-└── shared/      Message definitions and example protocol files used by both
+└── shared/      Message definitions and example protocols used by both
 ```
 
 ## Documentation
 
-The full index is in [docs/README.md](docs/README.md).
-
-| Document | Contents |
-| --- | --- |
-| [docs/setup-and-operation.md](docs/setup-and-operation.md) | Setting up and operating a behavior box |
-| [docs/building-and-releasing.md](docs/building-and-releasing.md) | Building from source on each platform, publishing releases |
-| [device/README.md](device/README.md) | Running and extending the device |
-| [dashboard/README.md](dashboard/README.md) | Using and extending the dashboard |
-| [docs/data.md](docs/data.md) | Session data files |
-| [shared/README.md](shared/README.md) | WebSocket messages and the protocol file format |
-
-## Versions and Releases
-
-The device version is set by `kDeviceVersion` in [device/src/version.h](device/src/version.h), and the dashboard version by `version` in [dashboard/package.json](dashboard/package.json). Both must match the release tag, for example `v1.4.0`. Publishing a GitHub release builds every download listed under [Getting Started](#getting-started) and attaches it to the release. See [docs/building-and-releasing.md](docs/building-and-releasing.md).
+The index is in [docs/README.md](docs/README.md). Versions and releases are in [Building and Releasing](docs/building-and-releasing.md#versions).
 
 ## Issues and Feedback
 

@@ -59,7 +59,7 @@ jobs:
       - name: Install dependencies
         run: yarn install --frozen-lockfile
 
-      # Unsigned, since no signing certificates are configured
+      # Unsigned
       - name: Build and package
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
@@ -100,7 +100,7 @@ jobs:
           cp -R device/dist/mac/behavior_box_device device/dist/mac/assets device/README.md "package/$NAME/"
           mkdir -p "package/$NAME/licenses"
           for dir in device/third_party/*/; do
-            # doctest is only used by the unit tests, it is not in the executable
+            # doctest is only used by the unit tests
             [ "$(basename "$dir")" = doctest ] && continue
             for file in "$dir"LICENSE*; do
               cp "$file" "package/$NAME/licenses/$(basename "$dir")-$(basename "$file")"
@@ -117,8 +117,8 @@ jobs:
   device-pi:
     name: Device (Raspberry Pi)
     needs: verify-version
-    # Built natively on 64-bit ARM in Debian Trixie, which packages SDL3. The binary is for Raspberry Pi OS Trixie. SDL
-    # and libgpiod are not included, see docs/setup-and-operation.md.
+    # Built natively on 64-bit ARM in Debian Trixie. The binary is for Raspberry Pi OS Trixie. SDL and libgpiod are not
+    # included, see docs/setup-and-operation.md.
     runs-on: ubuntu-24.04-arm
     container: debian:trixie
     steps:
@@ -144,7 +144,7 @@ jobs:
           mkdir -p "package/$NAME/licenses"
           cp -R device/dist/pi/behavior_box_device device/dist/pi/assets device/README.md "package/$NAME/"
           for dir in device/third_party/*/; do
-            # doctest is only used by the unit tests, it is not in the executable
+            # doctest is only used by the unit tests
             [ "$(basename "$dir")" = doctest ] && continue
             for file in "$dir"LICENSE*; do
               cp "$file" "package/$NAME/licenses/$(basename "$dir")-$(basename "$file")"

@@ -1,28 +1,8 @@
 # Dashboard
 
-The dashboard is an Electron desktop application for running behavior box devices. It connects to devices over the network to run sessions, test hardware, create and edit task protocols, view device logs, and copy session data.
+The dashboard is an Electron desktop application for running behavior box devices. It connects to devices over the network to run sessions, test hardware, edit protocols, view device logs and session statistics, and copy session data. Connections to devices are unencrypted and unauthenticated (`ws://`).
 
-## Status
-
-Version 1.4.0. Current limitations:
-
-* The editor does not edit the protocol's description and author. These can be set by editing the JSON file, and the editor keeps them when saving.
-* Connections to devices are unencrypted and unauthenticated (`ws://`).
-* The subject, loaded protocol, and console of each device tab are not saved between launches.
-
-## Installation
-
-Installers for macOS and Windows are attached to each [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases). They are not code-signed. See [docs/setup-and-operation.md](../docs/setup-and-operation.md#4-install-the-dashboard) for how to open them on each platform.
-
-## Development
-
-```bash
-yarn install
-yarn vite:dev       # terminal 1: interface development server
-yarn electron:dev   # terminal 2: dashboard window
-```
-
-The interface reloads when files in `src/` change. Changes to `main.js` or `preload.js` require restarting `yarn electron:dev`. All scripts and packaging are described in [docs/building-and-releasing.md](../docs/building-and-releasing.md#dashboard).
+Installers for macOS and Windows are attached to each [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases). They are not code-signed. See [Install the Dashboard](../docs/setup-and-operation.md#4-install-the-dashboard). Development commands are in [Building and Releasing](../docs/building-and-releasing.md#dashboard).
 
 ## Using the Dashboard
 
@@ -30,7 +10,7 @@ The left side of the window lists devices and shows information about the select
 
 ### Devices
 
-Click *Add Device* and enter a name, IP address, and port. The device's address is shown on its displays. A device running on the same computer uses `localhost` and port `8765`. Two devices cannot have the same address and port. Devices are saved in `devices.json` in the devices directory (see [Settings](#settings)) and are loaded at startup.
+Click *Add Device* and enter a name, a hostname or IP address, and a port. The address is shown on the device's displays. A device running on the same computer uses `localhost` and port `8765`. Address rules are in [Dashboard Architecture](../docs/dashboard-architecture.md#devices). Devices are saved in `devices.json` in the devices directory (see [Settings](#settings)) and loaded at startup.
 
 Click *Select* on a device in the list to show its information and tab. Click *Edit* to change or remove a device. A device must be disconnected to edit it.
 
@@ -45,17 +25,19 @@ Select a device and click *Connect* under *Device Information*. The icon on the 
 | Green | Connected |
 | Pulsing green | Running a session |
 
-While connected, *Device Information* shows the device's software version, platform, hostname, operating system, start time, and free storage.
+While connected, *Device Information* shows the software version, platform (*Simulated* or *Raspberry Pi*), hostname, operating system, start time, and free storage. These are cleared on disconnect. The connection timeouts are in [Dashboard Architecture](../docs/dashboard-architecture.md#connection).
 
 ### Device Tab
 
 | Section | Description |
 | --- | --- |
-| Session controls | Subject, protocol, and *Display Settings*, *Start Session*, and *Stop Session* buttons. *Display Settings* opens the grating size, brightness, and border for each display, with the sizes they give. They are saved with the device, and read-only while a session runs. See [Stimuli](../docs/stimuli.md#display-settings). |
+| Session controls | Subject, protocol, and the *Display Settings*, *Start Session*, and *Stop Session* buttons. *Display Settings* opens the grating size, brightness, and border for each display (see [Stimuli](../docs/stimuli.md#display-settings)). *Start Session* is enabled with a connected device, a loaded protocol, a non-empty subject, valid display settings, and no session running. *Stop Session* is enabled while a session runs. |
 | Input Status | Live state of each lever, light, nose poke, and the water valve |
-| Test Status | Hardware tests. Output tests run for the duration entered next to them. Input tests pass when the input is triggered within 10 seconds. A test's button is disabled while that test is running. |
-| Session Statistics | Trial counts, presses, nose pokes, and rewards for the current session, the active trial, elapsed times, and the session's folder on the device |
-| Console | Log messages from the device, colored by level: green for `success`, orange for `warning`, red for `error` and `critical`. Recent messages are sent when the dashboard connects. |
+| Test Status | One row per hardware test. Output tests run for the duration entered next to them (default 1000 ms). Input tests pass when the input is triggered within 10 seconds. Indicators are orange while running, green for passed, red for failed, and blue before the first run. A test's button is disabled while that test runs, and *Test Displays* is also disabled while the display settings are invalid. |
+| Session Statistics | The number of trials, the active trial, trial and session times, and the session's folder on the device. *Statistics* opens the session's plots (see [Dashboard Architecture](../docs/dashboard-architecture.md#statistics)) and is enabled once the device has reported a session. |
+| Console | The last 1000 device log lines, colored by level: green for `success`, orange for `warning`, red for `error` and `critical`. Recent messages are sent when the dashboard connects. It is cleared when a new connection starts. |
+
+The subject and loaded protocol are not saved between launches.
 
 ### Running a Session
 
@@ -63,23 +45,23 @@ While connected, *Device Information* shows the device's software version, platf
 2. Click *Choose a protocol file...*, select a protocol, review it, and click *Confirm*. The file picker starts in the protocol directory.
 3. Click *Start Session*.
 
-The session runs until the protocol's timeline finishes or *Stop Session* is clicked. If the timeline is set to loop, it runs until stopped. The device records the session to its own storage as it runs.
+The session runs until the protocol's timeline finishes or *Stop Session* is clicked. A looping timeline runs until stopped. The device records the session to its own storage as it runs.
 
 ### Protocols
 
-Click *New Protocol* to create a protocol, or *Edit Protocol* to change the loaded one. In the editor:
+Click *New Protocol* to create a protocol, or *Edit Protocol* to change the loaded one. Protocol checks, editor behavior, and saving are in [Protocols](../docs/protocols.md). The file format is in [shared/README.md](../shared/README.md#protocol-files). In the editor:
 
-* Click *Add Trial* to add an interval or a training stage after the selected item.
-* Select an item to change its description or repeat count, move it up or down, or remove it.
-* Set the protocol's parameters. The inter-trial interval is a default for intervals, and the other parameters except the session duration are defaults for training items.
-* Set an item's parameter overrides. An empty field uses the protocol's value, shown as the placeholder. *No limit* sets a reaction window or reward retrieval to no limit.
-* Check *Loop Protocol Timeline* to restart the timeline when it ends.
+* *Add Trial* adds an interval or a training stage after the selected item.
+* Selecting an item allows changing its description or repeat count, moving it, or removing it.
+* The inter-trial interval is a default for intervals. The other parameters except the session duration are defaults for training items.
+* An empty override field uses the protocol's value, shown as the placeholder.
+* *Loop Protocol Timeline* restarts the timeline when it ends.
 
-Click *Save* to write the protocol to a JSON file. A new protocol is saved in the protocol directory by default. The protocol is checked before saving, and any problems are listed in the editor. The file format is described in [shared/README.md](../shared/README.md#protocol-files).
+*Save* writes the protocol to a JSON file, by default in the protocol directory. Problems are listed in the editor.
 
 ### Syncing Data
 
-Click *Sync Data* while connected. The device sends every file in its data folder that is not already in the data directory, and the files are written to the same paths under it, for example `<data directory>/Subjects/<subject>/<date>/<NNN>/`. Existing files are never overwritten, and the device keeps its own copies. Files from a session that is still running are skipped until it ends.
+Click *Sync Data* while connected. Files not already in the data directory are copied to the same paths under it. Behavior is described in [Data Sync](../docs/data.md#data-sync).
 
 ### Settings
 
@@ -91,21 +73,19 @@ Click *Settings*, next to *Add Device*, to choose where the dashboard stores fil
 | Protocol Directory | Where protocol files are opened from and saved to | `Documents/Behavior Box/Protocols` |
 | Devices Directory | Where `devices.json` is stored | The application's user data folder |
 
-When the devices directory changes, the current `devices.json` is copied to the new directory and the old copy is left in place. If the new directory already has a `devices.json`, that device list is loaded instead. The devices directory can only be changed while every device is disconnected.
-
-Settings are saved in `settings.json` in the application's user data folder. A setting missing from the file uses its default. A `settings.json` or `devices.json` that is not valid JSON or fails validation is renamed with an `.invalid-<timestamp>` suffix, and the defaults are used.
+The devices directory can be changed only while every device is disconnected. The stored files are described in [Stored Files](../docs/dashboard-architecture.md#stored-files).
 
 ## Troubleshooting
 
 | Symptom | Cause |
 | --- | --- |
-| *Connection Failed* notification | The device is not running, or is not reachable at the address and port entered. On the Pi, the dashboard computer must be on the device's Wi-Fi network. |
-| *Start Session* is disabled | The device is not connected, no protocol is loaded, the subject is empty, or a session is already running. |
+| *Connection Error* notification | The device is not running, or is not reachable at the address and port entered. The dashboard computer must be on the lab router's network. |
+| *Start Session* is disabled | A condition listed under [Device Tab](#device-tab) is not met. |
 | A session does not start | The device rejected it. The reason is in the *Console*, for example a training stage that is not implemented on the device. |
 | *Edit* is disabled for a device | The device is connected. Disconnect it first. |
 | The devices directory cannot be changed | A device is connected. Disconnect every device first. |
 | *Sync Data* reports *Device stopped responding during sync* | No file arrived from the device for 30 seconds. Files already written are kept, and running *Sync Data* again copies the rest. |
-| *Could not load settings* or *Could not load devices* at startup | The file was invalid. It has been renamed with an `.invalid-<timestamp>` suffix in the same folder and can be recovered by hand. |
+| *Could not load settings* or *Could not load devices* at startup | The file was invalid. It was renamed with an `.invalid-<timestamp>` suffix in the same folder. |
 
 ## Source Layout
 
@@ -120,12 +100,11 @@ dashboard/
     └── lib/
         ├── display.ts       Display settings defaults, validation, and display sizes
         ├── protocol.ts      Protocol defaults, validation, and serialization
+        ├── statistics.ts    Measures for the statistics plots
         └── util.ts          Shared helpers
 ```
 
-The main process holds one WebSocket connection per connected device. Messages from devices are validated in `main.js` and forwarded to the interface over IPC channels. The interface sends commands back through `window.dashboardAPI`.
-
-The interface uses React with [Blueprint](https://blueprintjs.com/) components. Protocol files and device messages are validated with [Zod](https://zod.dev/).
+The interface uses React with [Blueprint](https://blueprintjs.com/) components. Protocol files and device messages are validated with [Zod](https://zod.dev/). Processes and IPC are described in [Dashboard Architecture](../docs/dashboard-architecture.md#processes).
 
 ## Extending the Dashboard
 
@@ -147,26 +126,19 @@ Commands are sent with `window.dashboardAPI.deviceCommand(device, { command: "<n
 
 ### Adding a Hardware Test
 
-Add the command to `TEST_COMMANDS` in [shared/commands.json](../shared/commands.json), add a row to `TESTS` in `src/components/DeviceTab/index.tsx`, and implement the test on the device in `TestRunner::start()`.
+Add the command to `TEST_COMMANDS` in [shared/commands.json](../shared/commands.json), add a row to `TESTS` in `src/components/DeviceTab/index.tsx`, and add the test to `kTests` on the device (see [Dashboard Commands](../device/README.md#dashboard-commands)).
 
 ### Adding a Protocol Parameter or Timeline Item Type
 
-Protocol defaults, labels, and schemas are in `src/lib/protocol.ts`, and the matching types are in `types/index.d.ts`. The device reads the same fields, so both applications need updating. See [device/src/session/trials/README.md](../device/src/session/trials/README.md#adding-a-trial-type).
+Protocol defaults, labels, and schemas are in `src/lib/protocol.ts`, and the matching types are in `types/index.d.ts`. The device reads the same fields, so both applications need updating. For a training stage, see [Adding a Training Stage](../device/src/session/trials/README.md#adding-a-training-stage).
 
 ### Version
 
-Update `version` in `package.json` for each release. It is saved as `dashboard_version` in each protocol file the dashboard writes, and must match the release tag and the device version.
+See [Versions](../docs/building-and-releasing.md#versions).
 
 ## Documentation
 
-| Document | Contents |
-| --- | --- |
-| [docs/setup-and-operation.md](../docs/setup-and-operation.md) | Setting up a behavior box and connecting the dashboard |
-| [docs/building-and-releasing.md](../docs/building-and-releasing.md) | Building and packaging the dashboard |
-| [docs/dashboard-architecture.md](../docs/dashboard-architecture.md) | Process structure, IPC channels, interface components, stored files |
-| [docs/protocols.md](../docs/protocols.md) | Protocol loading, validation, editing, and saving |
-| [docs/data.md](../docs/data.md) | Session data files and data sync |
-| [shared/README.md](../shared/README.md) | WebSocket messages and the protocol file format |
+See the [documentation index](../docs/README.md).
 
 ## License
 

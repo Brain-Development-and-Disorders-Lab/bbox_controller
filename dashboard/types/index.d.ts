@@ -7,7 +7,7 @@ export type Device = {
   name: string;
   status: "disconnected" | "disconnecting" | "connected" | "connecting";
   network: {
-    ip: string;
+    host: string;
     port: number;
   };
   // Reported by the device when connected
@@ -105,6 +105,32 @@ export type DeviceSessionState = {
   trial: { trial_num: number; item_id: TimelineItem["id"]; elapsed_ms: number } | null;
   statistics: SessionStatistics;
 };
+
+// The trials table columns used by the statistics plots. Times are seconds from session start, `null` if not recorded.
+export type TrialRow = {
+  trialNum: number;
+  trialType: "training" | "interval";
+  intervals_0: number;
+  intervals_1: number;
+  stimOn_times: number | null;
+  response_times: number | null;
+  // 1 for reward, -1 for error, `null` when no feedback was given
+  feedbackType: number | null;
+  cueSide: "left" | "right" | null;
+};
+
+// A finished trial. `events` are seconds from the trial's start, keyed by event name such as `nose_poke_on`.
+export type TrialRecord = {
+  trial: TrialRow;
+  events: Record<string, number[]>;
+};
+
+export type DeviceTrialRecord = TrialRecord & { id: Device["id"] };
+
+export type PlotSaveResult =
+  | { status: "saved"; filePath: string }
+  | { status: "canceled" }
+  | { status: "error"; message: string };
 
 // Commands sent to the device, documented in `shared/README.md`. Device messages are validated in `main.js`.
 export type DeviceCommand =
@@ -241,6 +267,17 @@ export type DeviceTabProps = {
   onDisplaySettingsSave: (settings: DisplaySettings) => void;
 };
 
+// Shown while mounted
+export type StatisticsDialogProps = {
+  // Training and interval trials, in any order
+  records: TrialRecord[];
+  // The session's folder relative to the data root, e.g. `Subjects/M001/2026-10-20/001`
+  sessionPath: string;
+  // *Save Plot* is enabled while false
+  isSessionRunning: boolean;
+  onClose: () => void;
+};
+
 export type DisplaySettingsDialogProps = {
   isOpen: boolean;
   settings: DisplaySettings;
@@ -339,6 +376,8 @@ export type DashboardAPI = {
   settingsSave: (settings: Settings) => Promise<SettingsSaveResult>;
   // Shows a folder picker, resolving to `undefined` if it is canceled
   directoryChoose: (title: string, defaultPath: string) => Promise<string | undefined>;
+  // Shows a save dialog starting in the session's folder under the data directory setting, and writes the PNG data URL
+  plotSave: (sessionPath: string, fileName: string, dataUrl: string) => Promise<PlotSaveResult>;
   // Subscriptions return an unsubscribe function
   onDeviceUpdate: (callback: (update: DeviceUpdate) => void) => () => void;
   onDeviceInfo: (callback: (update: { id: Device["id"]; info: DeviceInfo }) => void) => () => void;
@@ -346,6 +385,7 @@ export type DashboardAPI = {
   onDeviceTestState: (callback: (update: DeviceTestState) => void) => () => void;
   onDeviceInputState: (callback: (update: DeviceInputState) => void) => () => void;
   onDeviceSessionState: (callback: (update: DeviceSessionState) => void) => () => void;
+  onDeviceTrialRecord: (callback: (update: DeviceTrialRecord) => void) => () => void;
 };
 
 declare global {

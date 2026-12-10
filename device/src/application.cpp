@@ -7,7 +7,6 @@
 
 #include <signal.h>
 #include <sys/utsname.h>
-#include <unistd.h>
 
 #include <SDL3_ttf/SDL_ttf.h>
 #include <spdlog/spdlog.h>
@@ -53,12 +52,11 @@ Application::Hardware Application::createHardware() {
     #endif
 }
 
-Application::Application(std::string name, int port, std::shared_ptr<DashboardSink> logSink)
-    : Application(std::move(name), port, std::move(logSink), createHardware()) {}
+Application::Application(int port, std::shared_ptr<DashboardSink> logSink)
+    : Application(port, std::move(logSink), createHardware()) {}
 
-Application::Application(std::string name, int port, std::shared_ptr<DashboardSink> logSink, Hardware hardware)
-    : name_(std::move(name)),
-      address_(localIpAddress() + ":" + std::to_string(port)),
+Application::Application(int port, std::shared_ptr<DashboardSink> logSink, Hardware hardware)
+    : addresses_({hostName() + ".local:" + std::to_string(port), localIpAddress() + ":" + std::to_string(port)}),
       gpio_(std::move(hardware.backend)),
       simulator_(hardware.simulated ? std::make_unique<Simulator>(*hardware.simulated, gpio_) : nullptr),
       server_(port, std::move(logSink)),
@@ -71,8 +69,7 @@ Application::Application(std::string name, int port, std::shared_ptr<DashboardSi
                [this](const nlohmann::json& message) { server_.broadcast(message); }) {}
 
 int Application::run() {
-    // Installed before the GPIO pins are claimed. A stop signal after that point reaches the shutdown below. SDL's own
-    // signal handlers are disabled.
+    // Stop signals end the main loop. SDL's own signal handlers are disabled.
     installStopSignalHandlers();
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     // SDL uses XWayland on compositors without fifo-v1, delaying the second display
@@ -85,7 +82,7 @@ int Application::run() {
         return 1;
     }
 
-    // Startup fails if the GPIO pins cannot be claimed
+    // Startup fails if the GPIO pins, displays, or server cannot be opened
     if (!gpio_.open() || !displays_.open(kSimulated) || !server_.start()) {
         displays_.close();
         TTF_Quit();
@@ -189,7 +186,7 @@ void Application::handleMessage(const nlohmann::json& message) {
                 tests_.start(command, message.value("parameter", 0), displaySettings);
             }
         } else {
-            // Only the name is logged, other fields can be large
+            // Only the command name is logged
             spdlog::warn("[Networking] Unknown command: \"{}\"", command);
         }
     } catch (const std::exception& error) {
@@ -212,14 +209,13 @@ void Application::syncClients() {
     const int clientCount = server_.clientCount();
     if (clientCount != lastClientCount_) {
         lastClientCount_ = clientCount;
-        displays_.setMessage({clientCount > 0 ? "Connected to Dashboard" : "Waiting for connection...", name_, address_});
+        std::vector<std::string> lines = {clientCount > 0 ? "Connected to Dashboard" : "Waiting for connection..."};
+        lines.insert(lines.end(), addresses_.begin(), addresses_.end());
+        displays_.setMessage(std::move(lines));
     }
 }
 
 nlohmann::json Application::deviceInfo() const {
-    char hostname[256] = {};
-    gethostname(hostname, sizeof(hostname) - 1);
-
     utsname system{};
     const std::string os = uname(&system) == 0 ? std::string(system.sysname) + " " + system.release : "Unknown";
 
@@ -230,10 +226,9 @@ nlohmann::json Application::deviceInfo() const {
 
     return {
         {"type", "device_info"},
-        {"name", name_},
         {"version", kDeviceVersion},
         {"simulated", kSimulated},
-        {"hostname", hostname},
+        {"hostname", hostName()},
         {"os", os},
         {"started_at", std::chrono::duration_cast<std::chrono::milliseconds>(startedAt_.time_since_epoch()).count()},
         {"storage_free_bytes", storageFree},

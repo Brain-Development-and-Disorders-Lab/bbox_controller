@@ -119,7 +119,7 @@ const deviceMessageHandlers = {
 // ----- Device connections -----
 
 ipcMain.on("device-connect", (event, device) => {
-  const url = `ws://${device.network.ip}:${device.network.port}`;
+  const url = `ws://${device.network.host}:${device.network.port}`;
   consola.start(`Connecting to: ${url}`);
 
   // Closes any existing connection for this device
@@ -489,7 +489,7 @@ const DevicesFileSchema = z.object({
       id: z.string().min(1),
       name: z.string().min(1),
       network: z.object({
-        ip: z.string().min(1),
+        host: z.string().min(1),
         port: z.int().min(1).max(65535),
       }),
       // Optional, the renderer uses the defaults when absent

@@ -8,7 +8,7 @@ import { Alert, Button, Dialog, DialogBody, DialogFooter } from "@blueprintjs/co
 import { Device, DeviceEditDialogProps } from "../../../types";
 
 // Utility functions
-import { isSameAddress, isValidIPAddress, isValidPort } from "../../lib/util";
+import { isSameAddress, isValidHost, isValidPort } from "../../lib/util";
 import { DEFAULT_DISPLAY_SETTINGS } from "../../lib/display";
 
 // Defaults for a newly added device
@@ -28,22 +28,22 @@ const DeviceEditDialog = (props: DeviceEditDialogProps) => {
     if (props.isOpen) {
       setDevice(props.device);
       setDeviceName(props.device?.name ?? "");
-      setDeviceAddress(props.device?.network.ip ?? DEFAULT_ADDRESS);
+      setDeviceAddress(props.device?.network.host ?? DEFAULT_ADDRESS);
       setDevicePort(props.device?.network.port ?? DEFAULT_PORT);
     }
   }, [props.isOpen, props.device]);
 
   const isNameValid = deviceName.trim() !== "";
-  const isAddressValid = isValidIPAddress(deviceAddress);
+  const isAddressValid = isValidHost(deviceAddress);
   const isPortValid = isValidPort(devicePort);
-  const duplicate = props.devices.find((other) => other.id !== device?.id && isSameAddress(other.network, { ip: deviceAddress, port: devicePort }));
+  const duplicate = props.devices.find((other) => other.id !== device?.id && isSameAddress(other.network, { host: deviceAddress, port: devicePort }));
 
   const handleSaveClick = () => {
     const updated: Device = {
       id: device?.id ?? crypto.randomUUID(),
       name: deviceName.trim(),
       network: {
-        ip: deviceAddress,
+        host: deviceAddress,
         port: devicePort,
       },
       status: device?.status ?? "disconnected",
@@ -76,9 +76,9 @@ const DeviceEditDialog = (props: DeviceEditDialogProps) => {
           {!isNameValid && <p style={{ marginBottom: "0px", fontSize: "12px", color: "red" }}>Must not be empty</p>}
         </div>
         <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-          <p style={{ marginBottom: "0px" }}>Device IP Address:</p>
-          <input type={"text"} value={deviceAddress} onChange={(event) => setDeviceAddress(event.target.value)} />
-          {!isAddressValid && <p style={{ marginBottom: "0px", fontSize: "12px", color: "red" }}>Must be a valid IP address or "localhost"</p>}
+          <p style={{ marginBottom: "0px" }}>Device Address:</p>
+          <input type={"text"} placeholder={"<hostname>.local"} value={deviceAddress} onChange={(event) => setDeviceAddress(event.target.value)} />
+          {!isAddressValid && <p style={{ marginBottom: "0px", fontSize: "12px", color: "red" }}>Must be a hostname, such as "bbox-1.local", or an IP address</p>}
         </div>
         <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
           <p style={{ marginBottom: "0px" }}>Device Port:</p>

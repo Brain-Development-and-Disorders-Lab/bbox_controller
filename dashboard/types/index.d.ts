@@ -7,7 +7,7 @@ export type Device = {
   name: string;
   status: "disconnected" | "disconnecting" | "connected" | "connecting";
   network: {
-    ip: string;
+    host: string;
     port: number;
   };
   // Reported by the device when connected

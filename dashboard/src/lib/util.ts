@@ -14,14 +14,17 @@ export const formatBytes = (bytes: number): string => {
   return `${(bytes / 1024 ** exponent).toFixed(exponent === 0 ? 0 : 1)} ${units[exponent]}`;
 };
 
-export const isValidIPAddress = (address: string): boolean => {
-  return address === "localhost" || /^(\d{1,3}\.){3}\d{1,3}$/.test(address);
-};
+// A hostname such as `bbox-1.local` or `localhost`, or an IPv4 address: dot-separated labels of letters, digits, and
+// hyphens, each 1 to 63 characters and not starting or ending with a hyphen
+const HOST_LABEL = "[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?";
+const HOST_PATTERN = new RegExp(`^(?=.{1,253}$)${HOST_LABEL}(\\.${HOST_LABEL})*$`);
 
-// `localhost` and `127.0.0.1` reach the same device
+export const isValidHost = (host: string): boolean => HOST_PATTERN.test(host);
+
+// Hostnames are compared ignoring case. `localhost` and `127.0.0.1` reach the same device.
 export const isSameAddress = (a: Device["network"], b: Device["network"]): boolean => {
-  const host = (ip: string) => ip === "localhost" ? "127.0.0.1" : ip;
-  return host(a.ip) === host(b.ip) && a.port === b.port;
+  const normalize = (host: string) => host.toLowerCase() === "localhost" ? "127.0.0.1" : host.toLowerCase();
+  return normalize(a.host) === normalize(b.host) && a.port === b.port;
 };
 
 export const isValidPort = (port: number): boolean => {

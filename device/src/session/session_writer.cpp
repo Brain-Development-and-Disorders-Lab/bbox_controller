@@ -97,6 +97,15 @@ namespace {
     }
 }
 
+nlohmann::json statesTimestamps(const TrialRecord& record) {
+    // As in Bpod, each state is a list of [start, end] pairs, one per entry into the state
+    nlohmann::json states = nlohmann::json::object();
+    for (const auto& [state, interval] : record.states) {
+        states[state].push_back({interval[0], interval[1]});
+    }
+    return states;
+}
+
 nlohmann::ordered_json trialsTableRow(const TrialRecord& record) {
     // IBL's trials columns first, then the device's own
     return {
@@ -208,12 +217,6 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
         return;
     }
 
-    // As in Bpod, each state is a list of [start, end] pairs, one per entry into the state
-    nlohmann::json states = nlohmann::json::object();
-    for (const auto& [state, interval] : record.states) {
-        states[state].push_back({interval[0], interval[1]});
-    }
-
     std::optional<double> reactionTime;
     if (record.responseTime && record.goCueTime) {
         reactionTime = *record.responseTime - *record.goCueTime;
@@ -240,7 +243,7 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
          {
              {"Trial start timestamp", record.startTime},
              {"Trial end timestamp", record.endTime},
-             {"States timestamps", states},
+             {"States timestamps", statesTimestamps(record)},
              {"Events timestamps", record.events},
              {"Stimuli", record.stimuli},
          }},

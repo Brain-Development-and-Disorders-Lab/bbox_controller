@@ -24,7 +24,7 @@ Commands from the renderer use `ipcRenderer.send` (connect, disconnect, device c
 | `device-test-state` | `test_state` |
 | `device-input-state` | `input_state` |
 | `device-session-state` | `session_state`, with `received_at` added on arrival |
-| `device-trial-record` | `trial_record`, with `events` and the trials table columns used by the statistics plots (`trialNum`, `trialType`, `intervals_0`, `intervals_1`, `stimOn_times`, `response_times`, `feedbackType`, `choice`, `cueSide`, `rewardValveTime`, `interrupted`) |
+| `device-trial-record` | `trial_record`, with `states`, `events`, and the trials table columns used by the statistics plots (`trialNum`, `trialType`, `intervals_0`, `intervals_1`, `stimOn_times`, `response_times`, `feedbackType`, `choice`, `cueSide`, `rewardValveTime`, `interrupted`) |
 
 `main.js` validates `input_event` messages and does not forward them to the renderer.
 
@@ -87,7 +87,7 @@ The *Statistics* dialog plots the session from the device's `trial_record` messa
 | Lick Events | One row per trial, the earliest shown at the top. A black tick per `nose_poke_on`, in seconds from stimulus onset (a dashed line). |
 | Lever Press Events | As *Lick Events*, with a blue tick per `left_lever_on` and an orange tick per `right_lever_on` |
 
-The event plots show the latest 5, 10 (the default), or 20 trials, or all of them, chosen above the plots. Rows keep their trial numbers. When the trial after a training trial is an interval, the interval's events are included in the training trial's row and the interval's time is shaded grey. The plots run from 0.5 s before stimulus onset to the end of the longest trial shown, including its interval, or to at least 1 s. Trials without stimulus onset have empty rows. Trial axes show whole trial numbers only. The plots update as each trial record arrives.
+The event plots show the latest 5, 10 (the default), or 20 trials, or all of them, chosen above the plots. Rows keep their trial numbers. A training trial's `reward_retrieval` state is shaded turquoise: it runs from water delivery to the end of the trial, after the first lick or the time limit and once the water valve has closed, so the rewarded lick falls inside it. When the trial after a training trial is an interval, the interval's events are included in the training trial's row and the interval's time is shaded grey. Each shaded period has a legend entry when the shown trials include it. The plots run from 0.5 s before stimulus onset to the end of the longest trial shown, including its interval, or to at least 1 s. Trials without stimulus onset have empty rows. Trial axes show whole trial numbers only. The plots update as each trial record arrives.
 
 The records are kept by `trialNum`, so records replayed on connection replace rather than duplicate. They are kept across reconnections and replaced when `session_state` reports a different, non-empty `session_path`. A device that restarted reports an empty path, and the last session's plots are kept.
 

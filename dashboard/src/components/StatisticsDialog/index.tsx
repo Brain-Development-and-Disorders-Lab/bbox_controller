@@ -16,17 +16,18 @@ import {
   averageAccuracy,
   averageReactionTime,
   cumulativeRewards,
-  IntervalBand,
   intervalBands,
   longestTrial,
   Outcome,
   outcomeCounts,
   OUTCOMES,
+  RasterBand,
   RasterRow,
   rasterRows,
   rasterTrials,
   reactionTimes,
   rewardCount,
+  rewardRetrievalBands,
   rollingAccuracy,
   runningAccuracy,
   TimePoint,
@@ -67,13 +68,17 @@ const RASTER_WINDOWS = ["5", "10", "20", "All"] as const;
 type RasterWindow = (typeof RASTER_WINDOWS)[number];
 const DEFAULT_RASTER_WINDOW: RasterWindow = "10";
 
-// Background of the inter-trial interval in the rasters
+// Backgrounds of the reward retrieval period and the inter-trial interval in the rasters
+const REWARD_RETRIEVAL_COLOR = `${Colors.TURQUOISE4}40`;
 const INTERVAL_COLOR = `${Colors.GRAY4}40`;
+
+// Bands shaded in one color
+type Shading = { color: string; bands: RasterBand[] };
 
 declare module "chart.js" {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface PluginOptionsByType<TType extends ChartType> {
-    intervalShading?: { bands: IntervalBand[] };
+    rasterShading?: { shadings: Shading[] };
   }
 }
 
@@ -89,31 +94,34 @@ const whiteBackground: Plugin = {
     ctx.restore();
   },
 };
-// Shades each raster row's interval, behind the events
-const intervalShading: Plugin<"scatter"> = {
-  id: "intervalShading",
+
+// Shades the raster rows' reward retrieval periods and intervals, behind the events
+const rasterShading: Plugin<"scatter"> = {
+  id: "rasterShading",
   beforeDatasetsDraw: (chart) => {
-    // Chart.js types resolved options as partial. The bands are set whole by `rasterOptions`.
-    const bands = (chart.options.plugins?.intervalShading?.bands ?? []) as IntervalBand[];
+    // Chart.js types resolved options as partial. The shadings are set whole by `rasterOptions`.
+    const shadings = (chart.options.plugins?.rasterShading?.shadings ?? []) as Shading[];
     const { ctx, chartArea, scales } = chart;
     ctx.save();
     ctx.beginPath();
     ctx.rect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
     ctx.clip();
-    ctx.fillStyle = INTERVAL_COLOR;
-    for (const { trial, start, end } of bands) {
-      const left = scales.x.getPixelForValue(start);
-      const right = scales.x.getPixelForValue(end);
-      const top = scales.y.getPixelForValue(trial - 0.5);
-      const bottom = scales.y.getPixelForValue(trial + 0.5);
-      ctx.fillRect(left, Math.min(top, bottom), right - left, Math.abs(bottom - top));
+    for (const { color, bands } of shadings) {
+      ctx.fillStyle = color;
+      for (const { trial, start, end } of bands) {
+        const left = scales.x.getPixelForValue(start);
+        const right = scales.x.getPixelForValue(end);
+        const top = scales.y.getPixelForValue(trial - 0.5);
+        const bottom = scales.y.getPixelForValue(trial + 0.5);
+        ctx.fillRect(left, Math.min(top, bottom), right - left, Math.abs(bottom - top));
+      }
     }
     ctx.restore();
   },
 };
 
 const PLUGINS = [whiteBackground];
-const RASTER_PLUGINS = [whiteBackground, intervalShading];
+const RASTER_PLUGINS = [whiteBackground, rasterShading];
 
 // Options shared by every plot
 const baseOptions = (xTitle: string, yTitle: string, x: object, y: object) => ({
@@ -262,22 +270,17 @@ const onsetDataset = (firstTrial: number, lastTrial: number): ChartDataset<"scat
   pointRadius: 0,
 });
 
-// Legend entry for the shaded intervals. It has no points.
-const intervalLegendDataset: ChartDataset<"scatter"> = {
-  label: "Inter-trial Interval",
-  data: [],
-  borderColor: INTERVAL_COLOR,
-  backgroundColor: INTERVAL_COLOR,
-};
+// Legend entry for a shaded period. It has no points.
+const shadingLegendDataset = (label: string, color: string): ChartDataset<"scatter"> => ({ label, data: [], borderColor: color, backgroundColor: color });
 
-const rasterOptions = (firstTrial: number, lastTrial: number, maxTime: number, bands: IntervalBand[]): ChartOptions<"scatter"> => ({
+const rasterOptions = (firstTrial: number, lastTrial: number, maxTime: number, shadings: Shading[]): ChartOptions<"scatter"> => ({
   ...baseOptions(
     "Time from Stimulus Onset (s)",
     "Trial",
     { min: RASTER_START_S, max: Math.max(maxTime, 1) },
     { reverse: true, min: firstTrial - 0.5, max: Math.max(lastTrial, firstTrial) + 0.5, ...TRIAL_AXIS },
   ),
-  plugins: { intervalShading: { bands } },
+  plugins: { rasterShading: { shadings } },
 });
 
 // ----- Panels -----
@@ -328,9 +331,13 @@ const StatisticsDialog = (props: StatisticsDialogProps) => {
     const raster = allRaster.slice(firstIndex);
     const firstTrial = firstIndex + 1;
     const rows = (event: string) => rasterRows(raster, event).map((row) => ({ ...row, trial: row.trial + firstIndex }));
-    const bands = intervalBands(raster).map((band) => ({ ...band, trial: band.trial + firstIndex }));
-    // Only shown when the timeline has intervals
-    const intervalLegend = bands.length > 0 ? [intervalLegendDataset] : [];
+    const bands = (shown: RasterBand[]) => shown.map((band) => ({ ...band, trial: band.trial + firstIndex }));
+    const shadings = [
+      { label: "Reward Retrieval", color: REWARD_RETRIEVAL_COLOR, bands: bands(rewardRetrievalBands(raster)) },
+      { label: "Inter-trial Interval", color: INTERVAL_COLOR, bands: bands(intervalBands(raster)) },
+    ];
+    // Each period's legend entry is only shown when the shown trials have that period
+    const shadingLegend = shadings.filter((shading) => shading.bands.length > 0).map(({ label, color }) => shadingLegendDataset(label, color));
     return {
       trialCount,
       rewards: rewardCount(props.records),
@@ -343,16 +350,16 @@ const StatisticsDialog = (props: StatisticsDialogProps) => {
       averageReactionTime: averageData(averageReactionTime(trials)),
       outcomes: outcomeData(outcomeCounts(trials)),
       time: timeData(trialRate(trials, RATE_WINDOW_MIN), cumulativeRewards(props.records)),
-      lick: { datasets: [rasterDataset("Lick", rows("nose_poke_on"), Colors.BLACK), onsetDataset(firstTrial, trialCount), ...intervalLegend] },
+      lick: { datasets: [rasterDataset("Lick", rows("nose_poke_on"), Colors.BLACK), onsetDataset(firstTrial, trialCount), ...shadingLegend] },
       lever: {
         datasets: [
           rasterDataset("Left Lever", rows("left_lever_on"), CUES.left.color),
           rasterDataset("Right Lever", rows("right_lever_on"), CUES.right.color),
           onsetDataset(firstTrial, trialCount),
-          ...intervalLegend,
+          ...shadingLegend,
         ],
       },
-      rasterOptions: rasterOptions(firstTrial, trialCount, longestTrial(raster), bands),
+      rasterOptions: rasterOptions(firstTrial, trialCount, longestTrial(raster), shadings),
     };
   }, [props.records, rasterWindow]);
 

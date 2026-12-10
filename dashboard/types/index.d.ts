@@ -125,9 +125,11 @@ export type TrialRow = {
   interrupted: boolean;
 };
 
-// A finished trial. `events` are seconds from the trial's start, keyed by event name such as `nose_poke_on`.
+// A finished trial. `states` are [start, end] pairs, one per entry into the state, keyed by state name such as
+// `reward_retrieval`. `events` are times keyed by event name such as `nose_poke_on`. Both are seconds from the trial's start.
 export type TrialRecord = {
   trial: TrialRow;
+  states: Record<string, [number, number][]>;
   events: Record<string, number[]>;
 };
 

@@ -18,8 +18,8 @@ export type RasterTrial = { training: TrialRecord; interval: TrialRecord | null 
 // One raster row: event times in seconds from stimulus onset, `trial` counting training trials from 1
 export type RasterRow = { trial: number; times: number[] };
 
-// The span of a row's interval trial, in seconds from the training trial's stimulus onset
-export type IntervalBand = { trial: number; start: number; end: number };
+// A span of time in a raster row, in seconds from the training trial's stimulus onset
+export type RasterBand = { trial: number; start: number; end: number };
 
 // Training trials sorted by trial number
 export const trainingTrials = (records: TrialRecord[]): TrialRecord[] =>
@@ -145,8 +145,18 @@ export const rasterRows = (trials: RasterTrial[], event: string): RasterRow[] =>
     return { trial: index + 1, times };
   });
 
+// Each entry into the training trial's `reward_retrieval` state, in rows with a stimulus onset. The state runs from
+// water delivery until the trial ends, after the first lick or the time limit and once the water valve has closed.
+export const rewardRetrievalBands = (trials: RasterTrial[]): RasterBand[] =>
+  trials.flatMap(({ training }, index) => {
+    const onset = training.trial.stimOn_times;
+    if (onset === null) return [];
+    const start = training.trial.intervals_0 - onset;
+    return (training.states.reward_retrieval ?? []).map(([from, to]) => ({ trial: index + 1, start: start + from, end: start + to }));
+  });
+
 // The interval of each row that has one and a stimulus onset
-export const intervalBands = (trials: RasterTrial[]): IntervalBand[] =>
+export const intervalBands = (trials: RasterTrial[]): RasterBand[] =>
   trials.flatMap(({ training, interval }, index) => {
     const onset = training.trial.stimOn_times;
     if (onset === null || interval === null) return [];

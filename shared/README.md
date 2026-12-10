@@ -46,7 +46,7 @@ Output tests pass when their duration ends. Sending a test command while that te
 | `test_state` | `test`, `state` | A hardware test changed state. `state` is `running`, `passed`, or `failed`. |
 | `input_state` | `state` | The state of every input and output, as an object of booleans keyed `left_lever`, `right_lever`, `nose_poke`, `left_lever_light`, `right_lever_light`, `nose_light`, and `water_valve`. Sent when any of them changes. |
 | `session_state` | `state`, `protocol_name`, `subject`, `session_path`, `session_elapsed_ms`, `trial`, `statistics` | The session's progress. Sent when a trial starts, when statistics change, and when the session ends. See below. |
-| `trial_record` | `trial`, `events` | A finished trial and its events. Missing values are `null` and `interrupted` is a boolean. Sent after each trial is recorded: training, interval, and interrupted trials. See below. |
+| `trial_record` | `trial`, `states`, `events` | A finished trial, its states, and its events. Missing values are `null` and `interrupted` is a boolean. Sent after each trial is recorded: training, interval, and interrupted trials. See below. |
 | `input_event` | `event`, `time`, `trial_num`, `state` | An input change recorded in a trial. Sent for every input change. See below. |
 | `data_file` | `name`, `contents` | One data file, in reply to `data_sync`. `name` is its path relative to the data folder, and `contents` is the file's text. Invalid UTF-8 is replaced with U+FFFD. |
 | `data_sync_complete` | `error` (optional) | All files for a `data_sync` have been sent. The dashboard reports the sync as failed if `error` is present. The device never sets `error`. |
@@ -70,6 +70,7 @@ The device sends raw data only. Accuracy, reaction-time averages, and similar me
 | Message | Field | Description |
 | --- | --- | --- |
 | `trial_record` | `trial` | The trial's row of the trials table. `trialNum` identifies the trial. |
+| `trial_record` | `states` | The trial's `States timestamps` from the task data file: an object keyed by state name, such as `response` or `reward_retrieval`, each a list of `[start, end]` pairs in seconds from the trial's start (`intervals_0`), one per entry into the state. States not entered in the trial are absent. |
 | `trial_record` | `events` | The trial's `Events timestamps` from the task data file: an object keyed by event name, such as `nose_poke_on` or `left_lever_on`, each a list of seconds from the trial's start (`intervals_0`). Events not recorded in the trial are absent. |
 | `input_event` | `event` | The event name as recorded in the trial's `Events timestamps`, such as `nose_poke_on` or `left_lever_off` |
 | `input_event` | `time` | Seconds from session start at the change's first edge. A change that began before the trial started and was accepted in it has a time before the trial's `intervals_0`. |

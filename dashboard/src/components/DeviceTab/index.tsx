@@ -172,6 +172,8 @@ const DeviceTab = (props: DeviceTabProps) => {
   const [testStates, setTestStates] = useState<Record<string, DeviceTestState["state"]>>({});
   const [sessionState, setSessionState] = useState<DeviceSessionState>();
   const isSessionRunning = sessionState?.state === "running";
+  // A disconnected device is treated as not running
+  const isSessionRunning = device.status === "connected" && sessionState?.state === "running";
 
   useEffect(() => {
     const unsubscribeInput = window.dashboardAPI.onDeviceInputState((update) => {

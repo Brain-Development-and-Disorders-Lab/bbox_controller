@@ -118,6 +118,11 @@ const deviceMessageHandlers = {
 
 // ----- Device connections -----
 
+// Limit for opening a connection, and for closing one before the socket is destroyed
+const CONNECTION_TIMEOUT_MS = 5000;
+// A connection with no pong between two pings is closed
+const HEARTBEAT_INTERVAL_MS = 5000;
+
 ipcMain.on("device-connect", (event, device) => {
   const url = `ws://${device.network.host}:${device.network.port}`;
   consola.start(`Connecting to: ${url}`);
@@ -126,6 +131,7 @@ ipcMain.on("device-connect", (event, device) => {
   const existing = connectedDevices.get(device.id);
   if (existing) {
     existing.removeAllListeners();
+    existing.on("error", () => {});
     existing.terminate();
     connectedDevices.delete(device.id);
     finishDataSync(device.id, { status: "error", message: "Device reconnected during sync" });
@@ -133,16 +139,36 @@ ipcMain.on("device-connect", (event, device) => {
 
   let ws;
   try {
-    ws = new WebSocket(url);
+    ws = new WebSocket(url, { handshakeTimeout: CONNECTION_TIMEOUT_MS });
   } catch (error) {
     sendDeviceUpdate(device.id, "disconnected", error.message);
     return;
   }
   connectedDevices.set(device.id, ws);
 
+  // Set when the heartbeat closes the connection
+  let closeError;
+
   ws.on("open", () => {
     consola.success(`Successfully connected to device: ${url}`);
     sendDeviceUpdate(device.id, "connected");
+
+    let isResponding = true;
+    ws.on("pong", () => {
+      isResponding = true;
+    });
+    const heartbeat = setInterval(() => {
+      if (ws.readyState !== WebSocket.OPEN) {
+        clearInterval(heartbeat);
+      } else if (!isResponding) {
+        consola.warn(`No response from ${url}, closing the connection`);
+        closeError = "Device stopped responding";
+        ws.terminate();
+      } else {
+        isResponding = false;
+        ws.ping();
+      }
+    }, HEARTBEAT_INTERVAL_MS);
   });
 
   ws.on("message", (data) => {
@@ -178,7 +204,7 @@ ipcMain.on("device-connect", (event, device) => {
       connectedDevices.delete(device.id);
       finishDataSync(device.id, { status: "error", message: "Device disconnected during sync" });
     }
-    sendDeviceUpdate(device.id, "disconnected");
+    sendDeviceUpdate(device.id, "disconnected", closeError);
   });
 });
 
@@ -192,6 +218,7 @@ ipcMain.on("device-disconnect", (event, device) => {
 
   consola.start(`Disconnecting from: ${device.id}`);
   ws.close();
+  setTimeout(() => ws.terminate(), CONNECTION_TIMEOUT_MS);
 });
 
 ipcMain.on("device-command", (event, device, command) => {

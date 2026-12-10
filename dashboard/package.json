@@ -10,16 +10,19 @@
   "scripts": {
     "vite:dev": "vite",
     "vite:build": "vite build",
+    "typecheck": "tsc",
     "electron:dev": "cross-env NODE_ENV=development electron .",
     "electron:build": "npm run vite:build && electron-builder"
   },
   "devDependencies": {
     "@types/lodash": "^4.17.25",
     "@types/react": "^19.3.0",
+    "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.1.1",
     "cross-env": "^10.1.0",
     "electron": "^44.4.2",
     "electron-builder": "^26.15.3",
+    "typescript": "^5",
     "vite": "^8.3.0"
   },
   "build": {
@@ -35,9 +38,11 @@
     "@blueprintjs/core": "^6.20.0",
     "@blueprintjs/select": "^6.3.6",
     "@blueprintjs/table": "^6.2.6",
+    "chart.js": "^4.6.3",
     "consola": "^3.4.2",
     "lodash": "^4.18.1",
     "react": "^19.3.0",
+    "react-chartjs-2": "^6.0.0",
     "react-dom": "^19.3.0",
     "ws": "^8.21.3",
     "zod": "^4.1.0"

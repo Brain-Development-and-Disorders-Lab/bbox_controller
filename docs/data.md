@@ -2,7 +2,7 @@
 
 Session data recorded on the device (`device/src/session/session_writer.cpp`, `device/src/storage/`) and copied to the dashboard (`dashboard/main.js`).
 
-The device records and streams raw data only. Accuracy, reaction-time averages, and similar measures are computed by the receiver. Nothing is filtered out: every trial, including intervals and interrupted trials, is recorded.
+The device records and streams raw data only. Accuracy, reaction-time averages, and similar measures are computed by the receiver. Every trial, including intervals and interrupted trials, is recorded.
 
 Names follow IBL's ALF conventions: camelCase attributes, `_times` for seconds from session start, and IBL's names where an equivalent exists. Raw task data keys are snake_case like iblrig's.
 
@@ -97,7 +97,7 @@ Columns, in order. Columns ending in `_times` or numbered `intervals_` are secon
 
 Times have six decimal places. Text columns are quoted.
 
-The same row, as a JSON object keyed by column with `null` for missing values and `interrupted` as a boolean, is sent to dashboards in `trial_record` messages (see [shared/README.md](../shared/README.md#device-to-dashboard)).
+The same row is sent to dashboards in `trial_record` messages (see [shared/README.md](../shared/README.md#device-to-dashboard)).
 
 ### Licks Table
 
@@ -110,14 +110,12 @@ Columns: `times`, `trialNum`. One row per accepted nose poke press, in the order
 * `States timestamps`, `Events timestamps`, and `Stimuli` times are seconds from trial start. Each state is a list of `[start, end]` pairs.
 * Events are named `<channel>_on` / `<channel>_off` for every input and output change, plus `go_cue` and `error_feedback`. Output changes during a trial that the trial did not make, such as with simulator keys, are recorded too.
 * Input events are timed at the edge that started the change, from the kernel's timestamp. Changes are accepted one [debounce](device-architecture.md#input-debounce) period after their last edge. A change that began just before a trial started is recorded in that trial at a negative time. Changes that began before the session started are not recorded.
-* `response_times` is the time of the press or lick that made the response.
-* `goCue_times` is the time the trial issued the go cue. `response_time` in the task data is measured from it. `response_times - stimOn_times` is measured from the cue's presentation.
+* `response_time` in the task data is measured from `goCue_times`. `response_times - stimOn_times` is measured from the cue's presentation.
 * `valveOpen_times` is the pin set time of the first water valve on change in the trial. `rewardLick_times` and every `_ibl_licks.table.csv` time are timed like other input changes.
 * Output events are timed when the pin was set. A pulse, such as the water valve, is timed at its deadline.
 * Each `Stimuli` entry has `action` (`grating`, with the [`grating`](stimuli.md#gratings) shown, or `clear`), `display` (`left`, `right`, or `both`), `requested_time` (when the trial requested it), and `time` (when the frame showing it was presented, the latest of the displays for `both`). `time` is `null` if the stimulus was never presented, for example when it was requested in a trial's last frame or for a display that is not connected.
 * `stimOn_times` and `stimOff_times` use the presentation times. `stimOnTrigger_times` and `stimOffTrigger_times` use the request times (`requested_time` in `Stimuli`). A stimulus still showing when the trial ends sets `stimOffTrigger_times` and `stimOff_times` to the trial's end, before the clear is presented. The display's own latency is not measured.
-* `choice` is -1 for left, 1 for right, 0 for a training trial with no lever response, and `NaN` for intervals.
-* `feedbackType` is 1 for reward, -1 for error feedback, and `NaN` if none was given. A training trial with no response has `choice` 0 and `feedbackType` -1.
+* A training trial with no response has `choice` 0 and `feedbackType` -1.
 * Missing values are `NaN` in the CSV and `null` in JSON.
 
 ## Data Sync

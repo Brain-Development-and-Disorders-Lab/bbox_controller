@@ -80,10 +80,21 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
       n_rewards: count,
     }),
   }),
-  // Raw data for live analysis, not used by the dashboard yet
+  // Trials table columns used by the statistics plots, with the trial's events
   z.object({
     type: z.literal("trial_record"),
-    trial: z.record(z.string(), z.unknown()),
+    trial: z.object({
+      trialNum: count,
+      trialType: z.enum(["training", "interval"]),
+      intervals_0: z.number(),
+      intervals_1: z.number(),
+      stimOn_times: z.number().nullable(),
+      response_times: z.number().nullable(),
+      feedbackType: z.number().nullable(),
+      cueSide: z.enum(["left", "right"]).nullable(),
+    }),
+    // Seconds from the trial's start, keyed by event name
+    events: z.record(z.string(), z.array(z.number())),
   }),
   z.object({
     type: z.literal("input_event"),
@@ -110,7 +121,7 @@ const deviceMessageHandlers = {
   input_state: (id, { state }) => notifyDashboard("device-input-state", { id, state }),
   // Adds `received_at`, the arrival time in milliseconds since the epoch
   session_state: (id, { type, ...state }) => notifyDashboard("device-session-state", { id, received_at: Date.now(), ...state }),
-  trial_record: () => {},
+  trial_record: (id, { type, ...record }) => notifyDashboard("device-trial-record", { id, ...record }),
   input_event: () => {},
   data_file: (id, file) => receiveDataFile(id, file),
   data_sync_complete: (id, { error }) => completeDataSync(id, error),
@@ -389,6 +400,31 @@ ipcMain.handle("protocol-save", async (event, defaultPath, contents) => {
     return { status: "saved", filePath };
   } catch (error) {
     consola.error(`Failed to save protocol: ${filePath}`, error);
+    return { status: "error", message: error.message };
+  }
+});
+
+// ----- Statistics plots -----
+
+const PNG_DATA_URL_PREFIX = "data:image/png;base64,";
+
+// Opens a save dialog in the session's folder under the data directory setting. The folder is not created.
+ipcMain.handle("plot-save", async (event, sessionPath, fileName, dataUrl) => {
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: "Save Plot",
+    defaultPath: path.join((await loadSettings()).settings.dataDirectory, sessionPath, path.basename(fileName)),
+    filters: [{ name: "PNG Image", extensions: ["png"] }],
+  });
+  if (canceled || !filePath) {
+    return { status: "canceled" };
+  }
+
+  try {
+    await writeFile(filePath, Buffer.from(dataUrl.slice(PNG_DATA_URL_PREFIX.length), "base64"));
+    consola.success(`Saved plot: ${filePath}`);
+    return { status: "saved", filePath };
+  } catch (error) {
+    consola.error(`Failed to save plot: ${filePath}`, error);
     return { status: "error", message: error.message };
   }
 });

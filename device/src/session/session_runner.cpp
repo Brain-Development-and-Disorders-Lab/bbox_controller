@@ -50,7 +50,7 @@ bool SessionRunner::start(Protocol protocol, std::string subject, const DisplayS
     repetition_ = 0;
     trialNum_ = 0;
     try {
-    startTrial();
+        startTrial();
     } catch (const std::exception& error) {
         stopOnError(error);
         return false;
@@ -82,21 +82,21 @@ void SessionRunner::update() {
     }
 
     try {
-    const Statistics before = statistics_;
-    context_.sample();
-    trial_->update(context_);
+        const Statistics before = statistics_;
+        context_.sample();
+        trial_->update(context_);
 
-    if (context_.completed()) {
-        if (finishTrial()) {
-            advance();
-        } else {
-            // Recording failed, e.g. the disk is full. Trials already written are kept.
-            spdlog::error("[Session] Stopping \"{}\", trials can no longer be recorded", protocol_->name);
-            finish(SessionState::Stopped);
+        if (context_.completed()) {
+            if (finishTrial()) {
+                advance();
+            } else {
+                // Recording failed, e.g. the disk is full. Trials already written are kept.
+                spdlog::error("[Session] Stopping \"{}\", trials can no longer be recorded", protocol_->name);
+                finish(SessionState::Stopped);
+            }
+        } else if (statistics_ != before) {
+            publishState();
         }
-    } else if (statistics_ != before) {
-        publishState();
-    }
     } catch (const std::exception& error) {
         stopOnError(error);
     }
@@ -164,7 +164,7 @@ bool SessionRunner::finishTrial() {
         written = false;
     }
 
-    trialRecords_.push_back({{"type", "trial_record"}, {"trial", trialsTableRow(record)}});
+    trialRecords_.push_back({{"type", "trial_record"}, {"trial", trialsTableRow(record)}, {"events", record.events}});
     reporter_(trialRecords_.back());
 
     const auto code = [](std::optional<int> value) { return value ? std::to_string(*value) : "NaN"; };

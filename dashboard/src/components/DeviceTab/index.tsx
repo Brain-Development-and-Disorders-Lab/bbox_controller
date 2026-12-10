@@ -1,5 +1,5 @@
 // React
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 // Blueprint components
 import { Button, Card, Colors, Tag } from "@blueprintjs/core";
@@ -9,6 +9,7 @@ import DisplaySettingsDialog from "../DisplaySettingsDialog";
 import StatusIndicator from "../StatusIndicator";
 import ProtocolEditDialog from "../ProtocolEditDialog";
 import ProtocolLoadDialog from "../ProtocolLoadDialog";
+import StatisticsDialog from "../StatisticsDialog";
 
 // Custom types
 import {
@@ -19,8 +20,8 @@ import {
   InputChannel,
   LoadedProtocol,
   PendingProtocolFile,
-  SessionStatistics,
   StatusIndicatorProps,
+  TrialRecord,
 } from "../../../types";
 
 // Protocol format
@@ -60,16 +61,6 @@ const TESTS: { command: string; label: string; hasDuration: boolean }[] = [
   { command: "test_displays", label: "Test Displays", hasDuration: true },
 ];
 const DEFAULT_TEST_DURATION_MS = 1000;
-
-// Counters of the "Session Statistics" card
-const STATISTICS_ROWS: { key: keyof SessionStatistics; label: string }[] = [
-  { key: "n_trials", label: "Trials" },
-  { key: "n_correct_trials", label: "Correct Trials" },
-  { key: "n_nose_pokes", label: "Nose Pokes" },
-  { key: "n_left_lever_presses", label: "Left Lever Presses" },
-  { key: "n_right_lever_presses", label: "Right Lever Presses" },
-  { key: "n_rewards", label: "Rewards" },
-];
 
 // How often the session and trial timers redraw while running
 const TIMER_INTERVAL_MS = 250;
@@ -171,9 +162,12 @@ const DeviceTab = (props: DeviceTabProps) => {
   const [inputState, setInputState] = useState<Partial<Record<InputChannel, boolean>>>({});
   const [testStates, setTestStates] = useState<Record<string, DeviceTestState["state"]>>({});
   const [sessionState, setSessionState] = useState<DeviceSessionState>();
-  const isSessionRunning = sessionState?.state === "running";
   // A disconnected device is treated as not running
   const isSessionRunning = device.status === "connected" && sessionState?.state === "running";
+
+  // Trial records of the current session keyed by `trialNum`. Cleared when a different, non-empty `session_path` is reported.
+  const [sessionTrials, setSessionTrials] = useState<{ sessionPath: string; records: Record<number, TrialRecord> }>({ sessionPath: "", records: {} });
+  const [isStatisticsOpen, setIsStatisticsOpen] = useState(false);
 
   useEffect(() => {
     const unsubscribeInput = window.dashboardAPI.onDeviceInputState((update) => {
@@ -183,12 +177,22 @@ const DeviceTab = (props: DeviceTabProps) => {
       if (update.id === device.id) setTestStates((current) => ({ ...current, [update.test]: update.state }));
     });
     const unsubscribeSession = window.dashboardAPI.onDeviceSessionState((update) => {
-      if (update.id === device.id) setSessionState(update);
+      if (update.id !== device.id) return;
+      setSessionState(update);
+      // An empty `session_path` leaves the stored trials unchanged
+      if (update.session_path !== "") {
+        setSessionTrials((current) => current.sessionPath === update.session_path ? current : { sessionPath: update.session_path, records: {} });
+      }
+    });
+    // The device sends `session_state` before its trial records, including replayed records
+    const unsubscribeTrial = window.dashboardAPI.onDeviceTrialRecord(({ id, trial, events }) => {
+      if (id === device.id) setSessionTrials((current) => ({ ...current, records: { ...current.records, [trial.trialNum]: { trial, events } } }));
     });
     return () => {
       unsubscribeInput();
       unsubscribeTest();
       unsubscribeSession();
+      unsubscribeTrial();
     };
   }, [device.id]);
 
@@ -211,6 +215,8 @@ const DeviceTab = (props: DeviceTabProps) => {
 
   // Folder on the device holding the session's data, relative to its data root
   const sessionPath = sessionState?.session_path || "None";
+
+  const sessionRecords = useMemo(() => Object.values(sessionTrials.records), [sessionTrials.records]);
 
   // Output test durations, keyed by command
   const [testDurations, setTestDurations] = useState<Record<string, number>>({});
@@ -347,12 +353,10 @@ const DeviceTab = (props: DeviceTabProps) => {
         <div style={{ display: "flex", flexDirection: "column", gap: "8px", width: "40%" }}>
           <p style={{ marginBottom: "0px" }}>Session Statistics</p>
           <Card style={{ display: "flex", flexDirection: "column", gap:"8px", padding: "8px" }}>
-            {STATISTICS_ROWS.map(({ key, label }) => (
-              <div key={key} style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-                <p style={{ marginBottom: "0px", fontWeight: "bold" }}>{label}</p>
-                <p style={{ marginBottom: "0px", fontWeight: "bold" }}>{sessionState?.statistics[key] ?? 0}</p>
-              </div>
-            ))}
+            <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+              <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Trials</p>
+              <p style={{ marginBottom: "0px", fontWeight: "bold" }}>{sessionState?.statistics.n_trials ?? 0}</p>
+            </div>
             <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
               <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Trial Time</p>
               <p style={{ marginBottom: "0px", fontWeight: "bold", color: Colors.BLUE3 }}>{formatDuration(trialElapsed)}</p>
@@ -370,6 +374,7 @@ const DeviceTab = (props: DeviceTabProps) => {
               <p style={{ marginBottom: "0px", fontWeight: "bold" }}>{sessionPath}</p>
             </div>
           </Card>
+          <Button text={"Statistics"} icon={"timeline-line-chart"} intent={"primary"} disabled={sessionTrials.sessionPath === ""} onClick={() => setIsStatisticsOpen(true)} />
         </div>
       </div>
 
@@ -400,6 +405,9 @@ const DeviceTab = (props: DeviceTabProps) => {
         onClose={() => setIsDisplaySettingsOpen(false)}
         onSave={props.onDisplaySettingsSave}
       />
+      {isStatisticsOpen && (
+        <StatisticsDialog records={sessionRecords} sessionPath={sessionTrials.sessionPath} isSessionRunning={isSessionRunning} onClose={() => setIsStatisticsOpen(false)} />
+      )}
       <ProtocolLoadDialog isOpen={isReviewOpen} file={pendingFile} onClose={() => setIsReviewOpen(false)} onConfirm={onProtocolConfirm} />
     </div>
   );

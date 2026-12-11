@@ -172,8 +172,9 @@ void Gpio::runPulses() {
         }
         const Clock::time_point now = Clock::now();
         if (now < *next) {
-            // Also woken by a new pulse, a cancelled one, or the destructor: the loop re-checks the deadlines
-            wake_.wait_until(lock, std::min(*next, now + kPulseStep));
+            // Also woken by a new pulse, a cancelled one, or the destructor: the loop re-checks the deadlines. Waits for
+            // a duration, measured on the steady clock, and re-reads `Clock` after it, so tests can control `Clock`.
+            wake_.wait_for(lock, std::min<Clock::duration>(*next - now, kPulseStep));
             continue;
         }
 

@@ -45,7 +45,7 @@ PI_OBJS := $(SRCS:%.cpp=$(PI_DIR)/obj/%.o)
 .PHONY: help
 help:
 	@echo "Available commands:"
-	@echo "  make mac         - Build app for testing on macOS"
+	@echo "  make mac         - Build app for macOS"
 	@echo "  make pi          - Build app for Raspberry Pi, on the Pi"
 	@echo "  make pi-trixie   - Build app for Raspberry Pi OS Trixie, using Docker"
 	@echo "  make pi-bookworm - Build app for Raspberry Pi OS Bookworm, using Docker"
@@ -57,8 +57,9 @@ help:
 mac: $(MAC_DIR)/$(TARGET) $(ASSETS:%=$(MAC_DIR)/%)
 	@echo "MacOS Build Complete: $(MAC_DIR)/$(TARGET)"
 
-$(MAC_DIR)/$(TARGET): $(MAC_OBJS)
-	$(HOST_CXX) -pthread $^ $(SDL_LIBS) -o $@
+# The makefile is a prerequisite of the executable: changing the link flags relinks it
+$(MAC_DIR)/$(TARGET): $(MAC_OBJS) makefile
+	$(HOST_CXX) -pthread $(MAC_OBJS) $(SDL_LIBS) -o $@
 
 $(MAC_DIR)/$(ASSETS_DIR)/%: $(ASSETS_DIR)/%
 	@mkdir -p $(dir $@)
@@ -121,24 +122,25 @@ pi-trixie pi-bookworm: pi-%:
 	$(DOCKER) run --rm --platform $(DOCKER_PLATFORM) --user "$$(id -u):$$(id -g)" -v "$(CURDIR)":/device \
 		bbox-device-build:$* make -j$(JOBS) pi PI_DIR=$(BUILD_DIR)/pi-$* $(DOCKER_MAKE_ARGS)
 
-# Unit tests, built for and run on the host. Only sources without SDL or libgpiod dependencies are included. No
-# system dependencies are needed.
+# Unit tests, built for and run on the host. Sessions and trials run with fake GPIO and no open display, but link SDL
+# for `DisplayManager`. libgpiod is not needed.
 TEST_DIR := $(BUILD_DIR)/test
 DOCTEST_DIR := third_party/doctest
-TEST_SRCS := $(wildcard tests/*.cpp) $(SRC_DIR)/hardware/gpio.cpp $(SRC_DIR)/session/protocol.cpp $(SRC_DIR)/display/grating.cpp \
-             $(SRC_DIR)/session/session_writer.cpp $(SRC_DIR)/storage/storage.cpp $(SRC_DIR)/storage/data_sync.cpp
+TEST_SRCS := $(shell find tests -name '*.cpp') $(SRC_DIR)/hardware/gpio.cpp $(SRC_DIR)/display/grating.cpp \
+             $(SRC_DIR)/display/display_manager.cpp $(SRC_DIR)/display/text_renderer.cpp \
+             $(shell find $(SRC_DIR)/session -name '*.cpp') $(SRC_DIR)/storage/storage.cpp $(SRC_DIR)/storage/data_sync.cpp
 TEST_OBJS := $(TEST_SRCS:%.cpp=$(TEST_DIR)/obj/%.o)
 
 .PHONY: test
 test: $(TEST_DIR)/run_tests
 	$(TEST_DIR)/run_tests
 
-$(TEST_DIR)/run_tests: $(TEST_OBJS)
-	$(HOST_CXX) -pthread $^ -o $@
+$(TEST_DIR)/run_tests: $(TEST_OBJS) makefile
+	$(HOST_CXX) -pthread $(TEST_OBJS) $(SDL_LIBS) -o $@
 
 $(TEST_DIR)/obj/%.o: %.cpp makefile
 	@mkdir -p $(dir $@)
-	$(HOST_CXX) $(CXXFLAGS) $(WARNINGS) $(INCLUDES) -isystem $(DOCTEST_DIR) -c $< -o $@
+	$(HOST_CXX) $(CXXFLAGS) $(WARNINGS) $(INCLUDES) -Itests $(SDL_CFLAGS) -isystem $(DOCTEST_DIR) -c $< -o $@
 
 # Clean up
 .PHONY: clean

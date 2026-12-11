@@ -1,6 +1,6 @@
 # Setup and Operation
 
-Setting up a behavior box and a dashboard computer, checking the hardware, and running sessions. These steps use release builds on Raspberry Pi OS Trixie. Release builds do not run on Raspberry Pi OS Bookworm. On Bookworm, build the device as described in [Building and Releasing](building-and-releasing.md#raspberry-pi-os-bookworm) in place of step 1.3 and [Install the Device](#2-install-the-device). Building from source is also covered there.
+Setting up a behavior box and a dashboard computer, checking the hardware, and running sessions. These steps use release builds on Raspberry Pi OS Trixie or Bookworm. `<os>` below is `trixie` or `bookworm`, matching the Pi. Building from source is covered in [Building and Releasing](building-and-releasing.md).
 
 The device is started by hand from a terminal on the Pi. It does not start on boot.
 
@@ -19,12 +19,17 @@ The device is started by hand from a terminal on the Pi. It does not start on bo
 
 ## 1. Prepare the Pi
 
-1. Flash **Raspberry Pi OS (64-bit), Trixie, with desktop** to the microSD card with Raspberry Pi Imager. Set a hostname that identifies the box, for example `bbox-room2-box1`. It must be letters, digits, and `-`, and is how the dashboard finds the box. It can be changed later with `sudo raspi-config`.
+1. Flash **Raspberry Pi OS (64-bit), Trixie, with desktop** (or Bookworm) to the microSD card with Raspberry Pi Imager. Set a hostname that identifies the box, for example `bbox-room2-box1`. It must be letters, digits, and `-`, and is how the dashboard finds the box. It can be changed later with `sudo raspi-config`.
 2. Boot the Pi, complete the first-boot setup, and connect it to the internet.
-3. Update the system and install the libraries the device needs:
+3. Update the system:
 
    ```bash
    sudo apt update && sudo apt full-upgrade
+   ```
+
+   On Trixie, also install the libraries the device needs. The Bookworm release build includes them.
+
+   ```bash
    sudo apt install libsdl3-0 libsdl3-ttf0 libgpiod3
    ```
 
@@ -33,16 +38,16 @@ The device is started by hand from a terminal on the Pi. It does not start on bo
 
 ## 2. Install the Device
 
-1. Download `bbox-device-<version>-pi-arm64.tar.gz` and `SHA256SUMS.txt` from the [releases page](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases) to the Pi's home folder.
+1. Download `bbox-device-<version>-pi-<os>-arm64.tar.gz` and `SHA256SUMS.txt` from the [releases page](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases) to the Pi's home folder.
 2. Check the download and extract it:
 
    ```bash
    cd ~
    sha256sum -c --ignore-missing SHA256SUMS.txt
-   tar -xzf bbox-device-<version>-pi-arm64.tar.gz
+   tar -xzf bbox-device-<version>-pi-<os>-arm64.tar.gz
    ```
 
-   `sha256sum` prints `OK` for the file. The device is in `~/bbox-device-<version>-pi-arm64/`.
+   `sha256sum` prints `OK` for the file. The device is in `~/bbox-device-<version>-pi-<os>-arm64/`.
 
 ## 3. Connect the Pi to the Lab Router
 
@@ -60,7 +65,7 @@ Download the installer for the dashboard computer from the [releases page](https
 On the Pi, with the displays connected, open a terminal and run:
 
 ```bash
-cd ~/bbox-device-<version>-pi-arm64
+cd ~/bbox-device-<version>-pi-<os>-arm64
 ./behavior_box_device
 ```
 
@@ -148,7 +153,7 @@ The pins and polarity are set in [device/src/hardware/pins.h](../device/src/hard
 | --- | --- |
 | `[GPIO] Unable to claim the GPIO pins`, and the device exits | The user is not in the `gpio` group, or another process holds a pin. `gpioinfo` lists each pin's consumer. |
 | `[GPIO] /dev/gpiochip0 is "...", not "pinctrl-rp1"` | The Pi is not a Raspberry Pi 5, or its kernel numbers the header chip differently. `gpiodetect` lists the chips. Update the OS. |
-| `error while loading shared libraries` | A library from step 1.3 is not installed. |
+| `error while loading shared libraries` | On Trixie, a library from step 1.3 is not installed. On Bookworm, `lib/` is missing from the device folder. |
 | The dashboard shows *Connection Error* | The dashboard computer is not on the lab router's network, the device is not running, or the address is wrong. If `<hostname>.local` does not connect, try the IP address shown on the displays. |
 
 Other device messages are listed in [device/README.md](../device/README.md#troubleshooting) and dashboard problems in [dashboard/README.md](../dashboard/README.md#troubleshooting).

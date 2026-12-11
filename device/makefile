@@ -76,7 +76,7 @@ pi: $(PI_DIR)/$(TARGET) $(ASSETS:%=$(PI_DIR)/%)
 	@echo "Raspberry Pi Build Complete: $(PI_DIR)/$(TARGET)"
 
 # BUNDLE_LOCAL_LIBS=1 copies the executable's shared libraries from /usr/local/lib into $(PI_DIR)/lib, and sets the
-# rpath to $ORIGIN/lib.
+# rpath to $ORIGIN/lib. The licenses in /usr/local/share/licenses are copied into $(PI_DIR)/licenses.
 # - PI_RPATH precedes SDL_LIBS, whose rpath is /usr/local/lib: the bundled copies are searched first.
 # - PI_DTAGS follows SDL_LIBS, which contains --enable-new-dtags: the last of the two options applies.
 # - DT_RPATH (--disable-new-dtags) applies to the dependencies of bundled libraries, e.g. libgpiod for libgpiodcxx.
@@ -95,6 +95,8 @@ ifeq ($(BUNDLE_LOCAL_LIBS),1)
 	for lib in $$(ldd $@ | awk '{print $$1}'); do \
 		if [ -e /usr/local/lib/$$lib ]; then cp -L /usr/local/lib/$$lib $(PI_DIR)/lib/; fi; \
 	done
+	@mkdir -p $(PI_DIR)/licenses
+	cp -R /usr/local/share/licenses/. $(PI_DIR)/licenses/
 endif
 
 $(PI_DIR)/$(ASSETS_DIR)/%: $(ASSETS_DIR)/%

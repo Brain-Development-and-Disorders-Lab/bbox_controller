@@ -115,34 +115,44 @@ jobs:
           if-no-files-found: error
 
   device-pi:
-    name: Device (Raspberry Pi)
+    name: Device (Raspberry Pi OS ${{ matrix.name }})
     needs: verify-version
-    # Built natively on 64-bit ARM in Debian Trixie. The binary is for Raspberry Pi OS Trixie. SDL and libgpiod are not
-    # included, see docs/setup-and-operation.md.
+    # Built natively on 64-bit ARM with `make pi-<os>`, in the image from device/docker/<os>.dockerfile. The Trixie
+    # build uses the SDL and libgpiod packages installed on the Pi, see docs/setup-and-operation.md. The Bookworm build
+    # includes SDL and libgpiod in lib/, and their licenses.
     runs-on: ubuntu-24.04-arm
-    container: debian:trixie
+    strategy:
+      matrix:
+        include:
+          - name: Trixie
+            os: trixie
+          - name: Bookworm
+            os: bookworm
     steps:
-      - name: Install build tools, SDL, and libgpiod
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates build-essential pkg-config \
-            libsdl3-dev libsdl3-ttf-dev libgpiod-dev
-
       - uses: actions/checkout@v4
-
-      - name: Test
-        working-directory: device
-        run: make test
 
       - name: Build
         working-directory: device
-        run: make pi
+        run: make pi-${{ matrix.os }} JOBS="$(nproc)"
+
+      # Runs in the image built by the previous step
+      - name: Test
+        working-directory: device
+        run: >
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/device bbox-device-build:${{ matrix.os }}
+          make -j"$(nproc)" test
 
       - name: Package
         run: |
-          NAME="bbox-device-${TAG#v}-pi-arm64"
+          NAME="bbox-device-${TAG#v}-pi-${{ matrix.os }}-arm64"
+          DIST="device/dist/pi-${{ matrix.os }}"
           mkdir -p "package/$NAME/licenses"
-          cp -R device/dist/pi/behavior_box_device device/dist/pi/assets device/README.md "package/$NAME/"
+          cp -R "$DIST/behavior_box_device" "$DIST/assets" device/README.md "package/$NAME/"
+          # Bookworm only: the bundled SDL and libgpiod, and their licenses
+          if [ -d "$DIST/lib" ]; then
+            cp -R "$DIST/lib" "package/$NAME/"
+            cp -R "$DIST/licenses/." "package/$NAME/licenses/"
+          fi
           for dir in device/third_party/*/; do
             # doctest is only used by the unit tests
             [ "$(basename "$dir")" = doctest ] && continue
@@ -154,7 +164,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: device-pi
+          name: device-pi-${{ matrix.os }}
           path: bbox-device-*.tar.gz
           if-no-files-found: error
 

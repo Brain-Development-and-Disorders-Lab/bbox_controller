@@ -7,7 +7,7 @@ Building the device and the dashboard from source, running them together for dev
 | Application | Platform | Release build | Build from source |
 | --- | --- | --- | --- |
 | Device | Raspberry Pi 5, Raspberry Pi OS Trixie (64-bit) | Yes | [Raspberry Pi OS Trixie](#raspberry-pi-os-trixie), or [in Docker](#building-for-the-pi-in-docker) |
-| Device | Raspberry Pi 5, Raspberry Pi OS Bookworm (64-bit) | No | [Raspberry Pi OS Bookworm](#raspberry-pi-os-bookworm), or [in Docker](#building-for-the-pi-in-docker) |
+| Device | Raspberry Pi 5, Raspberry Pi OS Bookworm (64-bit) | Yes | [Raspberry Pi OS Bookworm](#raspberry-pi-os-bookworm), or [in Docker](#building-for-the-pi-in-docker) |
 | Device | macOS on Apple silicon, simulation mode only | Yes | [macOS](#macos) |
 | Dashboard | macOS (Apple silicon and Intel), Windows (x64) | Yes | [Dashboard](#dashboard) |
 
@@ -217,7 +217,7 @@ Publishing runs `.github/workflows/release.yml`:
 
 1. Fails unless the release tag (without the leading `v`) equals both the dashboard and device versions.
 2. Builds the dashboard on `macos-latest` (DMG, arm64 and x64) and `windows-latest` (NSIS installer, x64), with Node 22 and without code signing.
-3. Runs the device unit tests (`make test`), then builds the device, on `macos-latest` (`make mac`) and in a `debian:trixie` container on `ubuntu-24.04-arm` (`make pi`, with `libgpiod-dev` installed). A failing test stops that platform's build. Each is packaged as a `.tar.gz` containing the executable, `assets/`, the device README, and the licenses of the third-party code in the executable (doctest is excluded). SDL and libgpiod are not included.
+3. Builds the device and runs its unit tests (`make test`) on `macos-latest` (`make mac`), and on `ubuntu-24.04-arm` for Trixie and Bookworm (`make pi-trixie` and `make pi-bookworm`, with the tests run in the same Docker image). A failing test stops that platform's package. Each is packaged as a `.tar.gz` containing the executable, `assets/`, the device README, and the licenses of the third-party code in the executable (doctest is excluded). The Bookworm package also contains `lib/`, with SDL3, SDL3_ttf, and libgpiod, and their licenses. The macOS and Trixie packages do not include SDL or libgpiod.
 4. Generates `SHA256SUMS.txt` and attaches all files to the release.
 
 The attached files are listed in the [top-level README](../README.md#getting-started).

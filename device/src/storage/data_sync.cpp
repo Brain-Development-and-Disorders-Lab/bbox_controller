@@ -27,6 +27,11 @@ void DataSync::start(const std::vector<std::string>& exclude, const std::string&
         pending_.push_back(std::move(name));
     }
 
+    // Lets the dashboard show the sync's progress. A file that can't be read is listed but not sent.
+    send_({{"type", "data_sync_started"},
+           {"files", std::vector<std::string>(pending_.begin(), pending_.end())},
+           {"skipped_session", activeSession}});
+
     sent_ = 0;
     active_ = true;
 }

@@ -8,7 +8,7 @@ import { Protocol, ProtocolParseResult, Stage, StagePreset, StageResponse, Stage
 import _ from "lodash";
 
 // Written to `metadata.dashboard_version` in saved files
-import { version as DASHBOARD_VERSION } from "../../package.json";
+import { DASHBOARD_VERSION } from "./version";
 
 const PROTOCOL_FORMAT = "bbox-protocol";
 const PROTOCOL_FORMAT_VERSION = 2;

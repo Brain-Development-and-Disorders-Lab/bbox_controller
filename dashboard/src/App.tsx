@@ -2,15 +2,17 @@
 import { useEffect, useRef, useState } from "react";
 
 // Blueprint components
-import { Button, Card, Colors, Icon, OverlayToaster, Tab, Tabs } from "@blueprintjs/core";
+import { Button, Card, Colors, Icon, OverlayToaster, Tab, Tabs, Tag, Tooltip } from "@blueprintjs/core";
 import { Cell, Column, SelectionModes, Table } from "@blueprintjs/table";
 
 // Custom components
+import DataSyncDialog from "./components/DataSyncDialog";
 import DeviceEditDialog from "./components/DeviceEditDialog";
 import DeviceTab from "./components/DeviceTab";
 import EmptyState from "./components/EmptyState";
 import LabeledRow from "./components/LabeledRow";
 import SettingsDialog from "./components/SettingsDialog";
+import UpdateStatus from "./components/UpdateStatus";
 
 // Custom types
 import { Device, DeviceEdit, DeviceUpdate, Settings, StoredDevice } from "../types";
@@ -18,9 +20,11 @@ import { Device, DeviceEdit, DeviceUpdate, Settings, StoredDevice } from "../typ
 // Utility functions
 import { DEVICE_ICON, formatBytes, showToast } from "./lib/util";
 import { DEFAULT_DISPLAY_SETTINGS } from "./lib/display";
+import { DASHBOARD_VERSION, isSameVersion, VERSION_MISMATCH_TOOLTIP_WIDTH, versionMismatchMessage } from "./lib/version";
 
 // Utility libraries
 import _ from "lodash";
+import { gt as isNewerVersion } from "semver";
 
 // Stored devices have no runtime state until connected
 const fromStoredDevice = (stored: StoredDevice): Device => ({
@@ -37,6 +41,9 @@ const tabIconStyle = (status: Device["status"], isRunning: boolean) => {
   return { color: Colors.RED3, className: undefined };
 };
 
+// How often GitHub is checked for a newer release, in addition to the check at startup
+const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
 const App = () => {
   // Single source of truth for device state, including connection status
   const [devices, setDevices] = useState<Device[]>([]);
@@ -50,8 +57,20 @@ const App = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const toasterRef = useRef<OverlayToaster>(null);
 
-  // Devices with a file sync in progress
-  const [syncingDeviceIds, setSyncingDeviceIds] = useState<Set<Device["id"]>>(new Set());
+  // The newest release when it is newer than this dashboard. A failed check keeps the previous result.
+  const [updateVersion, setUpdateVersion] = useState<string>();
+  useEffect(() => {
+    const check = async () => {
+      const result = await window.dashboardAPI.updateCheck();
+      if (result.status === "checked") setUpdateVersion(isNewerVersion(result.latestVersion, DASHBOARD_VERSION) ? result.latestVersion : undefined);
+    };
+    check();
+    const interval = setInterval(check, UPDATE_CHECK_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, []);
+
+  // The device whose data sync dialog is open
+  const [syncDevice, setSyncDevice] = useState<Device>();
 
   // Devices with a session running
   const [runningDeviceIds, setRunningDeviceIds] = useState<Set<Device["id"]>>(new Set());
@@ -127,24 +146,6 @@ const App = () => {
   const handleDisconnectClick = (device: Device) => {
     setDeviceStatus(device.id, "disconnecting");
     window.dashboardAPI.deviceDisconnect(device);
-  };
-
-  const handleSyncClick = async (device: Device) => {
-    setSyncingDeviceIds((current) => new Set(current).add(device.id));
-    const result = await window.dashboardAPI.deviceDataSync(device);
-    setSyncingDeviceIds((current) => {
-      const updated = new Set(current);
-      updated.delete(device.id);
-      return updated;
-    });
-
-    if (result.status === "error") {
-      showToast(toasterRef.current, "danger", `Sync Failed: ${result.message}`);
-    } else if (result.failed.length > 0) {
-      showToast(toasterRef.current, "warning", `Synced ${result.written} files, but ${result.failed.length} could not be written: ${result.failed.join(", ")}`, 8000);
-    } else {
-      showToast(toasterRef.current, "success", result.written > 0 ? `Synced ${result.written} new files to ${result.directory}` : "No new files to sync", 4000);
-    }
   };
 
   const handleDeviceEditClick = (rowIndex: number) => {
@@ -247,7 +248,7 @@ const App = () => {
     <div style={{ width: "100%", height: "100vh", display: "flex", flexDirection: "row" }}>
       {/* Left: Device manager */}
       <div style={{ width: "30%", height: "100%", background: Colors.LIGHT_GRAY3 }}>
-        <div style={{ padding: "10px", display: "flex", flexDirection: "column", gap: "10px" }}>
+        <div style={{ padding: "10px", height: "100%", display: "flex", flexDirection: "column", gap: "10px" }}>
           <OverlayToaster ref={toasterRef} position={"bottom-right"} />
 
           <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
@@ -290,8 +291,19 @@ const App = () => {
                   </LabeledRow>
 
                   {/* Reported by the device, only shown while connected */}
+                  {selectedDevice.info && (
+                    <LabeledRow label={"Software Version:"} fontSize={"12px"}>
+                      <p>{selectedDevice.info.version}</p>
+                      {!isSameVersion(selectedDevice.info) ? (
+                        <Tooltip content={<div style={{ maxWidth: VERSION_MISMATCH_TOOLTIP_WIDTH }}>{versionMismatchMessage(selectedDevice.info)}</div>} placement={"top"}>
+                          <Tag intent={"danger"} minimal>Version Mismatch</Tag>
+                        </Tooltip>
+                      ) : updateVersion && (
+                        <Tag intent={"warning"} minimal>Update Available</Tag>
+                      )}
+                    </LabeledRow>
+                  )}
                   {selectedDevice.info && [
-                    ["Software Version", selectedDevice.info.version],
                     ["Platform", selectedDevice.info.simulated ? "Simulated" : "Raspberry Pi"],
                     ["Hostname", selectedDevice.info.hostname],
                     ["Operating System", selectedDevice.info.os],
@@ -307,7 +319,7 @@ const App = () => {
                   <div style={{ display: "flex", flexDirection: "row", gap: "8px" }}>
                     <Button size={"small"} intent={"success"} icon={"play"} text={"Connect"} disabled={selectedDevice.status === "connected" || isBusy} onClick={() => handleConnectClick(selectedDevice)} />
                     <Button size={"small"} intent={"danger"} icon={"stop"} text={"Disconnect"} disabled={selectedDevice.status === "disconnected" || isBusy} onClick={() => handleDisconnectClick(selectedDevice)} />
-                    <Button size={"small"} intent={"primary"} text={"Sync Data"} icon={"refresh"} loading={syncingDeviceIds.has(selectedDevice.id)} disabled={selectedDevice.status !== "connected"} onClick={() => handleSyncClick(selectedDevice)} />
+                    <Button size={"small"} intent={"primary"} text={"Sync Data"} icon={"refresh"} disabled={selectedDevice.status !== "connected"} onClick={() => setSyncDevice(selectedDevice)} />
                   </div>
                 </>
               ) : (
@@ -325,12 +337,19 @@ const App = () => {
             onRemove={onDeviceRemove}
           />
 
+          {syncDevice && <DataSyncDialog device={syncDevice} onClose={() => setSyncDevice(undefined)} />}
+
           <SettingsDialog
             isOpen={isSettingsOpen}
             isDevicesDirectoryLocked={devices.some((device) => device.status !== "disconnected")}
             onClose={() => setIsSettingsOpen(false)}
             onSave={onSettingsSave}
           />
+
+          {/* Dashboard version, at the bottom of the panel */}
+          <div style={{ marginTop: "auto" }}>
+            <UpdateStatus updateVersion={updateVersion} />
+          </div>
         </div>
       </div>
 

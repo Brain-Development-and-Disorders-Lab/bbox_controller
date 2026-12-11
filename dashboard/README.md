@@ -27,11 +27,13 @@ Select a device and click *Connect* under *Device Information*. The icon on the 
 
 While connected, *Device Information* shows the software version, platform (*Simulated* or *Raspberry Pi*), hostname, operating system, start time, and free storage. These are cleared on disconnect. The connection timeouts are in [Dashboard Architecture](../docs/dashboard-architecture.md#connection).
 
+The dashboard's version is shown at the bottom of the device list. When a newer release is on GitHub, *Update Available* is shown beside it, and clicking it opens the release page. Update the dashboard and devices together. See [Versions](../docs/dashboard-architecture.md#versions).
+
 ### Device Tab
 
 | Section | Description |
 | --- | --- |
-| Session controls | Subject, protocol, and the *Display Settings*, *Start Session*, and *Stop Session* buttons. *Display Settings* opens the grating size, brightness, and border for each display (see [Stimuli](../docs/stimuli.md#display-settings)). *Start Session* is enabled with a connected device, a loaded protocol, a non-empty subject, valid display settings, and no session running. *Stop Session* is enabled while a session runs. |
+| Session controls | Subject, protocol, and the *Display Settings*, *Start Session*, and *Stop Session* buttons. *Display Settings* opens the grating size, brightness, and border for each display (see [Stimuli](../docs/stimuli.md#display-settings)). *Start Session* is enabled with a connected device of the same version as the dashboard, a loaded protocol, a non-empty subject, valid display settings, and no session running. *Stop Session* is enabled while a session runs. |
 | Input Status | Live state of each lever, light, nose poke, and the water valve |
 | Test Status | One row per hardware test. Output tests run for the duration entered next to them (default 1000 ms). Input tests pass when the input is triggered within 10 seconds. Indicators are orange while running, green for passed, red for failed, and blue before the first run. A test's button is disabled while that test runs, and *Test Displays* is also disabled while the display settings are invalid. |
 | Session Statistics | The number of trials, the active trial, trial and session times, and the session's folder on the device. *Statistics* opens the session's plots (see [Dashboard Architecture](../docs/dashboard-architecture.md#statistics)) and is enabled once the device has reported a session. |
@@ -63,7 +65,7 @@ Click *New Protocol* to create a protocol, or *Edit Protocol* to change the load
 
 ### Syncing Data
 
-Click *Sync Data* while connected. Files not already in the data directory are copied to the same paths under it. Behavior is described in [Data Sync](../docs/data.md#data-sync).
+Click *Sync Data* while connected. Files not already in the data directory are copied to the same paths under it. A dialog shows the progress of each session, where the files are copied to, and a summary, and can be closed once the sync ends. Behavior is described in [Data Sync](../docs/data.md#data-sync).
 
 ### Settings
 
@@ -83,10 +85,13 @@ The devices directory can be changed only while every device is disconnected. Th
 | --- | --- |
 | *Connection Error* notification | The device is not running, or is not reachable at the address and port entered. The dashboard computer must be on the lab router's network. |
 | *Start Session* is disabled | A condition listed under [Device Tab](#device-tab) is not met. |
+| *Version Mismatch* under *Device Information* | The device and dashboard are different versions. Install the same release on both, see [Versions](../docs/building-and-releasing.md#versions). |
 | A session does not start | The device rejected it. The reason is in the *Console*, for example a protocol saved by a dashboard with a different protocol format version. |
 | *Edit* is disabled for a device | The device is connected. Disconnect it first. |
 | The devices directory cannot be changed | A device is connected. Disconnect every device first. |
-| *Sync Data* reports *Device stopped responding during sync* | No file arrived from the device for 30 seconds. Files already written are kept, and running *Sync Data* again copies the rest. |
+| The sync dialog shows *Device stopped responding during sync* | No message arrived from the device for 30 seconds. Files already written are kept, and running *Sync Data* again copies the rest. |
+| The sync dialog shows *Files were not written to the data directory in time* | The files were not written within 30 seconds of the device finishing. Files already written are kept, and running *Sync Data* again copies the rest. |
+| The sync dialog warns that a session is still being recorded | The device does not send the files of the session being recorded. Run *Sync Data* again once it ends. |
 | *Could not load settings* or *Could not load devices* at startup | The file was invalid. It was renamed with an `.invalid-<timestamp>` suffix in the same folder. |
 
 ## Source Layout
@@ -101,6 +106,7 @@ dashboard/
     ├── App.tsx              Device list, device information, and device tabs
     ├── components/          Interface components, one folder each
     └── lib/
+        ├── dataSync.ts      Grouping of data sync progress by session
         ├── display.ts       Display settings defaults, validation, and display sizes
         ├── protocol.ts      Protocol format, stage presets, validation, and serialization
         ├── stageSummary.ts  The read-only summary of a stage's settings

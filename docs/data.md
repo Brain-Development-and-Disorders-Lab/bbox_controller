@@ -39,7 +39,9 @@ Each trial is written when it finishes, so a crash loses only the trial in progr
 
 ### Task Settings
 
-`SUBJECT_NAME`, `SESSION_DATE`, `SESSION_NUMBER`, `SESSION_START_TIME`, `SESSION_END_TIME`, `SESSION_END_STATE` (`completed` or `stopped`), `PROTOCOL_NAME`, `SESSION_DURATION_MIN`, `DISPLAY` (the [display settings](stimuli.md#recording) and patch sizes), `NTRIALS`, `NTRIALS_CORRECT`, `NREWARDS`, `TOTAL_REWARD_VALVE_TIME`, `TOTAL_WATER_DELIVERED`, `TIMEBASE`. Counts are the [session statistics](sessions-and-trials.md#statistics).
+`SUBJECT_NAME`, `SESSION_DATE`, `SESSION_NUMBER`, `SESSION_START_TIME`, `SESSION_END_TIME`, `SESSION_END_STATE` (`completed` or `stopped`), `PROTOCOL_NAME`, `SESSION_DURATION_MIN`, `DISPLAY` (the [display settings](stimuli.md#recording) and patch sizes), `NTRIALS`, `NTRIALS_CORRECT`, `NREWARDS`, `TOTAL_REWARD_VALVE_TIME`, `TOTAL_WATER_DELIVERED`, `DEVICE_VERSION`, `DEVICE_COMMIT`, `DASHBOARD_VERSION`, `DASHBOARD_COMMIT`, `TIMEBASE`. Counts are the [session statistics](sessions-and-trials.md#statistics).
+
+`DEVICE_VERSION` and `DEVICE_COMMIT` are the device software that recorded the session, and `DASHBOARD_VERSION` and `DASHBOARD_COMMIT` the dashboard that started it. The two versions are always equal (see [Versions](building-and-releasing.md#versions)). A commit is the full commit hash for release builds, and `development` for other builds. Sessions recorded by v1.4.0 and earlier do not have these fields.
 
 Water volume is not calculated. `TOTAL_WATER_DELIVERED`, `reward_amount`, and `rewardVolume` are always empty (`null` in JSON, `NaN` in the CSV).
 
@@ -117,13 +119,25 @@ Columns: `times`, `trialNum`. One row per accepted nose poke press, in the order
 
 1. The dashboard lists every file under `<data directory>/Subjects/`, as paths relative to the data directory.
 2. It sends `data_sync` with that list as `exclude`.
-3. The device lists every file under its data root in sorted order and skips those named in `exclude` and those inside the session being recorded (logged as `[Storage] Skipping <folder> until its session ends`). It sends the remaining files from the main loop, one per frame, each as a `data_file` message containing the whole file as a string, then sends `data_sync_complete`. A `data_sync` received while one is in progress restarts it with the new `exclude` list.
+3. The device lists every file under its data root in sorted order and skips those named in `exclude` and those inside the session being recorded (logged as `[Storage] Skipping <folder> until its session ends`). It sends `data_sync_started` listing the remaining files and the skipped session, then sends the files from the main loop, one per frame, each as a `data_file` message containing the whole file as a string, then sends `data_sync_complete`. A `data_sync` received while one is in progress restarts it with the new `exclude` list.
 4. The dashboard writes each file to the same relative path under its data directory, as `<file>.part` renamed to `<file>` once written. It rejects paths that resolve outside the data directory and never overwrites an existing file. A `.part` file left by an interrupted write is replaced by the next sync.
-5. The dashboard reports how many files were written and lists any that failed.
+5. The dashboard shows the sync in a dialog (see [Sync Dialog](#sync-dialog)).
 
 * Exclusion is by path only, so a file that has changed on the device but already exists on the dashboard is not sent again.
-* The dashboard abandons the sync if 30 seconds pass without a message from the device, or if the device disconnects.
+* The dashboard abandons the sync if 30 seconds pass without a message from the device, if its files are not written within 30 seconds of `data_sync_complete`, or if the device disconnects. Files written after a sync is abandoned are kept but not reported.
 * Only one sync per device can run at a time.
-* `data_file` messages go to every connected dashboard, which ignore ones they did not request.
+* `data_sync_started`, `data_file`, and `data_sync_complete` messages go to every connected dashboard, which ignore ones they did not request.
 * A file that cannot be read is logged and skipped. Bytes that are not valid UTF-8 are replaced, which affects only files placed in the data folder by other means.
 * Neither side deletes files. The device keeps every session indefinitely, and reports its free space only when a dashboard connects.
+
+### Sync Dialog
+
+*Sync Data* opens a dialog that starts the sync and shows:
+
+* The data directory the files are copied to, with *Open Folder* to open it in the file manager.
+* A progress bar of files received out of the files listed in `data_sync_started`.
+* Each session in the sync (`<subject>/<date>/<number>`), as *Waiting*, the number of files received, or complete. Files outside a session folder are grouped as *Other files*.
+* The session being recorded, if it was skipped.
+* When the sync ends: the number of files copied and sessions they came from, the number already in the data directory (not replaced), any files that could not be written or were listed but not received, or the reason the sync failed.
+
+The summary covers only the files in this sync. The dialog can be closed only once the sync has ended. A sync ends once its files are written after `data_sync_complete`, when it is abandoned (see above), or when the request fails, for example if the data directory cannot be read.

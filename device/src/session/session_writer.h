@@ -32,9 +32,10 @@ class SessionWriter {
 public:
     /// Creates the next numbered session folder for today and writes the initial files, including `protocol.source`
     /// @param display The display settings and patch sizes, recorded as `DISPLAY` in the task settings
+    /// @param dashboard Recorded as `DASHBOARD_VERSION` and `DASHBOARD_COMMIT` in the task settings
     /// @return False if any file can't be written
     bool open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol,
-              const nlohmann::json& display);
+              const nlohmann::json& display, const SoftwareBuild& dashboard);
     /// Appends a trial to the task data, trials table, and licks table, flushed immediately
     /// @throws std::runtime_error if any file could not be written, e.g. the disk is full
     void writeTrial(const TrialRecord& record);

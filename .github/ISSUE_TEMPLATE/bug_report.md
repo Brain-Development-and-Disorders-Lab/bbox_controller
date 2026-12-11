@@ -21,7 +21,7 @@ Steps to reproduce the behavior:
 ### Environment
 
 * Component: [Dashboard, Device, or both]
-* Dashboard version: [shown in the window title, e.g. 1.4.0]
+* Dashboard version: [shown at the bottom of the device list, e.g. 1.4.0]
 * Device version: [shown in *Device Information* while connected, e.g. 1.4.0]
 * Dashboard platform: [e.g. macOS 15 on Apple silicon, Windows 11]
 * Device platform: [Raspberry Pi with Raspberry Pi OS version, or macOS simulation]

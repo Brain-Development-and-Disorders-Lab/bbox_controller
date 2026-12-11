@@ -11,6 +11,8 @@ permissions:
 
 env:
   TAG: ${{ github.event.release.tag_name }}
+  # The release's commit, built into the dashboard and device, and recorded with each session
+  BBOX_COMMIT: ${{ github.sha }}
 
 jobs:
   verify-version:

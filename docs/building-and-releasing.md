@@ -195,8 +195,23 @@ Both versions must be updated for each release and equal the release tag without
 
 | Application | Set in | Used |
 | --- | --- | --- |
-| Device | `kDeviceVersion` in `device/src/version.h` | Logged at startup, sent in `device_info` |
-| Dashboard | `version` in `dashboard/package.json` | Window title, saved as `dashboard_version` in protocol files |
+| Device | `kDeviceVersion` in `device/src/version.h` | Logged at startup, sent in `device_info`, recorded as `DEVICE_VERSION` in each session |
+| Dashboard | `version` in `dashboard/package.json` | Shown below the device list, sent in `session_start`, recorded as `DASHBOARD_VERSION` in each session, saved as `dashboard_version` in protocol files |
+
+A session runs only when the dashboard and device versions are equal. The dashboard disables *Start Session* when they differ, and the device rejects a `session_start` from a dashboard with a different version, or one that sends no version (v1.4.0 and earlier).
+
+The dashboard checks GitHub for the latest release at startup and every 6 hours. See [Dashboard Architecture](dashboard-architecture.md#versions).
+
+### Commit
+
+Each build also contains the commit it was built from, set by the `BBOX_COMMIT` environment variable. The release workflow sets it to the release's commit. Other builds use `development`. The commit is recorded with each session and is not shown.
+
+| Application | Set by | Used |
+| --- | --- | --- |
+| Device | `BBOX_COMMIT` make variable or environment variable, compiled in as `kDeviceCommit` | Recorded as `DEVICE_COMMIT` in each session |
+| Dashboard | `BBOX_COMMIT` environment variable, read by `vite.config.js` | Sent in `session_start`, recorded as `DASHBOARD_COMMIT` in each session |
+
+For example, `make mac BBOX_COMMIT=<sha>` or `BBOX_COMMIT=<sha> yarn electron:build`. The device's objects are not rebuilt when only `BBOX_COMMIT` changes, so run `make clean` first.
 
 ## Checks
 
@@ -217,6 +232,7 @@ Publishing runs `.github/workflows/release.yml`:
 
 1. Fails unless the release tag (without the leading `v`) equals both the dashboard and device versions.
 2. Builds the dashboard on `macos-latest` (DMG, arm64 and x64) and `windows-latest` (NSIS installer, x64), with Node 22 and without code signing.
+   The dashboard and device builds contain the release's commit (`BBOX_COMMIT`, see [Commit](#commit)).
 3. Builds the device and runs its unit tests (`make test`) on `macos-latest` (`make mac`), and on `ubuntu-24.04-arm` for Trixie and Bookworm (`make pi-trixie` and `make pi-bookworm`, with the tests run in the same Docker image). A failing test stops that platform's package. Each is packaged as a `.tar.gz` containing the executable, `assets/`, the device README, and the licenses of the third-party code in the executable (doctest is excluded). The Bookworm package also contains `lib/`, with SDL3, SDL3_ttf, and libgpiod, and their licenses. The macOS and Trixie packages do not include SDL or libgpiod.
 4. Generates `SHA256SUMS.txt` and attaches all files to the release.
 

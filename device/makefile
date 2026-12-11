@@ -15,7 +15,10 @@ JSON_DIR := third_party/nlohmann_json
 SRCS := $(shell find $(SRC_DIR) -name '*.cpp') $(wildcard $(IXWEBSOCKET_DIR)/ixwebsocket/*.cpp)
 # Vendored headers are system includes. Warnings in them are not reported.
 INCLUDES := -I$(SRC_DIR) -isystem $(IXWEBSOCKET_DIR) -isystem $(SPDLOG_DIR) -isystem $(JSON_DIR)
-CXXFLAGS := -std=c++17 -O2 -pthread -MMD -MP
+# Commit the build is from, `kDeviceCommit` in src/version.h. The release workflow sets it, e.g.
+# `make mac BBOX_COMMIT=<sha>`. Objects are not rebuilt when only this changes: run `make clean` first.
+BBOX_COMMIT ?= development
+CXXFLAGS := -std=c++17 -O2 -pthread -MMD -MP -DBBOX_COMMIT='"$(BBOX_COMMIT)"'
 # Warnings apply to first-party sources only, see the third-party rules below
 WARNINGS := -Wall -Wextra
 
@@ -122,7 +125,7 @@ pi-bookworm: DOCKER_MAKE_ARGS := BUNDLE_LOCAL_LIBS=1
 pi-trixie pi-bookworm: pi-%:
 	$(DOCKER) build --platform $(DOCKER_PLATFORM) -t bbox-device-build:$* -f docker/$*.dockerfile docker
 	$(DOCKER) run --rm --platform $(DOCKER_PLATFORM) --user "$$(id -u):$$(id -g)" -v "$(CURDIR)":/device \
-		bbox-device-build:$* make -j$(JOBS) pi PI_DIR=$(BUILD_DIR)/pi-$* $(DOCKER_MAKE_ARGS)
+		bbox-device-build:$* make -j$(JOBS) pi PI_DIR=$(BUILD_DIR)/pi-$* BBOX_COMMIT=$(BBOX_COMMIT) $(DOCKER_MAKE_ARGS)
 
 # Unit tests, built for and run on the host. Sessions and trials run with fake GPIO and no open display, but link SDL
 # for `DisplayManager`. libgpiod is not needed.

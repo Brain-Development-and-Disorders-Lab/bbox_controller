@@ -148,12 +148,25 @@ export type TestCommand = "test_water_delivery" | "test_input_levers" | "test_in
 export type DeviceCommand =
   // Only `test_displays` has display settings
   | { command: TestCommand; parameter: number; display_settings?: DisplaySettings }
-  | { command: "session_start"; subject: string; protocol: Protocol; display_settings: DisplaySettings }
+  // The device rejects a dashboard version that differs from its own, and records the version and commit
+  | { command: "session_start"; subject: string; protocol: Protocol; display_settings: DisplaySettings; dashboard_version: string; dashboard_commit: string }
   | { command: "session_stop" };
 
 // `failed` names files that could not be written
 export type DataSyncResult =
   | { status: "synced"; directory: string; written: number; failed: string[] }
+  | { status: "error"; message: string };
+
+// A received data file: `written`, `skipped` if the file already exists in the data directory, or `failed`
+export type DataFileStatus = "written" | "skipped" | "failed";
+
+// Sent while a data sync runs: `started` once the device lists the files it will send, then `file` for each file
+export type DataSyncProgress =
+  | { id: Device["id"]; type: "started"; directory: string; files: string[]; skippedSession: string }
+  | { id: Device["id"]; type: "file"; name: string; status: DataFileStatus };
+
+export type DataDirectoryOpenResult =
+  | { status: "opened" }
   | { status: "error"; message: string };
 
 // ----- Protocols -----
@@ -282,6 +295,12 @@ export type DeviceTabProps = {
   onDisplaySettingsSave: (settings: DisplaySettings) => void;
 };
 
+// Starts a data sync when mounted. Can be closed once the sync has finished.
+export type DataSyncDialogProps = {
+  device: Device;
+  onClose: () => void;
+};
+
 // Shown while mounted
 export type StatisticsDialogProps = {
   // Training and interval trials, in any order
@@ -329,6 +348,11 @@ export type DialogActionsProps = {
 export type EmptyStateProps = {
   icon: IconName;
   message: string;
+};
+
+// The newest release when it is newer than this dashboard, otherwise `undefined`
+export type UpdateStatusProps = {
+  updateVersion?: string;
 };
 
 export type StatusIndicatorProps = {
@@ -398,6 +422,13 @@ export type ProtocolLoadDialogProps = {
   onConfirm: (loaded: LoadedProtocol) => void;
 };
 
+// ----- Updates -----
+
+// The latest release on GitHub. The renderer compares it with the dashboard's version.
+export type UpdateCheckResult =
+  | { status: "checked"; latestVersion: string }
+  | { status: "error"; message: string };
+
 // ----- Preload -----
 
 // Exposed to the renderer by `preload.js`
@@ -407,6 +438,8 @@ export type DashboardAPI = {
   deviceCommand: (device: Device, command: DeviceCommand) => void;
   // Copies the device's data files that aren't already in the data directory setting
   deviceDataSync: (device: Device) => Promise<DataSyncResult>;
+  // Opens the data directory setting in the file manager
+  dataDirectoryOpen: () => Promise<DataDirectoryOpenResult>;
   // Devices persisted between launches
   devicesLoad: () => Promise<DevicesLoadResult>;
   devicesSave: (devices: StoredDevice[]) => Promise<DevicesSaveResult>;
@@ -421,6 +454,10 @@ export type DashboardAPI = {
   directoryChoose: (title: string, defaultPath: string) => Promise<string | undefined>;
   // Shows a save dialog starting in the session's folder under the data directory setting, and writes the PNG data URL
   plotSave: (sessionPath: string, fileName: string, dataUrl: string) => Promise<PlotSaveResult>;
+  // Requests the latest release from GitHub
+  updateCheck: () => Promise<UpdateCheckResult>;
+  // Opens the latest release's page in the default browser
+  releasePageOpen: () => void;
   // Subscriptions return an unsubscribe function
   onDeviceUpdate: (callback: (update: DeviceUpdate) => void) => () => void;
   onDeviceInfo: (callback: (update: { id: Device["id"]; info: DeviceInfo }) => void) => () => void;
@@ -429,10 +466,14 @@ export type DashboardAPI = {
   onDeviceInputState: (callback: (update: DeviceInputState) => void) => () => void;
   onDeviceSessionState: (callback: (update: DeviceSessionState) => void) => () => void;
   onDeviceTrialRecord: (callback: (update: DeviceTrialRecord) => void) => () => void;
+  onDeviceDataSyncProgress: (callback: (progress: DataSyncProgress) => void) => () => void;
 };
 
 declare global {
   interface Window {
     dashboardAPI: DashboardAPI;
   }
+
+  // Set by Vite, see `vite.config.js`
+  const __DASHBOARD_COMMIT__: string;
 }

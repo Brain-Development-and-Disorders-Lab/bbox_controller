@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("dashboardAPI", {
   deviceDisconnect: (device) => ipcRenderer.send("device-disconnect", device),
   deviceCommand: (device, command) => ipcRenderer.send("device-command", device, command),
   deviceDataSync: (device) => ipcRenderer.invoke("device-data-sync", device),
+  dataDirectoryOpen: () => ipcRenderer.invoke("data-directory-open"),
   devicesLoad: () => ipcRenderer.invoke("devices-load"),
   devicesSave: (devices) => ipcRenderer.invoke("devices-save", devices),
   protocolOpen: () => ipcRenderer.invoke("protocol-open"),
@@ -20,6 +21,8 @@ contextBridge.exposeInMainWorld("dashboardAPI", {
   settingsSave: (settings) => ipcRenderer.invoke("settings-save", settings),
   directoryChoose: (title, defaultPath) => ipcRenderer.invoke("directory-choose", title, defaultPath),
   plotSave: (sessionPath, fileName, dataUrl) => ipcRenderer.invoke("plot-save", sessionPath, fileName, dataUrl),
+  updateCheck: () => ipcRenderer.invoke("update-check"),
+  releasePageOpen: () => ipcRenderer.send("release-page-open"),
   onDeviceUpdate: (callback) => subscribe("device-update", callback),
   onDeviceInfo: (callback) => subscribe("device-info", callback),
   onDeviceLog: (callback) => subscribe("device-log", callback),
@@ -27,4 +30,5 @@ contextBridge.exposeInMainWorld("dashboardAPI", {
   onDeviceInputState: (callback) => subscribe("device-input-state", callback),
   onDeviceSessionState: (callback) => subscribe("device-session-state", callback),
   onDeviceTrialRecord: (callback) => subscribe("device-trial-record", callback),
+  onDeviceDataSyncProgress: (callback) => subscribe("device-data-sync-progress", callback),
 });

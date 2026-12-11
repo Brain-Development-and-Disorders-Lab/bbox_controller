@@ -10,6 +10,7 @@
 
 #include "session/session_writer.h"
 #include "support/files.h"
+#include "version.h"
 
 using nlohmann::json;
 
@@ -19,6 +20,8 @@ namespace {
     const std::filesystem::path kTaskData = "raw_task_data_00/_bbox_taskData.raw.jsonable";
     const std::filesystem::path kTaskSettings = "raw_task_data_00/_bbox_taskSettings.raw.json";
     const std::filesystem::path kTaskProtocol = "raw_task_data_00/_bbox_taskProtocol.raw.json";
+
+    const SoftwareBuild kDashboard{"1.4.0", "0123456789abcdef0123456789abcdef01234567"};
 
     Protocol testProtocol() {
         Protocol protocol;
@@ -79,10 +82,10 @@ TEST_CASE("Sessions are numbered per subject and day, with unsafe characters in 
     TempDir root;
     SessionWriter writer;
 
-    REQUIRE(writer.open(root.path(), "M/1", testProtocol(), json::object()));
+    REQUIRE(writer.open(root.path(), "M/1", testProtocol(), json::object(), kDashboard));
     const std::filesystem::path first = writer.sessionPath();
     writer.close(SessionState::Completed, {});
-    REQUIRE(writer.open(root.path(), "M/1", testProtocol(), json::object()));
+    REQUIRE(writer.open(root.path(), "M/1", testProtocol(), json::object(), kDashboard));
     const std::filesystem::path second = writer.sessionPath();
     writer.close(SessionState::Completed, {});
 
@@ -95,7 +98,7 @@ TEST_CASE("Sessions are numbered per subject and day, with unsafe characters in 
 TEST_CASE("A trial is appended to the trials table, licks table, and task data") {
     TempDir root;
     SessionWriter writer;
-    REQUIRE(writer.open(root.path(), "M001", testProtocol(), json::object()));
+    REQUIRE(writer.open(root.path(), "M001", testProtocol(), json::object(), kDashboard));
     writer.writeTrial(rewardedTrial());
     const std::filesystem::path folder = root.path() / writer.sessionPath();
 
@@ -132,13 +135,17 @@ TEST_CASE("A trial is appended to the trials table, licks table, and task data")
 TEST_CASE("The task settings record the end state and totals when the session closes") {
     TempDir root;
     SessionWriter writer;
-    REQUIRE(writer.open(root.path(), "M001", testProtocol(), json::object()));
+    REQUIRE(writer.open(root.path(), "M001", testProtocol(), json::object(), kDashboard));
     const std::filesystem::path settingsFile = root.path() / writer.sessionPath() / kTaskSettings;
 
     json settings = json::parse(readFile(settingsFile));
     CHECK(settings["SUBJECT_NAME"] == "M001");
     CHECK(settings["PROTOCOL_NAME"] == "Test");
     CHECK(settings["SESSION_END_STATE"].is_null());
+    CHECK(settings["DEVICE_VERSION"] == kDeviceVersion);
+    CHECK(settings["DEVICE_COMMIT"] == kDeviceCommit);
+    CHECK(settings["DASHBOARD_VERSION"] == "1.4.0");
+    CHECK(settings["DASHBOARD_COMMIT"] == "0123456789abcdef0123456789abcdef01234567");
 
     writer.writeTrial(rewardedTrial());
     writer.writeTrial(rewardedTrial());

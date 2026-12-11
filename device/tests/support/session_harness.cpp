@@ -15,7 +15,7 @@ void SessionHarness::start(const Stage& stage, int sessionDurationMin) {
     protocol.sessionDurationMin = sessionDurationMin;
     protocol.stage = stage;
     stage_ = stage;
-    REQUIRE(session.start(protocol, "M001", DisplaySettings{}));
+    REQUIRE(session.start(protocol, "M001", DisplaySettings{}, SoftwareBuild{"1.4.0", "development"}));
 }
 
 void SessionHarness::run(Milliseconds duration) {

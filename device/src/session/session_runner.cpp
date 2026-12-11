@@ -13,7 +13,8 @@ SessionRunner::SessionRunner(Gpio& gpio, DisplayManager& displays, std::filesyst
       reporter_(std::move(reporter)),
       context_(gpio, displays, statistics_, reporter_, seed) {}
 
-bool SessionRunner::start(Protocol protocol, std::string subject, const DisplaySettings& displaySettings) {
+bool SessionRunner::start(Protocol protocol, std::string subject, const DisplaySettings& displaySettings,
+                          const SoftwareBuild& dashboard) {
     if (running()) {
         spdlog::warn("[Session] Stopping \"{}\" to start a new session", protocol_->name);
         stop();
@@ -31,7 +32,7 @@ bool SessionRunner::start(Protocol protocol, std::string subject, const DisplayS
             display["geometry"][name] = *geometry;
         }
     }
-    if (!writer_.open(dataRoot_, subject, protocol, display)) {
+    if (!writer_.open(dataRoot_, subject, protocol, display, dashboard)) {
         displays_.stopStimuli();
         return false;
     }

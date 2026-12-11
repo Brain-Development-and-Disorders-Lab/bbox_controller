@@ -167,6 +167,15 @@ void Application::handleMessage(const nlohmann::json& message) {
         command = message.value("command", "");
 
         if (command == "session_start") {
+            // The dashboard and device are released together. Sessions run only when both are the same version.
+            // Dashboards v1.4.0 and earlier don't send their version and are rejected.
+            const std::string dashboardVersion = message.value("dashboard_version", "");
+            if (dashboardVersion != kDeviceVersion) {
+                throw std::invalid_argument("dashboard version " + (dashboardVersion.empty() ? "unknown" : dashboardVersion) +
+                                            " does not match device version " + kDeviceVersion +
+                                            ", install the same release on both");
+            }
+            const SoftwareBuild dashboard{dashboardVersion, message.at("dashboard_commit").get<std::string>()};
             Protocol protocol = parseProtocol(message.at("protocol"));
             const DisplaySettings displaySettings = parseDisplaySettings(message.at("display_settings"));
             std::string subject = message.at("subject").get<std::string>();
@@ -175,7 +184,7 @@ void Application::handleMessage(const nlohmann::json& message) {
             }
             // Running tests are stopped. Tests and sessions use the same outputs and displays.
             tests_.cancelAll();
-            session_.start(std::move(protocol), std::move(subject), displaySettings);
+            session_.start(std::move(protocol), std::move(subject), displaySettings, dashboard);
         } else if (command == "session_stop") {
             session_.stop();
         } else if (command == "data_sync") {

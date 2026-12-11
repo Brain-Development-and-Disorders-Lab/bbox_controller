@@ -4,7 +4,7 @@ How the device runs a session, in `device/src/session/`. Writing trials is cover
 
 ## Session Lifecycle
 
-`Application` first checks the `session_start` message: the protocol, the display settings, and a subject that is not blank. A message that fails a check is dropped and logged as `[Networking] Invalid message`, and the running session continues. It then stops any running hardware tests and calls `SessionRunner::start()`, which:
+`Application` first checks the `session_start` message: a `dashboard_version` equal to the device's version, a `dashboard_commit`, the protocol, the display settings, and a subject that is not blank. A message that fails a check is dropped and logged as `[Networking] Invalid message`, and the running session continues. It then stops any running hardware tests and calls `SessionRunner::start()`, which:
 
 1. Stops any running session.
 2. Prepares the displays and hides the on-screen connection text. If that fails, the session is rejected.

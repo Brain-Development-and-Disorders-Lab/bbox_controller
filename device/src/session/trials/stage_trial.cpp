@@ -37,6 +37,9 @@ namespace {
 void StageTrial::begin(TrialContext& context) {
     const StageResponse& response = context.stage().response;
     showStimulus(context);
+    if (requiredChoice_) {
+        context.setCorrectChoice(*requiredChoice_);
+    }
     goCueAt_ = context.goCue();
     if (response.accept == StageResponse::Accept::None) {
         startReward(context);
@@ -89,7 +92,7 @@ void StageTrial::showStimulus(TrialContext& context) {
     }
     stimulusShown_ = true;
     if (stage.response.accept == StageResponse::Accept::CorrectLever) {
-        context.setCorrectChoice(correctChoice());
+        requiredChoice_ = correctChoice();
     }
 }
 
@@ -110,9 +113,7 @@ void StageTrial::updateResponse(TrialContext& context) {
     }
 
     context.respond(press->time, press->choice);
-    // `parseProtocol()` requires a stimulus for the correct lever response
-    if (context.stage().response.accept == StageResponse::Accept::CorrectLever &&
-        press->choice != correctChoice()) {
+    if (requiredChoice_ && press->choice != *requiredChoice_) {
         fail(context);
         return;
     }
@@ -178,4 +179,16 @@ void StageTrial::end(TrialContext& context) {
     hideStimulus(context);
     setOutputs(context, {});
     phase_ = Phase::Done;
+}
+
+std::optional<Choice> biasCorrection(const StageBiasCorrection& correction, int leftPresses, int rightPresses) {
+    if (!correction.enabled) {
+        return std::nullopt;
+    }
+    const bool left = leftPresses >= correction.maxPresses;
+    const bool right = rightPresses >= correction.maxPresses;
+    if (left == right) {
+        return std::nullopt;
+    }
+    return left ? Choice::Right : Choice::Left;
 }

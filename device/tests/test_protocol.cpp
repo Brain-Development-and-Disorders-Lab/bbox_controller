@@ -19,8 +19,11 @@ namespace {
              {
                  {"stimulus", "both_hemispheres"},
                  {"response",
-                  {{"accept", "correct_lever"}, {"response_window_ms", 3000}, {"lever_lights", true},
-                   {"port_light", false}}},
+                  {{"accept", "correct_lever"},
+                   {"response_window_ms", 3000},
+                   {"lever_lights", true},
+                   {"port_light", false},
+                   {"bias_correction", {{"enabled", false}, {"max_presses", 4}}}}},
                  {"reward",
                   {{"valve_time_ms", 40},
                    {"retrieval_ms", 5000},
@@ -48,6 +51,8 @@ TEST_CASE("A valid protocol is parsed into its stage") {
     CHECK(stage.response.responseWindowMs == 3000);
     CHECK(stage.response.outputs.leverLights);
     CHECK_FALSE(stage.response.outputs.portLight);
+    CHECK_FALSE(stage.response.biasCorrection.enabled);
+    CHECK(stage.response.biasCorrection.maxPresses == 4);
     CHECK(stage.reward.valveTimeMs == 40);
     CHECK(stage.reward.retrievalMs == 5000);
     CHECK(stage.reward.keepStimulus);
@@ -80,6 +85,14 @@ TEST_CASE("Invalid protocols are rejected") {
         {"an enabled error timeout of 0 ms",
          [](nlohmann::json& p) { p["stage"]["error_timeout"]["duration_ms"] = 0; }},
         {"the correct lever without a stimulus", [](nlohmann::json& p) { p["stage"]["stimulus"] = "none"; }},
+        {"max_presses of 0", [](nlohmann::json& p) { p["stage"]["response"]["bias_correction"]["max_presses"] = 0; }},
+        {"bias correction with the correct lever",
+         [](nlohmann::json& p) { p["stage"]["response"]["bias_correction"]["enabled"] = true; }},
+        {"bias correction without a response",
+         [](nlohmann::json& p) {
+             p["stage"]["response"]["accept"] = "none";
+             p["stage"]["response"]["bias_correction"]["enabled"] = true;
+         }},
     };
 
     for (const Case& invalid : cases) {

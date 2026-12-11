@@ -34,4 +34,4 @@ A trial is one training or interval trial of a session. Training trials run the 
 
 A change is accepted one [debounce](../../../../docs/device-architecture.md#input-debounce) period after its last edge. A press that began just before the go cue can be seen after it. Compare `pressedAt()` with the time `goCue()` returned to ignore such presses, as `leverPressSince()` in `stage_trial.cpp` does.
 
-The stage's settings are listed in [shared/README.md](../../../../shared/README.md#stage) and defined in `Stage` in [../protocol.h](../protocol.h). `limit()` in [../timer.h](../timer.h) converts a limit setting, where 0 is no limit, to a `Timer` duration.
+The stage's settings are listed in [shared/README.md](../../../../shared/README.md#stage) and defined in `Stage` in [../protocol.h](../protocol.h). `limit()` in [../timer.h](../timer.h) converts a limit setting, where 0 is unlimited, to a `Timer` duration.

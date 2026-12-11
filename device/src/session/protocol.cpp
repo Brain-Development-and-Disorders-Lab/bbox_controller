@@ -48,6 +48,16 @@ namespace {
                                                         {"correct_lever", StageResponse::Accept::CorrectLever}});
         response.responseWindowMs = duration(data, "response_window_ms");
         response.outputs = parseOutputs(data);
+
+        const nlohmann::json& correction = data.at("bias_correction");
+        response.biasCorrection.enabled = correction.at("enabled").get<bool>();
+        response.biasCorrection.maxPresses = wholeNumber(correction, "max_presses");
+        if (response.biasCorrection.maxPresses < 1) {
+            throw std::invalid_argument("max_presses must be at least 1");
+        }
+        if (response.biasCorrection.enabled && response.accept != StageResponse::Accept::AnyLever) {
+            throw std::invalid_argument("bias correction requires the any_lever response");
+        }
         return response;
     }
 

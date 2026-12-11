@@ -46,6 +46,8 @@ bool SessionRunner::start(Protocol protocol, std::string subject, const DisplayS
     startedAt_ = Clock::now();
     trialType_ = TrialType::Training;
     trialNum_ = 0;
+    leftPresses_ = 0;
+    rightPresses_ = 0;
     try {
         startTrial();
     } catch (const std::exception& error) {
@@ -142,7 +144,15 @@ void SessionRunner::publishTrialRecords() const {
 
 void SessionRunner::startTrial() {
     if (trialType_ == TrialType::Training) {
-        trial_ = std::make_unique<StageTrial>();
+        const auto correction = biasCorrection(protocol_->stage.response.biasCorrection, leftPresses_, rightPresses_);
+        if (correction) {
+            spdlog::info("[Session] Trial {}: bias correction after {} left and {} right lever presses, only the {} "
+                         "lever is rewarded",
+                         trialNum_, leftPresses_, rightPresses_, correction == Choice::Left ? "left" : "right");
+        }
+        leftPresses_ = 0;
+        rightPresses_ = 0;
+        trial_ = std::make_unique<StageTrial>(correction);
     } else {
         trial_ = std::make_unique<IntervalTrial>();
     }
@@ -155,6 +165,8 @@ void SessionRunner::startTrial() {
 bool SessionRunner::finishTrial() {
     const TrialRecord record = context_.finish();
     trial_.reset();
+    leftPresses_ += record.leftLeverPresses;
+    rightPresses_ += record.rightLeverPresses;
 
     bool written = true;
     try {

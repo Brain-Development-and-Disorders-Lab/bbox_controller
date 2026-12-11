@@ -56,7 +56,8 @@ public:
     std::string activeSessionPath() const { return writer_.active() ? writer_.sessionPath() : ""; }
 
 private:
-    /// Creates and begins a trial of `trialType_`
+    /// Creates and begins a trial of `trialType_`. A training trial is corrected for bias from the lever presses
+    /// counted since the last training trial started, and the count restarts.
     void startTrial();
     /// Records the active trial, then sends its `trial_record` message and keeps it for `publishTrialRecords()`
     /// @return False if it could not be written to the session files
@@ -85,6 +86,9 @@ private:
     TrialType trialType_ = TrialType::Training;
     int trialNum_ = 0;
     std::unique_ptr<Trial> trial_;
+    // Lever presses recorded since the last training trial started, including its interval, for bias correction
+    int leftPresses_ = 0;
+    int rightPresses_ = 0;
     // The `trial_record` messages of the current or last session, cleared when a session starts
     std::vector<nlohmann::json> trialRecords_;
 };

@@ -19,7 +19,7 @@ private:
     std::optional<Clock::time_point> deadline_;
 };
 
-/// A protocol time limit in milliseconds as a `Timer` duration, empty for no limit (0)
+/// A protocol time limit in milliseconds as a `Timer` duration, empty for unlimited (0)
 inline std::optional<Milliseconds> limit(int ms) {
     return ms > 0 ? std::optional<Milliseconds>(ms) : std::nullopt;
 }

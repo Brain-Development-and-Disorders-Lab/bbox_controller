@@ -50,7 +50,7 @@ TEST_CASE_FIXTURE(SessionHarness, "Training and interval trials alternate, and c
 
 TEST_CASE_FIXTURE(SessionHarness, "The trial in progress when a session ends is recorded as interrupted") {
     Stage stage = anyLeverStage();
-    stage.response.responseWindowMs = 0;  // No limit: the first trial lasts until the session ends
+    stage.response.responseWindowMs = 0;  // Unlimited: the first trial lasts until the session ends
     std::string endState;
     double endTime = 0.0;
 

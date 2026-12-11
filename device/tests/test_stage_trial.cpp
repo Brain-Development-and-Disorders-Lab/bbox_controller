@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include "session/trials/stage_trial.h"
 #include "support/session_harness.h"
 
 using namespace std::chrono_literals;
@@ -26,6 +27,13 @@ namespace {
         Stage stage = anyLeverStage();
         stage.stimulus = StageStimulus::None;
         stage.response.accept = StageResponse::Accept::None;
+        return stage;
+    }
+
+    // `anyLeverStage()`, correcting bias after 3 or more presses of one lever
+    Stage biasCorrectionStage() {
+        Stage stage = anyLeverStage();
+        stage.response.biasCorrection = {true, 3};
         return stage;
     }
 
@@ -271,4 +279,87 @@ TEST_CASE_FIXTURE(SessionHarness, "The stimulus clears at the response unless ke
 
     REQUIRE(trials().size() == 1);
     CHECK(trials()[0]["stimOffTrigger_times"] == clearedAt);
+}
+
+TEST_CASE("Bias correction requires the other lever only when one lever was pressed at least max_presses times") {
+    const StageBiasCorrection correction{true, 2};
+    CHECK(biasCorrection(correction, 1, 0) == std::nullopt);
+    CHECK(biasCorrection(correction, 2, 0) == Choice::Right);
+    CHECK(biasCorrection(correction, 0, 2) == Choice::Left);
+    CHECK(biasCorrection(correction, 2, 1) == Choice::Right);
+    CHECK(biasCorrection(correction, 2, 2) == std::nullopt);
+    CHECK(biasCorrection(correction, 3, 2) == std::nullopt);
+    CHECK(biasCorrection({false, 2}, 2, 0) == std::nullopt);
+}
+
+TEST_CASE_FIXTURE(SessionHarness, "After max_presses or more presses of one lever, the next trial rewards only the other") {
+    // A press accepted 10 ms after its edge, released 20 ms later
+    const auto tap = [this](Input input) {
+        press(input);
+        run(20ms);
+        release(input);
+        run(20ms);
+    };
+
+    start(biasCorrectionStage());
+    run(100ms);
+    tap(Input::LeftLever);  // Accepted at 110 ms, the response
+    tap(Input::LeftLever);  // During reward retrieval
+    tap(Input::LeftLever);
+    tap(Input::NosePoke);  // Accepted at 230 ms, ending trial 0. The interval runs until 330 ms.
+    run(80ms);             // Trial 2 starts at 330 ms
+
+    SUBCASE("The same lever is an error") {
+        tap(Input::LeftLever);
+
+        REQUIRE(trials().size() == 3);
+        CHECK(trials()[0]["leftLeverPresses"] == 3);
+        CHECK(trials()[0]["correctChoice"].is_null());
+        json trial = trials()[2];
+        CHECK(trial["correctChoice"] == 1);
+        CHECK(trial["choice"] == -1);
+        CHECK(trial["feedbackType"] == -1);
+        CHECK(trial["rewardValveTime"] == 0.0);
+    }
+    SUBCASE("The other lever is rewarded, and only that trial is corrected") {
+        tap(Input::RightLever);  // Accepted at 350 ms
+        tap(Input::NosePoke);    // Ends trial 2 at 400 ms, when the valve closes. The interval runs until 500 ms.
+        run(100ms);
+        tap(Input::LeftLever);  // Trial 4
+        tap(Input::NosePoke);
+
+        REQUIRE(trials().size() == 5);
+        CHECK(trials()[2]["correctChoice"] == 1);
+        CHECK(trials()[2]["choice"] == 1);
+        CHECK(trials()[2]["feedbackType"] == 1);
+        CHECK(trials()[4]["correctChoice"].is_null());
+        CHECK(trials()[4]["choice"] == -1);
+        CHECK(trials()[4]["feedbackType"] == 1);
+    }
+}
+
+TEST_CASE_FIXTURE(SessionHarness, "Lever presses during the interval count toward bias correction") {
+    const auto tap = [this](Input input) {
+        press(input);
+        run(20ms);
+        release(input);
+        run(20ms);
+    };
+
+    Stage stage = biasCorrectionStage();
+    stage.interTrialIntervalMs = 200;
+    start(stage);
+    run(100ms);
+    tap(Input::LeftLever);  // Accepted at 110 ms, water until 160 ms
+    tap(Input::NosePoke);   // Ends trial 0 at 160 ms. The interval runs until 360 ms.
+    tap(Input::LeftLever);  // During the interval
+    tap(Input::LeftLever);
+    run(110ms);             // Trial 2 starts at 360 ms
+    tap(Input::LeftLever);
+
+    REQUIRE(trials().size() == 3);
+    CHECK(trials()[0]["leftLeverPresses"] == 1);
+    CHECK(trials()[1]["leftLeverPresses"] == 2);
+    CHECK(trials()[2]["correctChoice"] == 1);
+    CHECK(trials()[2]["feedbackType"] == -1);
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "session/timer.h"
 #include "session/trial.h"
 
@@ -13,8 +15,14 @@
 //    error.
 // 4. Error timeout after an error, if enabled: all outputs off and the displays blank.
 // The trial completes once the water valve has closed.
+//
+// A trial corrected for bias (see `StageBiasCorrection`) rewards only the lever it is given, recorded as the correct
+// choice. The first lever press is the response, and the other lever is an error. The stimulus is unchanged.
 class StageTrial final : public Trial {
 public:
+    /// @param biasCorrection The only lever rewarded, from `biasCorrection()`, empty for an uncorrected trial
+    explicit StageTrial(std::optional<Choice> biasCorrection = std::nullopt) : requiredChoice_(biasCorrection) {}
+
     void begin(TrialContext& context) override;
     void update(TrialContext& context) override;
 
@@ -22,8 +30,8 @@ private:
     // `Done` waits for the water valve to close
     enum class Phase { Response, Reward, ErrorTimeout, Done };
 
-    /// Shows the stage's stimulus, if it has one, on a random side, and records the correct choice if only the correct
-    /// lever is rewarded
+    /// Shows the stage's stimulus, if it has one, on a random side, and requires the lever on that side if only the
+    /// correct lever is rewarded
     void showStimulus(TrialContext& context);
     /// The lever on the vertical bars' side
     Choice correctChoice() const { return stimulusSide_ == DisplaySide::Left ? Choice::Left : Choice::Right; }
@@ -41,8 +49,13 @@ private:
 
     Phase phase_ = Phase::Response;
     DisplaySide stimulusSide_ = DisplaySide::Left;  // The vertical bars' display, unused without a stimulus
+    std::optional<Choice> requiredChoice_;           // The only lever rewarded, empty if either lever is rewarded
     bool stimulusShown_ = false;
     Clock::time_point goCueAt_;
     Clock::time_point rewardAt_;
     Timer timer_;  // The response window, the retrieval window, or the error timeout
 };
+
+/// The lever the next training trial requires, from the lever presses counted since the start of the last training
+/// trial. Empty if bias correction is disabled, neither lever was pressed at least `maxPresses` times, or both were.
+std::optional<Choice> biasCorrection(const StageBiasCorrection& correction, int leftPresses, int rightPresses);

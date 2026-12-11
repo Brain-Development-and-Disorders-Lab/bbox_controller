@@ -86,7 +86,6 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
       trialType: z.enum(["training", "interval"]),
       intervals_0: z.number(),
       intervals_1: z.number(),
-      stimOn_times: z.number().nullable(),
       response_times: z.number().nullable(),
       feedbackType: z.number().nullable(),
       choice: z.number().nullable(),

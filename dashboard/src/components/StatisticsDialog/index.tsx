@@ -46,7 +46,7 @@ ChartJS.register(BarElement, CategoryScale, Legend, LinearScale, LineElement, Po
 const OVERALL_COLOR = Colors.GRAY3;
 const SIDES = { left: { label: "Left Stimulus", color: Colors.BLUE3 }, right: { label: "Right Stimulus", color: Colors.ORANGE3 } };
 
-// Rasters start this many seconds before stimulus onset
+// Rasters start this many seconds before trial onset
 const RASTER_START_S = -0.5;
 
 const PLOT_HEIGHT = "240px";
@@ -267,9 +267,9 @@ const rasterDataset = (label: string, rows: RasterRow[], color: string): ChartDa
   borderWidth: 2,
 });
 
-// Dashed line at stimulus onset, across the shown trials
+// Dashed line at trial onset, across the shown trials
 const onsetDataset = (firstTrial: number, lastTrial: number): ChartDataset<"scatter"> => ({
-  label: "Stimulus Onset",
+  label: "Trial Onset",
   data: [{ x: 0, y: firstTrial - 0.5 }, { x: 0, y: lastTrial + 0.5 }],
   showLine: true,
   borderColor: Colors.GRAY1,
@@ -283,7 +283,7 @@ const shadingLegendDataset = (label: string, color: string): ChartDataset<"scatt
 
 const rasterOptions = (firstTrial: number, lastTrial: number, maxTime: number, shadings: Shading[]): ChartOptions<"scatter"> => ({
   ...baseOptions(
-    "Time from Stimulus Onset (s)",
+    "Time from Trial Onset (s)",
     "Trial",
     { min: RASTER_START_S, max: Math.max(maxTime, 1) },
     { reverse: true, min: firstTrial - 0.5, max: Math.max(lastTrial, firstTrial) + 0.5, ...TRIAL_AXIS },

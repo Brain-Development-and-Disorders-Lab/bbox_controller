@@ -21,40 +21,63 @@ export type Option<Value> = { value: Value; label: string };
 
 export const STIMULUS_OPTIONS: Option<StageStimulus>[] = [
   { value: "none", label: "None" },
-  { value: "single_hemisphere", label: "Single hemisphere" },
-  { value: "both_hemispheres", label: "Both hemispheres" },
+  { value: "single_hemisphere", label: "Single Hemisphere" },
+  { value: "both_hemispheres", label: "Both Hemispheres" },
 ];
 
 export const RESPONSE_OPTIONS: Option<StageResponse["accept"]>[] = [
   { value: "none", label: "None" },
-  { value: "any_lever", label: "Either lever" },
-  { value: "correct_lever", label: "Correct lever" },
+  { value: "any_lever", label: "Any Lever" },
+  { value: "correct_lever", label: "Corresponding Lever" },
 ];
 
 // Labels of the stage settings, shared by the editor, the summary, and validation messages
 export const LABELS = {
   session_duration_min: "Session Duration",
-  stimulus: "Stimulus",
+  stimulus: "Stimulus Presentation",
   accept: "Correct Response",
-  response_window_ms: "Response Window",
-  response_lights: "Lights during response",
+  response_window_ms: "Response Duration",
+  response_lights: "Enable Lights",
   valve_time_ms: "Reward Valve Time",
   retrieval_ms: "Retrieval Window",
-  reward_lights: "Lights during reward",
-  keep_stimulus: "Keep stimulus on",
-  duration_ms: "Duration",
-  lever_lights: "Lever lights",
-  port_light: "Port light",
+  reward_lights: "Enable Lights",
+  keep_stimulus: "Show Stimulus",
+  bias_correction: "Enable Bias Correction",
+  bias_correction_title: "Bias Correction",
+  max_presses: "Lever Press Threshold",
+  duration_ms: "Interval Duration",
+  lever_lights: "Lever Lights",
+  port_light: "Port Light",
+};
+
+// Help messages shown on hover next to the editor's settings, keyed as in `LABELS`. An empty message shows no icon.
+export const HELP_MESSAGES = {
+  stimulus: "Specify which hemisphere the stimulus is presented to. In trials where a correct response is required, the stimulus with vertical bars corresponds to the correct response. When \"Both Hemispheres\" is enabled, a stimulus with horizontal bars is presented to the side associated with an incorrect response.",
+  accept: "Specify the condition that is accepted as a correct response. \"Corresponding Lever\" ties a correct lever press to the stimulus presentation side.",
+  response_lights: "Lights that are turned on during the \"Stimulus Onset\" and \"Stimulus Response\" stages of the trial.",
+  reward_lights: "Lights that are turned on during the \"Reward\" stage of the trial.",
+  bias_correction: "When enabled, if a single lever is pressed at least the specified number of times, the next trial's \"Correct Response\" will be set to the opposite lever, regardless of the \"Stimulus Presentation\" setting. This feature is only enabled for trials that have set the \"Correct Response\" to be \"Any Lever\".",
+  keep_stimulus: "When enabled, the stimulus will continue to be shown during the \"Reward\" stage of the trial.",
 };
 
 // The trial's phases in the order they run, numbered and titled as in the editor and the summary
+// `description` is shown under the step's heading in the editor. An empty description shows nothing.
 export const STEPS = {
-  stimulus: { number: "1", title: "Stimulus Onset" },
-  response: { number: "2", title: "Response" },
-  reward: { number: "3a", title: "Reward" },
-  error_timeout: { number: "3b", title: "Error Timeout" },
-  inter_trial_interval: { number: "4", title: "Inter-Trial Interval" },
+  stimulus: { number: "1", title: "Stimulus Onset", description: "Configure the stimuli presented at the start of a trial. A preview alongside the reward condition is shown below." },
+  response: { number: "2", title: "Stimulus Response", description: "Configure the expected trial response, durations, bias correction, and lights enabled during the response period. If \"Correct Responses\" is set to \"None\", the trial will immediately advance to the \"Reward\" stage." },
+  reward: { number: "3a", title: "Reward", description: "Configure the reward behavior within a trial, including the water delivery duration and lights enabled during the reward period." },
+  error_timeout: { number: "3b", title: "Error", description: "Optionally configure an error response that immediately started if the reward conditions are not met." },
+  inter_trial_interval: { number: "4", title: "Inter-Trial Interval", description: "Configure the duration of the inter-trial interval that runs immediately after the reward period or the error period (if enabled)." },
 };
+
+// The lever press threshold of the presets, and of a stage whose threshold was invalid when bias correction was switched off
+export const DEFAULT_MAX_PRESSES = 10;
+
+// Whether the corresponding lever can be the correct response: the stimulus marks its side, so one must be shown
+export const correctLeverApplies = (stimulus: StageStimulus): boolean => stimulus !== "none";
+
+// Whether bias correction can be enabled: only when either lever is rewarded
+export const biasCorrectionApplies = (stage: Stage): boolean => stage.response.accept === "any_lever";
 
 // Whether the stimulus can stay on through reward retrieval: it must be shown, and cleared by a lever press
 export const keepStimulusApplies = (stage: Stage): boolean => stage.response.accept !== "none" && stage.stimulus !== "none";
@@ -80,29 +103,44 @@ export const possibleStimulusTrials = (stimulus: StageStimulus): StimulusTrial[]
   ];
 };
 
-// Settings shared by the presets: no response window limit or lights, 100 ms of water with the port light on, no error
-// timeout, and a 20 s inter-trial interval
+// Settings shared by the presets: 100 ms of water with the port light on, and no error timeout
 const PRESET_BASE = {
-  response: { response_window_ms: 0, lever_lights: false, port_light: false },
-  reward: { valve_time_ms: 100, retrieval_ms: 0, keep_stimulus: false, lever_lights: false, port_light: true },
+  reward: { valve_time_ms: 100, keep_stimulus: false, lever_lights: false, port_light: true },
   error_timeout: { enabled: false, duration_ms: 5000 },
-  inter_trial_interval_ms: 20000,
 };
 
-// A preset whose response is accepted within `windowMs`, and whose reward is retrieved within `retrievalMs`
-const preset = (stimulus: StageStimulus, accept: StageResponse["accept"], windowMs = 0, retrievalMs = 0): Stage => ({
-  ...PRESET_BASE,
+// The settings that differ between presets
+type PresetOptions = {
+  stimulus: StageStimulus;
+  accept: StageResponse["accept"];
+  biasCorrection: boolean;
+  timed: boolean;
+};
+
+// Timed presets allow 2 s to respond and 2 s to retrieve the reward, followed by a 3 s inter-trial interval. Untimed
+// presets have no response or retrieval limit, and a 20 s inter-trial interval. The lever lights are on during the
+// response whenever a lever press is required.
+const preset = ({ stimulus, accept, biasCorrection, timed }: PresetOptions): Stage => ({
   stimulus,
-  response: { ...PRESET_BASE.response, accept, response_window_ms: windowMs },
-  reward: { ...PRESET_BASE.reward, retrieval_ms: retrievalMs },
+  response: {
+    lever_lights: accept !== "none",
+    port_light: false,
+    accept,
+    response_window_ms: timed ? 2000 : 0,
+    bias_correction: { enabled: biasCorrection, max_presses: DEFAULT_MAX_PRESSES },
+  },
+  reward: { ...PRESET_BASE.reward, retrieval_ms: timed ? 2000 : 0 },
+  error_timeout: { ...PRESET_BASE.error_timeout },
+  inter_trial_interval_ms: timed ? 3000 : 20000,
 });
 
 // The training stages, numbered as in the training protocol, as starting points for a new stage
 export const STAGE_PRESETS: StagePreset[] = [
-  { name: "Stage 01: Head-Fix Habituation", stage: preset("single_hemisphere", "none") },
-  { name: "Stage 02: Lever Push", stage: preset("single_hemisphere", "any_lever") },
-  { name: "Stage 03: Timed Correct Lever", stage: preset("single_hemisphere", "correct_lever", 60000, 2000) },
-  { name: "Stage 04: Full Task", stage: preset("both_hemispheres", "correct_lever", 60000, 2000) },
+  { name: "Stage 01: No Visual Cue", stage: preset({ stimulus: "none", accept: "none", biasCorrection: false, timed: false }) },
+  { name: "Stage 02: No Visual Cue, Any Lever Press", stage: preset({ stimulus: "none", accept: "any_lever", biasCorrection: true, timed: false }) },
+  { name: "Stage 03: Visual Cue, Any Lever Press", stage: preset({ stimulus: "single_hemisphere", accept: "any_lever", biasCorrection: true, timed: true }) },
+  { name: "Stage 04: Visual Cue, Correct Lever Press", stage: preset({ stimulus: "single_hemisphere", accept: "correct_lever", biasCorrection: false, timed: true }) },
+  { name: "Stage 05: Both Visual Cues, Correct Lever Press", stage: preset({ stimulus: "both_hemispheres", accept: "correct_lever", biasCorrection: false, timed: true }) },
 ];
 
 // The stage of a new protocol
@@ -121,7 +159,12 @@ const phaseOutputs = { lever_lights: z.boolean(), port_light: z.boolean() };
 
 const StageSchema = z.strictObject({
   stimulus: z.enum(["none", "single_hemisphere", "both_hemispheres"]),
-  response: z.strictObject({ accept: z.enum(["none", "any_lever", "correct_lever"]), response_window_ms: duration, ...phaseOutputs }),
+  response: z.strictObject({
+    accept: z.enum(["none", "any_lever", "correct_lever"]),
+    response_window_ms: duration,
+    ...phaseOutputs,
+    bias_correction: z.strictObject({ enabled: z.boolean(), max_presses: wholeNumber.min(1, "Must be at least 1") }),
+  }),
   reward: z.strictObject({
     valve_time_ms: wholeNumber.min(1, "Must be at least 1").max(MAX_PULSE_MS, `Must be at most ${MAX_PULSE_MS}`),
     retrieval_ms: duration,
@@ -132,7 +175,10 @@ const StageSchema = z.strictObject({
   inter_trial_interval_ms: duration,
 }).superRefine((stage, context) => {
   if (stage.response.accept === "correct_lever" && stage.stimulus === "none") {
-    context.addIssue({ code: "custom", message: "The correct lever requires a stimulus", path: ["response", "accept"] });
+    context.addIssue({ code: "custom", message: "Corresponding Lever requires a stimulus", path: ["response", "accept"] });
+  }
+  if (stage.response.bias_correction.enabled && stage.response.accept !== "any_lever") {
+    context.addIssue({ code: "custom", message: "Bias correction requires Any Lever as the correct response", path: ["response", "bias_correction", "enabled"] });
   }
   if (stage.error_timeout.enabled && stage.error_timeout.duration_ms === 0) {
     context.addIssue({ code: "custom", message: "Must be positive when the error timeout is on", path: ["error_timeout", "duration_ms"] });
@@ -190,6 +236,7 @@ const FIELD_LABELS: Record<string, string> = {
   reward: STEPS.reward.title,
   error_timeout: STEPS.error_timeout.title,
   enabled: "On",
+  bias_correction: LABELS.bias_correction_title,
   inter_trial_interval_ms: STEPS.inter_trial_interval.title,
 };
 

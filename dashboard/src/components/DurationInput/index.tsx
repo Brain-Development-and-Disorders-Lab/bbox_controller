@@ -13,7 +13,7 @@ const DurationInput = (props: DurationInputProps) => {
   return (
     <div style={{ display: "flex", flexDirection: "row", gap: "4px", alignItems: "center" }}>
       {props.unlimited && (
-        <Checkbox label={"No limit"} checked={isNoLimit} onChange={(event) => props.onChange(event.currentTarget.checked ? 0 : NaN)} />
+        <Checkbox label={"Unlimited"} checked={isNoLimit} onChange={(event) => props.onChange(event.currentTarget.checked ? 0 : NaN)} />
       )}
       <input
         type={"number"}

@@ -52,7 +52,7 @@ The session repeats the protocol's stage, each trial followed by the inter-trial
 Click *New Protocol* to create a protocol, or *Edit Protocol* to change the loaded one. Protocol checks, editor behavior, and saving are in [Protocols](../docs/protocols.md). The file format is in [shared/README.md](../shared/README.md#protocol-files). In the editor:
 
 * The trial's phases are listed in the order they run.
-* *Load Preset* fills in the stage from training stage 1 to 4, as a starting point.
+* *Presets* fills in the stage from training stage 1 to 5, as a starting point.
 * *1 Stimulus Onset* sets the stimulus: none, a single hemisphere (vertical bars on one display), or both hemispheres (vertical bars on one display, horizontal bars on the other). The vertical bars mark the correct side. It previews every possible trial with its correct response.
 * *2 Response* sets the correct response, its response window, and the lights during the response.
 * *3a Reward* sets the reward valve time, the retrieval window, the lights during the reward, and whether the stimulus stays on.
@@ -96,6 +96,7 @@ dashboard/
 ├── main.js                  Electron main process: device connections, data sync, settings, file access
 ├── preload.js               The `window.dashboardAPI` bridge between the main process and the interface
 ├── types/index.d.ts         Shared TypeScript types, including `DashboardAPI`
+├── tests/                   Tests run with `yarn test`, using Node's built-in test runner
 └── src/
     ├── App.tsx              Device list, device information, and device tabs
     ├── components/          Interface components, one folder each

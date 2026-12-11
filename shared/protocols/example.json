@@ -3,10 +3,10 @@
   "format_version": 2,
   "metadata": {
     "name": "Example Training Protocol",
-    "description": "Training stage 3: the stimulus on a random side, rewarded at the lever on the stimulus side.",
+    "description": "Training stage 4: the stimulus on a random side, rewarded at the lever on the stimulus side.",
     "author": "Henry Burgess",
     "created_at": "2026-10-19T12:00:00.000Z",
-    "modified_at": "2026-12-10T12:00:00.000Z",
+    "modified_at": "2026-12-11T12:00:00.000Z",
     "dashboard_version": "1.4.0"
   },
   "session_duration_min": 60,
@@ -14,9 +14,13 @@
     "stimulus": "single_hemisphere",
     "response": {
       "accept": "correct_lever",
-      "response_window_ms": 60000,
-      "lever_lights": false,
-      "port_light": false
+      "response_window_ms": 2000,
+      "lever_lights": true,
+      "port_light": false,
+      "bias_correction": {
+        "enabled": false,
+        "max_presses": 10
+      }
     },
     "reward": {
       "valve_time_ms": 100,
@@ -29,6 +33,6 @@
       "enabled": false,
       "duration_ms": 5000
     },
-    "inter_trial_interval_ms": 1000
+    "inter_trial_interval_ms": 3000
   }
 }

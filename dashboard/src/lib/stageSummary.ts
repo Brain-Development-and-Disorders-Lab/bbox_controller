@@ -4,10 +4,10 @@
 import { Stage } from "../../types";
 
 // Protocol labels and options
-import { keepStimulusApplies, LABELS, Option, RESPONSE_OPTIONS, STEPS, STIMULUS_OPTIONS } from "./protocol";
+import { biasCorrectionApplies, keepStimulusApplies, LABELS, Option, RESPONSE_OPTIONS, STEPS, STIMULUS_OPTIONS } from "./protocol";
 
-// e.g. `60000 ms`, or `No limit` for a limit of 0
-const formatDuration = (ms: number, unlimited = false): string => (unlimited && ms === 0 ? "No limit" : `${ms} ms`);
+// e.g. `60000 ms`, or `Unlimited` for a limit of 0
+const formatDuration = (ms: number, unlimited = false): string => (unlimited && ms === 0 ? "Unlimited" : `${ms} ms`);
 
 // The lights switched on, e.g. `Lever lights, Port light`, or `Off`
 const formatOutputs = (outputs: { lever_lights: boolean; port_light: boolean }): string => {
@@ -29,6 +29,11 @@ export const stageSummary = (stage: Stage, sessionDurationMin: number): { title:
   const responseRows: SummaryRow[] = [[LABELS.accept, optionLabel(RESPONSE_OPTIONS, response.accept)]];
   if (response.accept !== "none") {
     responseRows.push([LABELS.response_window_ms, formatDuration(response.response_window_ms, true)], [LABELS.response_lights, formatOutputs(response)]);
+  }
+  if (biasCorrectionApplies(stage)) {
+    const correction = response.bias_correction;
+    responseRows.push([LABELS.bias_correction_title, correction.enabled ? "On" : "Off"]);
+    if (correction.enabled) responseRows.push([LABELS.max_presses, `${correction.max_presses} presses`]);
   }
 
   const rewardRows: SummaryRow[] = [[LABELS.valve_time_ms, formatDuration(reward.valve_time_ms)], [LABELS.retrieval_ms, formatDuration(reward.retrieval_ms, true)]];

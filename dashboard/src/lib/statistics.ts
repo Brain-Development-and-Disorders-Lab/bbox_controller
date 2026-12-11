@@ -3,9 +3,9 @@
 // trial is correct when `feedbackType` is 1 and an error otherwise. The rasters also include the interval trial that
 // follows each training trial.
 // Trial times are seconds from session start, and `events` seconds from trial start. Reaction times and raster times
-// are seconds from stimulus onset (`stimOn_times`).
+// are seconds from trial onset (`intervals_0`), which every trial has whatever the stage's settings.
 
-import { TrialRecord, TrialRow } from "../../types";
+import type { TrialRecord, TrialRow } from "../../types";
 
 type StimSide = TrialRow["stimSide"];
 
@@ -23,10 +23,10 @@ export type BySide<Value> = { overall: Value; left: Value; right: Value };
 const bySide = <Value>(compute: (side?: StimSide) => Value): BySide<Value> =>
   ({ overall: compute(), left: compute("left"), right: compute("right") });
 
-// One raster row: event times in seconds from stimulus onset, `trial` counting training trials from 1
+// One raster row: event times in seconds from the training trial's onset, `trial` counting training trials from 1
 export type RasterRow = { trial: number; times: number[] };
 
-// A span of time in a raster row, in seconds from the training trial's stimulus onset
+// A span of time in a raster row, in seconds from the training trial's onset
 export type RasterBand = { trial: number; start: number; end: number };
 
 // Training trials sorted by trial number
@@ -35,9 +35,9 @@ export const trainingTrials = (records: TrialRecord[]): TrialRecord[] =>
 
 const isCorrect = (trial: TrialRow) => trial.feedbackType === 1;
 
-// Seconds from stimulus onset to the response, `null` without both
+// Seconds from trial onset to the response, `null` without a response
 const reactionTime = (trial: TrialRow): number | null =>
-  trial.response_times !== null && trial.stimOn_times !== null ? trial.response_times - trial.stimOn_times : null;
+  trial.response_times !== null ? trial.response_times - trial.intervals_0 : null;
 
 // Accuracy over the latest `size` training trials up to and including each one, fewer at the start of the session
 export const rollingAccuracy = (trials: TrialRecord[], size: number): TrialPoint[] =>
@@ -144,38 +144,30 @@ export const totalRewardValveTime = (records: TrialRecord[]): number =>
 
 // ----- Rasters -----
 
-// Times of the named event in each training trial and its interval. A trial without stimulus onset has an empty row.
+// Times of the named event in each training trial and its interval
 export const rasterRows = (trials: RasterTrial[], event: string): RasterRow[] =>
   trials.map(({ number, training, interval }) => {
-    const onset = training.trial.stimOn_times;
-    if (onset === null) return { trial: number, times: [] };
+    const onset = training.trial.intervals_0;
     const times = [training, ...(interval ? [interval] : [])].flatMap(({ trial, events }) =>
       (events[event] ?? []).map((time) => trial.intervals_0 + time - onset));
     return { trial: number, times };
   });
 
-// Each entry into the training trial's `reward_retrieval` state, in rows with a stimulus onset. The state runs from
-// water delivery until the next state is entered, or until the trial ends. A trial ends after the first lick or the
-// retrieval limit, once the water valve has closed.
+// Each entry into the training trial's `reward_retrieval` state. The state runs from water delivery until the next
+// state is entered, or until the trial ends. A trial ends after the first lick or the retrieval limit, once the water
+// valve has closed. States are already seconds from trial onset.
 export const rewardRetrievalBands = (trials: RasterTrial[]): RasterBand[] =>
-  trials.flatMap(({ number, training }) => {
-    const onset = training.trial.stimOn_times;
-    if (onset === null) return [];
-    const start = training.trial.intervals_0 - onset;
-    return (training.states.reward_retrieval ?? []).map(([from, to]) => ({ trial: number, start: start + from, end: start + to }));
-  });
+  trials.flatMap(({ number, training }) =>
+    (training.states.reward_retrieval ?? []).map(([start, end]) => ({ trial: number, start, end })));
 
-// The interval of each row that has one and a stimulus onset
+// The interval of each row that has one
 export const intervalBands = (trials: RasterTrial[]): RasterBand[] =>
   trials.flatMap(({ number, training, interval }) => {
-    const onset = training.trial.stimOn_times;
-    if (onset === null || interval === null) return [];
+    if (interval === null) return [];
+    const onset = training.trial.intervals_0;
     return [{ trial: number, start: interval.trial.intervals_0 - onset, end: interval.trial.intervals_1 - onset }];
   });
 
-// The latest end of a training trial or its interval, in seconds from its stimulus onset. 0 if no trial had a stimulus.
+// The latest end of a training trial or its interval, in seconds from the training trial's onset. 0 without trials.
 export const longestTrial = (trials: RasterTrial[]): number =>
-  Math.max(0, ...trials.flatMap(({ training, interval }) => {
-    const onset = training.trial.stimOn_times;
-    return onset === null ? [] : [(interval ?? training).trial.intervals_1 - onset];
-  }));
+  Math.max(0, ...trials.map(({ training, interval }) => (interval ?? training).trial.intervals_1 - training.trial.intervals_0));

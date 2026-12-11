@@ -33,9 +33,9 @@ const StimulusPreview = (props: StimulusPreviewProps) => {
 
   // The response rewarded in a trial
   const outcome = (trial?: StimulusTrial): string => {
-    if (props.accept === "none") return "Reward at onset";
-    if (props.accept === "any_lever" || !trial) return "Either lever correct";
-    return `${_.capitalize(trial.side)} lever correct`;
+    if (props.accept === "none") return "Reward";
+    if (props.accept === "any_lever" || !trial) return "Any Lever Correct";
+    return `${_.capitalize(trial.side)} Lever Correct`;
   };
 
   const card = (key: string, left: DisplayPattern, right: DisplayPattern, trial?: StimulusTrial) => (

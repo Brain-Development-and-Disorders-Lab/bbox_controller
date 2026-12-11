@@ -114,7 +114,6 @@ export type TrialRow = {
   trialType: TrialType;
   intervals_0: number;
   intervals_1: number;
-  stimOn_times: number | null;
   response_times: number | null;
   // 1 for reward, -1 for error, `null` when no feedback was given
   feedbackType: number | null;
@@ -169,14 +168,23 @@ export type PhaseOutputs = {
   port_light: boolean;
 };
 
+// Bias correction, for `any_lever` only. When one lever is pressed at least `max_presses` times from the start of a
+// training trial to the end of its interval, and the other lever is not, the next training trial rewards only the
+// opposite lever. Only that one trial is corrected.
+export type StageBiasCorrection = {
+  enabled: boolean;
+  max_presses: number;
+};
+
 // The response that earns the reward. With `none`, the reward is delivered at onset, there is no response phase, and the
-// window and lights are unused. A `response_window_ms` of 0 is no limit.
+// window and lights are unused. A `response_window_ms` of 0 is unlimited.
 export type StageResponse = PhaseOutputs & {
   accept: "none" | "any_lever" | "correct_lever";
   response_window_ms: number;
+  bias_correction: StageBiasCorrection;
 };
 
-// A `retrieval_ms` of 0 is no limit. With `keep_stimulus`, the stimulus stays on until reward retrieval ends.
+// A `retrieval_ms` of 0 is unlimited. With `keep_stimulus`, the stimulus stays on until reward retrieval ends.
 export type StageReward = PhaseOutputs & {
   valve_time_ms: number;
   retrieval_ms: number;
@@ -303,6 +311,11 @@ export type LabeledRowProps = {
   children: ReactNode;
 };
 
+// An info icon with a help message shown on hover, hidden while the message is empty
+export type InfoTipProps = {
+  message: string;
+};
+
 // Cancel and confirm buttons for a dialog footer. While `isBusy`, cancel is disabled and confirm shows a spinner.
 export type DialogActionsProps = {
   confirmText: string;
@@ -339,7 +352,7 @@ export type StageSummaryProps = {
   sessionDurationMin: number;
 };
 
-// A whole-millisecond or minute input. Empty is `NaN`, which validation reports. With `unlimited`, a *No limit* checkbox
+// A whole-millisecond or minute input. Empty is `NaN`, which validation reports. With `unlimited`, an *Unlimited* checkbox
 // sets the value to 0.
 export type DurationInputProps = {
   value: number;

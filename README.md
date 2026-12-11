@@ -14,11 +14,11 @@ Version 1.4.0. Limitations are listed in [docs/system-architecture.md](docs/syst
 
 * **Sessions:** start and stop sessions for a subject from the dashboard, with live trial counts, presses, nose pokes, rewards, and timers.
 * **Statistics:** a live dialog with eight plots of accuracy, reaction time, trial outcomes, trial rate and rewards, licks, and lever presses.
-* **Protocols:** create, edit, check, and load protocol files, each a timeline of training stages and intervals with timing parameters.
+* **Protocols:** create, edit, check, and load protocol files, each defining one stage (stimulus, correct response, reward, error timeout, and timing) run on repeat, built from presets of the four training stages.
 * **Hardware tests:** test the water valve, lever lights, nose light, displays, levers, and nose poke from the dashboard.
 * **Monitoring:** live input and output state and the device's log for each connected device.
 * **Data:** each session is recorded on the device in the International Brain Laboratory (IBL) folder layout and trials table format, and copied to the dashboard computer with *Sync Data*.
-* **Simulation:** on macOS the device runs with the keyboard in place of the box's inputs, so the software can be used without a behavior box.
+* **Simulation:** on macOS the device runs with the keyboard in place of the box's inputs. The software can be used without a behavior box.
 
 ## Getting Started
 
@@ -34,7 +34,7 @@ Ready-to-use builds are attached to each [release](https://github.com/Brain-Deve
 
 | Download | Platform |
 | --- | --- |
-| `bbox-dashboard-<version>-mac-arm64.dmg` | Dashboard on Macs with Apple silicon (M1 or later) |
+| `bbox-dashboard-<version>-mac-arm64.dmg` | Dashboard on Macs with Apple silicon |
 | `bbox-dashboard-<version>-mac-x64.dmg` | Dashboard on Macs with Intel processors |
 | `bbox-dashboard-<version>-win-x64.exe` | Dashboard on Windows |
 | `bbox-device-<version>-pi-arm64.tar.gz` | Device on a behavior box's Raspberry Pi 5, running 64-bit Raspberry Pi OS Trixie |

@@ -15,7 +15,7 @@
 | [Building and Releasing](building-and-releasing.md) | Platforms, building the device and dashboard, versions, checks, releases |
 | [device/README.md](../device/README.md#source-layout) | Device source layout and extension points |
 | [dashboard/README.md](../dashboard/README.md#source-layout) | Dashboard source layout and extension points |
-| [Trials](../device/src/session/trials/README.md) | Adding training stages and trial types |
+| [Trials](../device/src/session/trials/README.md) | Adding stage settings and trial types |
 
 ## Reference
 

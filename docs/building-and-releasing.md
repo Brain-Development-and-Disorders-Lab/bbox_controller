@@ -149,12 +149,14 @@ Run from `device/`.
 | `make mac` | Builds `dist/mac/behavior_box_device`, simulation mode |
 | `make pi` | Builds `dist/pi/behavior_box_device`, for the Raspberry Pi 5. Run on the Pi. |
 | `make pi-trixie`, `make pi-bookworm` | Build in Docker, see [Building for the Pi in Docker](#building-for-the-pi-in-docker) |
-| `make test` | Builds `dist/test/run_tests` and runs it. Needs only a C++17 compiler. |
+| `make test` | Builds `dist/test/run_tests` and runs it. Needs a C++17 compiler and SDL3, not libgpiod. |
 | `make clean` | Deletes `dist/` |
 
 * Every `.cpp` file under `src/` and IXWebSocket's sources are compiled with `g++ -std=c++17 -O2 -pthread`. First-party sources also get `-Wall -Wextra`. New source files do not need adding to the makefile.
 * Add `-j<N>` to build `N` files at once, for example `make -j8 mac`. For the Docker targets, set `JOBS` instead, for example `make pi-trixie JOBS=8`.
-* `make test` compiles every `.cpp` file in `tests/` with the `src/` files listed in `TEST_SRCS`. Only sources that need neither SDL nor libgpiod can be tested. `Gpio` is tested through a fake backend in `tests/test_gpio.h`. Arguments after the executable select tests, for example `dist/test/run_tests --test-case="Gpio*"`.
+* `make test` compiles every `.cpp` file under `tests/` with the `src/` files listed in `TEST_SRCS`, linking SDL3 but not libgpiod. Arguments after the executable select tests, for example `dist/test/run_tests --test-case="*pulse*"`.
+* The tests are deterministic. The test build links `tests/support/manual_time.cpp` in place of `src/timing.cpp`. With a `ManualTime` in scope, `Clock::now()` is stopped and moves only when the test advances it, and tests assert exact times. `Gpio`'s pulse thread is the only other thread. Tests wait for its observable state, such as `pulsing()`, never for a fixed time.
+* `tests/support/session_harness.h` runs whole sessions with a fake GPIO backend (`tests/support/fake_gpio.h`), a `DisplayManager` with no display open, and a temporary data root. It runs 1 ms frames like the main loop, and fixes the seed so the stimulus sides repeat. The stage's trial rules are tested this way in `tests/test_stage_trial.cpp`.
 * `assets/` is copied next to the executable. The device must be run from a folder containing `assets/`.
 * `BUNDLE_LOCAL_LIBS=1`, set by `make pi-bookworm`, copies the executable's libraries from `/usr/local/lib` into `lib/` next to it, and sets its rpath to `$ORIGIN/lib`.
 * `make pi` defines `TARGET_PI`, which selects `PiGpioBackend` and fullscreen displays, and links libgpiod's C++ bindings. `src/hardware/gpio_backend_pi.cpp` is listed in `PI_ONLY_SRCS` and left out of the macOS build.

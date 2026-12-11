@@ -94,7 +94,7 @@ Do this after installing a box, after any wiring change, and after updating the 
 2. Click *Choose a protocol file...*, select a protocol, check it, and click *Confirm*. Protocols are created with *New Protocol* (see [Protocols](../dashboard/README.md#protocols)).
 3. Click *Start Session*. The tab icon pulses green, and *Session Statistics* updates as trials run.
 4. Click *Statistics* to view the session's plots.
-5. The session ends when the protocol's timeline finishes, the session duration passes, or *Stop Session* is clicked.
+5. The session ends when the session duration passes or *Stop Session* is clicked.
 
 The session is saved on the Pi one trial at a time. If the dashboard disconnects, the session continues. Reconnect to see its progress.
 

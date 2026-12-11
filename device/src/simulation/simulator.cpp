@@ -14,7 +14,8 @@ void Simulator::handleKey(const SDL_KeyboardEvent& event) {
     }
     const bool down = event.type == SDL_EVENT_KEY_DOWN;
     for (const Control& control : kControls) {
-        if (control.key != event.scancode) {
+        // Controls without a key, such as the water valve, are display only
+        if (control.key == SDL_SCANCODE_UNKNOWN || control.key != event.scancode) {
             continue;
         }
         if (const auto* input = std::get_if<Input>(&control.channel)) {

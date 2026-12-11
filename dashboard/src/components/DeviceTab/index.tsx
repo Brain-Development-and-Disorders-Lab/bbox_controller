@@ -6,6 +6,8 @@ import { Button, Card, Colors, Tag } from "@blueprintjs/core";
 
 // Custom components
 import DisplaySettingsDialog from "../DisplaySettingsDialog";
+import DurationInput from "../DurationInput";
+import LabeledRow from "../LabeledRow";
 import StatusIndicator from "../StatusIndicator";
 import ProtocolEditDialog from "../ProtocolEditDialog";
 import ProtocolLoadDialog from "../ProtocolLoadDialog";
@@ -21,21 +23,15 @@ import {
   LoadedProtocol,
   PendingProtocolFile,
   StatusIndicatorProps,
+  TestCommand,
   TrialRecord,
 } from "../../../types";
 
 // Protocol format
-import { fileNameFromPath, parseProtocol, timelineItemLabel } from "../../lib/protocol";
+import { fileNameFromPath, MAX_PULSE_MS, parseProtocol } from "../../lib/protocol";
 
 // Display settings
 import { displaySettingsErrors } from "../../lib/display";
-
-// Utility libraries
-import consola from "consola";
-import _ from "lodash";
-
-// Valid commands
-import { TEST_COMMANDS } from "../../../../shared/commands.json";
 
 // Oldest console lines are dropped past this limit
 const MAX_CONSOLE_LINES = 1000;
@@ -52,7 +48,7 @@ const INPUT_CHANNELS: { channel: InputChannel; label: string }[] = [
 ];
 
 // Rows of the "Test Status" card. Output tests run for a duration, input tests wait for a trigger.
-const TESTS: { command: string; label: string; hasDuration: boolean }[] = [
+const TESTS: { command: TestCommand; label: string; hasDuration: boolean }[] = [
   { command: "test_water_delivery", label: "Test Water Delivery", hasDuration: true },
   { command: "test_input_levers", label: "Test Levers", hasDuration: false },
   { command: "test_led_levers", label: "Test Lever Lights", hasDuration: true },
@@ -61,6 +57,9 @@ const TESTS: { command: string; label: string; hasDuration: boolean }[] = [
   { command: "test_displays", label: "Test Displays", hasDuration: true },
 ];
 const DEFAULT_TEST_DURATION_MS = 1000;
+
+// The range the device accepts for an output or display test
+const isValidTestDuration = (milliseconds: number) => Number.isInteger(milliseconds) && milliseconds >= 1 && milliseconds <= MAX_PULSE_MS;
 
 // How often the session and trial timers redraw while running
 const TIMER_INTERVAL_MS = 250;
@@ -98,7 +97,7 @@ const formatLog = (log: DeviceLog): Omit<ConsoleLine, "id"> => {
 };
 
 // Duration as `HH:MM:SS`
-const formatDuration = (milliseconds: number) => {
+const formatClock = (milliseconds: number) => {
   const seconds = Math.floor(milliseconds / 1000);
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
 };
@@ -106,8 +105,7 @@ const formatDuration = (milliseconds: number) => {
 // Console line marking a connection change
 const formatEvent = (event: string): Omit<ConsoleLine, "id"> => ({ header: "", message: `----- ${event} at ${formatTime(Date.now())} -----`, color: Colors.WHITE });
 
-const DeviceTab = (props: DeviceTabProps) => {
-  const { device } = props;
+const DeviceTab = ({ device, onDisplaySettingsSave }: DeviceTabProps) => {
 
   // ----- Display settings -----
 
@@ -206,29 +204,23 @@ const DeviceTab = (props: DeviceTabProps) => {
 
   const sinceUpdate = sessionState && isSessionRunning ? Math.max(0, now - sessionState.received_at) : 0;
   const sessionElapsed = sessionState ? sessionState.session_elapsed_ms + sinceUpdate : 0;
-  const trialElapsed = sessionState?.trial ? sessionState.trial.elapsed_ms + sinceUpdate : 0;
-
-  // Named from the loaded timeline, falling back to the ID the device reported
   const activeTrial = sessionState?.trial;
-  const activeTrialItem = activeTrial ? loadedProtocol?.protocol.timeline.items.find((item) => item.id === activeTrial.item_id) : undefined;
-  const activeTrialLabel = activeTrial ? (activeTrialItem ? timelineItemLabel(activeTrialItem) : activeTrial.item_id) : "None";
+  const trialElapsed = activeTrial ? activeTrial.elapsed_ms + sinceUpdate : 0;
+  const activeTrialLabel = activeTrial ? (activeTrial.trial_type === "training" ? "Training" : "Inter-Trial Interval") : "None";
 
   // Folder on the device holding the session's data, relative to its data root
-  const sessionPath = sessionState?.session_path || "None";
+  const sessionPathLabel = sessionState?.session_path || "None";
 
   const sessionRecords = useMemo(() => Object.values(sessionTrials.records), [sessionTrials.records]);
 
   // Output test durations, keyed by command
-  const [testDurations, setTestDurations] = useState<Record<string, number>>({});
-  const testDuration = (command: string) => testDurations[command] ?? DEFAULT_TEST_DURATION_MS;
+  const [testDurations, setTestDurations] = useState<Partial<Record<TestCommand, number>>>({});
+  const testDuration = (command: TestCommand) => testDurations[command] ?? DEFAULT_TEST_DURATION_MS;
 
-  const sendTestCommand = (command: string, parameter: number) => {
-    if (TEST_COMMANDS.includes(command)) {
-      const display = command === "test_displays" ? { display_settings: displaySettings } : {};
-      window.dashboardAPI.deviceCommand(device, { command, parameter, ...display });
-    } else {
-      consola.error("Unknown test command:", command);
-    }
+  // Input tests ignore the parameter
+  const sendTestCommand = (command: TestCommand, parameter: number) => {
+    const display = command === "test_displays" ? { display_settings: displaySettings } : {};
+    window.dashboardAPI.deviceCommand(device, { command, parameter, ...display });
   };
 
   // ----- Console -----
@@ -284,14 +276,14 @@ const DeviceTab = (props: DeviceTabProps) => {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "8px", flex: 1, minHeight: 0 }}>
-      <p style={{ marginBottom: "0px" }}>Session Management</p>
+      <p>Session Management</p>
       <Card style={{ display: "flex", flexDirection: "column", gap:"8px", padding: "8px" }}>
         <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-          <p style={{ marginBottom: "0px" }}>Subject:</p>
+          <p>Subject:</p>
           <input type={"text"} placeholder={"Enter subject"} style={{ minWidth: "320px" }} value={subject} disabled={isSessionRunning} onChange={(event) => setSubject(event.target.value)} />
         </div>
         <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-          <p style={{ marginBottom: "0px" }}>Protocol:</p>
+          <p>Protocol:</p>
           {loadedProtocol ? (
             <Tag icon={"document"} size={"large"} minimal onRemove={isSessionRunning ? undefined : () => setLoadedProtocol(undefined)} title={loadedProtocol.filePath}>
               {fileNameFromPath(loadedProtocol.filePath)}
@@ -301,24 +293,24 @@ const DeviceTab = (props: DeviceTabProps) => {
           )}
         </div>
         <div style={{ display: "flex", flexDirection: "row", gap: "8px" }}>
-          <Button text={"New Protocol"} icon={"add"} size={"small"} disabled={!_.isUndefined(loadedProtocol)} onClick={() => setProtocolDialog({ isOpen: true, isEditing: false })} />
-          <Button text={"Edit Protocol"} icon={"edit"} size={"small"} disabled={_.isUndefined(loadedProtocol) || isSessionRunning} onClick={() => setProtocolDialog({ isOpen: true, isEditing: true })} />
+          <Button text={"New Protocol"} icon={"add"} size={"small"} disabled={loadedProtocol !== undefined} onClick={() => setProtocolDialog({ isOpen: true, isEditing: false })} />
+          <Button text={"Edit Protocol"} icon={"edit"} size={"small"} disabled={loadedProtocol === undefined || isSessionRunning} onClick={() => setProtocolDialog({ isOpen: true, isEditing: true })} />
           <Button text={"Display Settings"} icon={"presentation"} size={"small"} onClick={() => setIsDisplaySettingsOpen(true)} />
-          <Button text={"Start Session"} icon={"play"} intent={"success"} size={"small"} disabled={device.status !== "connected" || _.isUndefined(loadedProtocol) || subject.trim() === "" || !isDisplaySettingsValid || isSessionRunning} onClick={startSession} />
+          <Button text={"Start Session"} icon={"play"} intent={"success"} size={"small"} disabled={device.status !== "connected" || loadedProtocol === undefined || subject.trim() === "" || !isDisplaySettingsValid || isSessionRunning} onClick={startSession} />
           <Button text={"Stop Session"} icon={"stop"} intent={"danger"} size={"small"} disabled={device.status !== "connected" || !isSessionRunning} onClick={stopSession} />
         </div>
-        {!isDisplaySettingsValid && <p style={{ marginBottom: "0px", fontSize: "12px", color: "red" }}>The display settings are invalid. Open <b>Display Settings</b> to correct them.</p>}
+        {!isDisplaySettingsValid && <p style={{ fontSize: "12px", color: "red" }}>The display settings are invalid. Open <b>Display Settings</b> to correct them.</p>}
       </Card>
 
       {/* Status Group */}
       <div style={{ display: "flex", flexDirection: "row", gap: "8px" }}>
         {/* Input Status */}
         <div style={{ display: "flex", flexDirection: "column", gap: "8px", width: "20%" }}>
-          <p style={{ marginBottom: "0px" }}>Input Status</p>
+          <p>Input Status</p>
           <Card style={{ display: "flex", flexDirection: "column", gap:"8px", padding: "8px" }}>
             {INPUT_CHANNELS.map(({ channel, label }) => (
               <div key={channel} style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-                <p style={{ marginBottom: "0px" }}>{label}</p>
+                <p>{label}</p>
                 <StatusIndicator status={inputState[channel] ? "good" : "bad"} />
               </div>
             ))}
@@ -327,22 +319,16 @@ const DeviceTab = (props: DeviceTabProps) => {
 
         {/* Test Status */}
         <div style={{ display: "flex", flexDirection: "column", gap: "8px", width: "40%" }}>
-          <p style={{ marginBottom: "0px" }}>Test Status</p>
+          <p>Test Status</p>
           <Card style={{ display: "flex", flexDirection: "column", gap:"8px", padding: "8px" }}>
             {TESTS.map(({ command, label, hasDuration }) => (
               <div key={command} style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-                <p style={{ marginBottom: "0px" }}>{label}</p>
+                <p>{label}</p>
                 <div style={{ display: "flex", flexDirection: "row", gap: "4px", flexWrap: "wrap", alignItems: "center" }}>
-                  {hasDuration && (
-                    <>
-                      <input type={"number"} style={{ width: "60px" }} value={Number.isNaN(testDuration(command)) ? "" : testDuration(command)} onChange={(event) => setTestDurations((current) => ({ ...current, [command]: parseInt(event.target.value) }))} />
-                      <p style={{ marginBottom: "0px" }}>ms</p>
-                      <div style={{ width: "2px" }} />
-                    </>
-                  )}
+                  {hasDuration && <DurationInput value={testDuration(command)} unit={"ms"} onChange={(value) => setTestDurations((current) => ({ ...current, [command]: value }))} />}
                   <StatusIndicator status={testIndicatorStatus(testStates[command])} />
                   <div style={{ width: "2px" }} />
-                  <Button text={"Test"} size={"small"} disabled={device.status !== "connected" || testStates[command] === "running" || (command === "test_displays" && !isDisplaySettingsValid)} onClick={() => sendTestCommand(command, hasDuration ? testDuration(command) : 0)} />
+                  <Button text={"Test"} size={"small"} disabled={device.status !== "connected" || testStates[command] === "running" || (hasDuration && !isValidTestDuration(testDuration(command))) || (command === "test_displays" && !isDisplaySettingsValid)} onClick={() => sendTestCommand(command, hasDuration ? testDuration(command) : 0)} />
                 </div>
               </div>
             ))}
@@ -351,28 +337,19 @@ const DeviceTab = (props: DeviceTabProps) => {
 
         {/* Session Statistics */}
         <div style={{ display: "flex", flexDirection: "column", gap: "8px", width: "40%" }}>
-          <p style={{ marginBottom: "0px" }}>Session Statistics</p>
+          <p>Session Statistics</p>
           <Card style={{ display: "flex", flexDirection: "column", gap:"8px", padding: "8px" }}>
-            <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-              <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Trials</p>
-              <p style={{ marginBottom: "0px", fontWeight: "bold" }}>{sessionState?.statistics.n_trials ?? 0}</p>
-            </div>
-            <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-              <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Trial Time</p>
-              <p style={{ marginBottom: "0px", fontWeight: "bold", color: Colors.BLUE3 }}>{formatDuration(trialElapsed)}</p>
-            </div>
-            <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-              <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Active Trial</p>
-              <p style={{ marginBottom: "0px", fontWeight: "bold" }}>{activeTrialLabel}</p>
-            </div>
-            <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-              <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Session Time</p>
-              <p style={{ marginBottom: "0px", fontWeight: "bold", color: Colors.BLUE3 }}>{formatDuration(sessionElapsed)}</p>
-            </div>
-            <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-              <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Session</p>
-              <p style={{ marginBottom: "0px", fontWeight: "bold" }}>{sessionPath}</p>
-            </div>
+            {[
+              { label: "Trials", value: sessionState?.statistics.n_trials ?? 0 },
+              { label: "Trial Time", value: formatClock(trialElapsed), color: Colors.BLUE3 },
+              { label: "Active Trial", value: activeTrialLabel },
+              { label: "Session Time", value: formatClock(sessionElapsed), color: Colors.BLUE3 },
+              { label: "Session", value: sessionPathLabel },
+            ].map(({ label, value, color }) => (
+              <LabeledRow key={label} label={label} spread>
+                <p style={{ fontWeight: "bold", color }}>{value}</p>
+              </LabeledRow>
+            ))}
           </Card>
           <Button text={"Statistics"} icon={"timeline-line-chart"} intent={"primary"} disabled={sessionTrials.sessionPath === ""} onClick={() => setIsStatisticsOpen(true)} />
         </div>
@@ -380,7 +357,7 @@ const DeviceTab = (props: DeviceTabProps) => {
 
       {/* Console */}
       <div style={{ display: "flex", flexDirection: "column", gap: "8px", width: "100%", flex: 1, minHeight: 0 }}>
-        <p style={{ marginBottom: "0px" }}>Console</p>
+        <p>Console</p>
         <div ref={consoleRef} onScroll={onConsoleScroll} style={{ backgroundColor: "black", color: Colors.WHITE, fontFamily: "monospace", fontSize: "10px", flex: 1, minHeight: "240px", width: "100%", padding: "6px 10px", borderRadius: "2px", overflowY: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
           {consoleLines.length === 0 && <span style={{ color: Colors.GRAY3 }}>Connect to the device to view logs</span>}
           {consoleLines.map(({ id, header, message, color }) => (
@@ -403,7 +380,7 @@ const DeviceTab = (props: DeviceTabProps) => {
         settings={displaySettings}
         isLocked={isSessionRunning}
         onClose={() => setIsDisplaySettingsOpen(false)}
-        onSave={props.onDisplaySettingsSave}
+        onSave={onDisplaySettingsSave}
       />
       {isStatisticsOpen && (
         <StatisticsDialog records={sessionRecords} sessionPath={sessionTrials.sessionPath} isSessionRunning={isSessionRunning} onClose={() => setIsStatisticsOpen(false)} />

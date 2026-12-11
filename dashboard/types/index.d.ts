@@ -1,4 +1,5 @@
 import { IconName } from "@blueprintjs/core";
+import { ReactNode } from "react";
 
 // ----- Devices -----
 
@@ -15,16 +16,19 @@ export type Device = {
   displaySettings: DisplaySettings;
 };
 
+// One display's position relative to the subject's eye and the grating's size
+export type EyeDisplay = { eye_distance_cm: number; radius_deg: number };
+
 // Grating display settings, fixed for a session. Keys are snake_case to match the device. See `src/lib/display.ts`.
 export type DisplaySettings = {
-  left: { eye_distance_cm: number; radius_deg: number };
-  right: { eye_distance_cm: number; radius_deg: number };
+  left: EyeDisplay;
+  right: EyeDisplay;
   brightness_percent: number;
   border_width_deg: number;
   border_color: "black" | "white";
 };
 
-// Sent by the device when the dashboard connects
+// Sent by the device to every connected dashboard when its connection count changes
 export type DeviceInfo = {
   version: string;
   simulated: boolean;
@@ -34,6 +38,9 @@ export type DeviceInfo = {
   // Free space at connection time, -1 if unknown
   storage_free_bytes: number;
 };
+
+// The fields edited in the device dialog
+export type DeviceEdit = Pick<Device, "id" | "name" | "network">;
 
 // Persisted subset of `Device`. `fromStoredDevice()` in `App.tsx` uses the default display settings when they are absent.
 export type StoredDevice = Pick<Device, "id" | "name" | "network"> & Partial<Pick<Device, "displaySettings">>;
@@ -77,20 +84,14 @@ export type InputChannel =
   | "nose_light"
   | "water_valve";
 
+// Channels the device does not report are absent
 export type DeviceInputState = {
   id: Device["id"];
-  state: Record<InputChannel, boolean>;
+  state: Partial<Record<InputChannel, boolean>>;
 };
 
-// Running totals for the active session
-export type SessionStatistics = {
-  n_trials: number;
-  n_correct_trials: number;
-  n_nose_pokes: number;
-  n_left_lever_presses: number;
-  n_right_lever_presses: number;
-  n_rewards: number;
-};
+// A training trial runs the protocol's stage, an interval trial the inter-trial interval
+export type TrialType = "training" | "interval";
 
 // Elapsed times are measured at send time on the device. `received_at` is the arrival time in milliseconds since the epoch.
 export type DeviceSessionState = {
@@ -102,23 +103,23 @@ export type DeviceSessionState = {
   // Relative to the device data root, e.g. `Subjects/M001/2026-10-20/001`. Empty before the first session.
   session_path: string;
   session_elapsed_ms: number;
-  trial: { trial_num: number; item_id: TimelineItem["id"]; elapsed_ms: number } | null;
-  statistics: SessionStatistics;
+  trial: { trial_type: TrialType; elapsed_ms: number } | null;
+  // Completed training trials. The device also sends totals for its task settings file, which the dashboard does not use.
+  statistics: { n_trials: number };
 };
 
 // The trials table columns used by the statistics plots. Times are seconds from session start, `null` if not recorded.
 export type TrialRow = {
   trialNum: number;
-  trialType: "training" | "interval";
+  trialType: TrialType;
   intervals_0: number;
   intervals_1: number;
-  stimOn_times: number | null;
   response_times: number | null;
   // 1 for reward, -1 for error, `null` when no feedback was given
   feedbackType: number | null;
   // -1 for left, 1 for right, 0 for no-go, `null` when the trial has no choice
   choice: number | null;
-  cueSide: "left" | "right" | null;
+  stimSide: "left" | "right" | null;
   // Seconds the water valve was opened for rewards in the trial, 0 if none
   rewardValveTime: number;
   // The session ended before the trial completed
@@ -140,10 +141,13 @@ export type PlotSaveResult =
   | { status: "canceled" }
   | { status: "error"; message: string };
 
-// Commands sent to the device, documented in `shared/README.md`. Device messages are validated in `main.js`.
+// Hardware tests, as named in `shared/commands.json`
+export type TestCommand = "test_water_delivery" | "test_input_levers" | "test_input_ir" | "test_led_port" | "test_displays" | "test_led_levers";
+
+// Commands sent to the device, documented in `shared/README.md`. The device validates each command.
 export type DeviceCommand =
-  // Hardware tests, named in `shared/commands.json`. Only `test_displays` has display settings.
-  | { command: string; parameter: number; display_settings?: DisplaySettings }
+  // Only `test_displays` has display settings
+  | { command: TestCommand; parameter: number; display_settings?: DisplaySettings }
   | { command: "session_start"; subject: string; protocol: Protocol; display_settings: DisplaySettings }
   | { command: "session_stop" };
 
@@ -154,57 +158,63 @@ export type DataSyncResult =
 
 // ----- Protocols -----
 
-// Timeline item parameters. A `reaction_window_ms` or `reward_retrieval_ms` of 0 is no limit. `inter_trial_interval_ms` applies to interval items, the others to training items.
-export type TrialParameters = {
-  reaction_window_ms: number;
-  reward_retrieval_ms: number;
+// What is shown at stimulus onset. The vertical bars are shown on a random display and mark the correct lever's side.
+// `single_hemisphere` leaves the other display blank. `both_hemispheres` shows horizontal bars on the other display.
+export type StageStimulus = "none" | "single_hemisphere" | "both_hemispheres";
+
+// Outputs switched on for the length of a phase
+export type PhaseOutputs = {
+  lever_lights: boolean;
+  port_light: boolean;
+};
+
+// Bias correction, for `any_lever` only. When one lever is pressed at least `max_presses` times from the start of a
+// training trial to the end of its interval, and the other lever is not, the next training trial rewards only the
+// opposite lever. Only that one trial is corrected.
+export type StageBiasCorrection = {
+  enabled: boolean;
+  max_presses: number;
+};
+
+// The response that earns the reward. With `none`, the reward is delivered at onset, there is no response phase, and the
+// window and lights are unused. A `response_window_ms` of 0 is unlimited.
+export type StageResponse = PhaseOutputs & {
+  accept: "none" | "any_lever" | "correct_lever";
+  response_window_ms: number;
+  bias_correction: StageBiasCorrection;
+};
+
+// A `retrieval_ms` of 0 is unlimited. With `keep_stimulus`, the stimulus stays on until reward retrieval ends.
+export type StageReward = PhaseOutputs & {
+  valve_time_ms: number;
+  retrieval_ms: number;
+  keep_stimulus: boolean;
+};
+
+// A timeout after an error, with all outputs off and the displays blank
+export type StageErrorTimeout = {
+  enabled: boolean;
+  duration_ms: number;
+};
+
+// The trial run on repeat, each followed by the inter-trial interval
+export type Stage = {
+  stimulus: StageStimulus;
+  response: StageResponse;
+  reward: StageReward;
+  error_timeout: StageErrorTimeout;
   inter_trial_interval_ms: number;
-  water_reward_ms: number;
 };
 
-// Protocol defaults for every parameter, plus the session duration
-export type ProtocolParameters = TrialParameters & {
-  session_duration_min: number;
-};
-
-// Display information for a parameter. 0 is no limit for an `unlimited` parameter.
-export type ParameterInfo = {
-  label: string;
-  unit: "ms" | "min";
-  unlimited?: boolean;
-};
-
-export type TrainingStage = {
-  stage: number;
+// A starting point for a new stage
+export type StagePreset = {
   name: string;
-  description: string;
-  parameters: (keyof TrialParameters)[];
+  stage: Stage;
 };
-
-type TimelineItemBase = {
-  id: string;
-  description?: string;
-  repeat: number;
-};
-
-// `parameters` overrides protocol parameters the stage uses
-export type TrainingTrial = TimelineItemBase & {
-  type: "training";
-  stage: number;
-  parameters?: Partial<TrialParameters>;
-};
-
-// `parameters` overrides the protocol's inter-trial interval
-export type IntervalTrial = TimelineItemBase & {
-  type: "interval";
-  parameters?: Partial<Pick<TrialParameters, "inter_trial_interval_ms">>;
-};
-
-export type TimelineItem = TrainingTrial | IntervalTrial;
 
 export type Protocol = {
   format: "bbox-protocol";
-  format_version: 1;
+  format_version: 2;
   metadata: {
     name: string;
     description: string;
@@ -213,11 +223,8 @@ export type Protocol = {
     modified_at: string;
     dashboard_version?: string;
   };
-  parameters: ProtocolParameters;
-  timeline: {
-    loop: boolean;
-    items: TimelineItem[];
-  };
+  session_duration_min: number;
+  stage: Stage;
 };
 
 export type ProtocolParseResult =
@@ -296,6 +303,29 @@ export type DisplaySettingsDialogProps = {
   onSave: (settings: DisplaySettings) => void;
 };
 
+// A bold label followed by its value. With `spread`, the value is aligned to the right.
+export type LabeledRowProps = {
+  label: string;
+  spread?: boolean;
+  fontSize?: string;
+  children: ReactNode;
+};
+
+// An info icon with a help message shown on hover, hidden while the message is empty
+export type InfoTipProps = {
+  message: string;
+};
+
+// Cancel and confirm buttons for a dialog footer. While `isBusy`, cancel is disabled and confirm shows a spinner.
+export type DialogActionsProps = {
+  confirmText: string;
+  confirmIcon: IconName;
+  isBusy?: boolean;
+  isConfirmDisabled?: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+};
+
 export type EmptyStateProps = {
   icon: IconName;
   message: string;
@@ -310,30 +340,35 @@ export type ErrorCalloutProps = {
   errors: string[];
 };
 
-export type ProtocolTimelineProps = {
-  items: TimelineItem[];
-  selectedIndex?: number;
-  onSelect?: (index: number) => void;
+// Every stimulus presentation the stage can show, with the displays and the response that is correct
+export type StimulusPreviewProps = {
+  stimulus: StageStimulus;
+  accept: StageResponse["accept"];
 };
 
-// Protocol or trial parameters, editable when `onChange` is given. With `defaults`, a parameter left unset uses its default,
-// shown as a placeholder, and clearing an input passes `undefined`.
-export type ProtocolParameterListProps = {
-  parameters: Partial<ProtocolParameters>;
-  // Parameters shown, all if not given
-  keys?: (keyof ProtocolParameters)[];
-  defaults?: ProtocolParameters;
-  onChange?: (key: keyof ProtocolParameters, value: number | undefined) => void;
+// A read-only list of the stage's settings
+export type StageSummaryProps = {
+  stage: Stage;
+  sessionDurationMin: number;
 };
 
-// Adds a new device unless `device` is given
+// A whole-millisecond or minute input. Empty is `NaN`, which validation reports. With `unlimited`, an *Unlimited* checkbox
+// sets the value to 0.
+export type DurationInputProps = {
+  value: number;
+  unit: "ms" | "min";
+  unlimited?: boolean;
+  onChange: (value: number) => void;
+};
+
+// Adds a new device unless `device` is given. `device` is a snapshot taken when the dialog opens.
 export type DeviceEditDialogProps = {
   isOpen: boolean;
   device?: Device;
   // Existing devices, used to block duplicate addresses
   devices: Device[];
   onClose: () => void;
-  onSave: (device: Device) => void;
+  onSave: (device: DeviceEdit) => void;
   // Called once removal of the edited device has been confirmed
   onRemove: (device: Device) => void;
 };

@@ -2,20 +2,21 @@
 import { useEffect, useRef, useState } from "react";
 
 // Blueprint components
-import { Button, Card, Colors, Icon, Intent, OverlayToaster, Tab, Tabs } from "@blueprintjs/core";
+import { Button, Card, Colors, Icon, OverlayToaster, Tab, Tabs } from "@blueprintjs/core";
 import { Cell, Column, SelectionModes, Table } from "@blueprintjs/table";
 
 // Custom components
 import DeviceEditDialog from "./components/DeviceEditDialog";
 import DeviceTab from "./components/DeviceTab";
 import EmptyState from "./components/EmptyState";
+import LabeledRow from "./components/LabeledRow";
 import SettingsDialog from "./components/SettingsDialog";
 
 // Custom types
-import { Device, DeviceUpdate, Settings, StoredDevice } from "../types";
+import { Device, DeviceEdit, DeviceUpdate, Settings, StoredDevice } from "../types";
 
 // Utility functions
-import { DEVICE_ICON, formatBytes } from "./lib/util";
+import { DEVICE_ICON, formatBytes, showToast } from "./lib/util";
 import { DEFAULT_DISPLAY_SETTINGS } from "./lib/display";
 
 // Utility libraries
@@ -44,7 +45,8 @@ const App = () => {
   const isBusy = selectedDevice?.status === "connecting" || selectedDevice?.status === "disconnecting";
 
   // UI state
-  const [deviceDialog, setDeviceDialog] = useState({ isOpen: false, isEditing: false });
+  // The edited device is a snapshot from when the dialog opened. It is kept while the dialog closes.
+  const [deviceDialog, setDeviceDialog] = useState<{ isOpen: boolean; device?: Device }>({ isOpen: false });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const toasterRef = useRef<OverlayToaster>(null);
 
@@ -68,41 +70,21 @@ const App = () => {
   const loadDevices = async () => {
     const result = await window.dashboardAPI.devicesLoad();
     setDevices(result.devices.map(fromStoredDevice));
-    if (result.status === "error") {
-      toasterRef.current?.show({
-        message: `Could not load devices: ${result.message}`,
-        intent: Intent.DANGER,
-        icon: "error",
-        timeout: 6000
-      });
-    }
+    if (result.status === "error") showToast(toasterRef.current, "danger", `Could not load devices: ${result.message}`);
   };
 
-  // Runs once on mount. Loads settings first, then devices from the devices directory setting.
+  // Runs once on mount. Settings are loaded first: the first read moves an invalid settings file aside, and only this
+  // call reports that error. The main process then reads the devices directory setting itself.
   useEffect(() => {
     window.dashboardAPI.settingsLoad().then((result) => {
-      if (result.status === "error") {
-        toasterRef.current?.show({
-          message: `Could not load settings, using defaults: ${result.message}`,
-          intent: Intent.DANGER,
-          icon: "error",
-          timeout: 6000
-        });
-      }
+      if (result.status === "error") showToast(toasterRef.current, "danger", `Could not load settings, using defaults: ${result.message}`);
       loadDevices();
     });
   }, []);
 
   const storeDevices = async (updated: Device[]) => {
     const result = await window.dashboardAPI.devicesSave(updated.map(toStoredDevice));
-    if (result.status === "error") {
-      toasterRef.current?.show({
-        message: `Could not save devices: ${result.message}`,
-        intent: Intent.DANGER,
-        icon: "error",
-        timeout: 6000
-      });
-    }
+    if (result.status === "error") showToast(toasterRef.current, "danger", `Could not save devices: ${result.message}`);
   };
 
   // Functional update: the IPC listener registered on mount closes over the initial state
@@ -119,24 +101,20 @@ const App = () => {
 
   useEffect(() => {
     return window.dashboardAPI.onDeviceUpdate((update: DeviceUpdate) => {
-      setDeviceStatus(update.id, update.status);
-      if (update.status === "disconnected") {
-        setDevices((current) => current.map((device) => device.id === update.id ? { ...device, info: undefined } : device));
+      const isDisconnected = update.status === "disconnected";
+      setDevices((current) => current.map((device) => device.id === update.id ? { ...device, status: update.status, info: isDisconnected ? undefined : device.info } : device));
+      // The device reports its session state again on the next connection
+      if (isDisconnected) {
+        setRunningDeviceIds((current) => {
+          const next = new Set(current);
+          next.delete(update.id);
+          return next;
+        });
       }
       if (update.error) {
-        toasterRef.current?.show({
-          message: `Connection Error: ${update.error}`,
-          intent: Intent.DANGER,
-          icon: "error",
-          timeout: 4000
-        });
+        showToast(toasterRef.current, "danger", `Connection Error: ${update.error}`, 4000);
       } else if (update.status === "connected") {
-        toasterRef.current?.show({
-          message: "Successfully connected!",
-          intent: Intent.SUCCESS,
-          icon: "tick-circle",
-          timeout: 2000
-        });
+        showToast(toasterRef.current, "success", "Successfully connected!", 2000);
       }
     });
   }, []);
@@ -161,56 +139,46 @@ const App = () => {
     });
 
     if (result.status === "error") {
-      toasterRef.current?.show({ message: `Sync Failed: ${result.message}`, intent: Intent.DANGER, icon: "error", timeout: 6000 });
-    } else if (result.status === "synced" && result.failed.length > 0) {
-      toasterRef.current?.show({
-        message: `Synced ${result.written} files, but ${result.failed.length} could not be written: ${result.failed.join(", ")}`,
-        intent: Intent.WARNING,
-        icon: "warning-sign",
-        timeout: 8000
-      });
-    } else if (result.status === "synced") {
-      toasterRef.current?.show({
-        message: result.written > 0 ? `Synced ${result.written} new files to ${result.directory}` : "No new files to sync",
-        intent: Intent.SUCCESS,
-        icon: "tick-circle",
-        timeout: 4000
-      });
+      showToast(toasterRef.current, "danger", `Sync Failed: ${result.message}`);
+    } else if (result.failed.length > 0) {
+      showToast(toasterRef.current, "warning", `Synced ${result.written} files, but ${result.failed.length} could not be written: ${result.failed.join(", ")}`, 8000);
+    } else {
+      showToast(toasterRef.current, "success", result.written > 0 ? `Synced ${result.written} new files to ${result.directory}` : "No new files to sync", 4000);
     }
   };
 
   const handleDeviceEditClick = (rowIndex: number) => {
     setSelectedDeviceId(devices[rowIndex].id);
-    setDeviceDialog({ isOpen: true, isEditing: true });
+    setDeviceDialog({ isOpen: true, device: devices[rowIndex] });
   };
 
   const handleDeviceAddClick = () => {
-    setDeviceDialog({ isOpen: true, isEditing: false });
+    setDeviceDialog({ isOpen: true });
   };
 
-  const onDeviceSave = (updated: Device) => {
-    const isNew = !devices.some((device) => device.id === updated.id);
-    const replace = (current: Device[]) => isNew
-      ? [...current, updated]
-      : current.map((device) => device.id === updated.id ? updated : device);
-
-    setDevices(replace);
-    storeDevices(replace(devices));
-    if (isNew) setSelectedDeviceId(updated.id);
-  };
-
-  // Replaces the device's display settings, keeping its other fields
-  const onDisplaySettingsSave = (id: Device["id"], displaySettings: Device["displaySettings"]) => {
-    const update = (current: Device[]) => current.map((device) => device.id === id ? { ...device, displaySettings } : device);
+  // Applies a change to the devices and stores the result
+  const updateDevices = (update: (current: Device[]) => Device[]) => {
     setDevices(update);
     storeDevices(update(devices));
   };
 
+  // Merges the edited fields, keeping the device's current status, info, and display settings
+  const onDeviceSave = (saved: DeviceEdit) => {
+    const isNew = !devices.some((device) => device.id === saved.id);
+    updateDevices((current) => isNew
+      ? [...current, fromStoredDevice(saved)]
+      : current.map((device) => device.id === saved.id ? { ...device, ...saved } : device));
+    if (isNew) setSelectedDeviceId(saved.id);
+  };
+
+  // Replaces the device's display settings, keeping its other fields
+  const onDisplaySettingsSave = (id: Device["id"], displaySettings: Device["displaySettings"]) => {
+    updateDevices((current) => current.map((device) => device.id === id ? { ...device, displaySettings } : device));
+  };
+
   // Only disconnected devices can be edited
   const onDeviceRemove = (removed: Device) => {
-    const remove = (current: Device[]) => current.filter((device) => device.id !== removed.id);
-    setDevices(remove);
-    storeDevices(remove(devices));
+    updateDevices((current) => current.filter((device) => device.id !== removed.id));
   };
 
   // The new devices directory can hold a different device list. Settings change it only while every device is disconnected.
@@ -226,20 +194,17 @@ const App = () => {
     if (!containerRef.current) return;
     
     // Stretches the last column to fill the container. Observes once on mount and updates state only when the width changes.
-    const observer = new ResizeObserver((entries) => {
-      for (let entry of entries) {
-        const containerWidth = entry.contentRect.width;
+    const observer = new ResizeObserver(([entry]) => {
+      const containerWidth = entry.contentRect.width;
+      setColumnWidths((prevWidths) => {
+        const totalFixedWidth = prevWidths.slice(0, -1).reduce((a, b) => a + b, 0);
+        const lastWidth = Math.max(containerWidth - totalFixedWidth - 16, 100);
+        if (prevWidths[prevWidths.length - 1] === lastWidth) return prevWidths;
 
-        setColumnWidths((prevWidths) => {
-          const totalFixedWidth = prevWidths.slice(0, -1).reduce((a, b) => a + b, 0);
-          const lastWidth = Math.max(containerWidth - totalFixedWidth - 16, 100);
-          if (prevWidths[prevWidths.length - 1] === lastWidth) return prevWidths;
-
-          const nextWidths = [...prevWidths];
-          nextWidths[nextWidths.length - 1] = lastWidth;
-          return nextWidths;
-        });
-      }
+        const nextWidths = [...prevWidths];
+        nextWidths[nextWidths.length - 1] = lastWidth;
+        return nextWidths;
+      });
     });
 
     observer.observe(containerRef.current);
@@ -257,7 +222,7 @@ const App = () => {
         <div style={{ height: "48px", width: "100%", display: "flex", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
             <Icon icon={DEVICE_ICON} />
-            <p style={{ marginBottom: "0px", fontWeight: "bold", width: "auto" }}>{devices[rowIndex].name}</p>
+            <p style={{ fontWeight: "bold", width: "auto" }}>{devices[rowIndex].name}</p>
           </div>
           <div style={{ display: "flex", gap: "8px", marginRight: "4px" }}>
             <Button size={"small"} intent={isSelected ? "primary" : "none"} icon={"select"} text={"Select"} active={isSelected} onClick={() => setSelectedDeviceId(devices[rowIndex].id)} />
@@ -272,7 +237,7 @@ const App = () => {
     return (
       <Cell className={selectedRowClassName(rowIndex)} style={{ height: "100%", width: "100%", display: "flex", flexDirection: "row", flexWrap: "wrap", gap: "2px", alignItems: "center", justifyContent: "space-between"}} interactive={true}>
         <div style={{ height: "48px", width: "100%", display: "flex", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-          <p style={{ marginBottom: "0px", fontWeight: "bold", color: devices[rowIndex].status === "connected" ? "green" : "red" }}>{_.capitalize(devices[rowIndex].status)}</p>
+          <p style={{ fontWeight: "bold", color: devices[rowIndex].status === "connected" ? "green" : "red" }}>{_.capitalize(devices[rowIndex].status)}</p>
         </div>
       </Cell>
     );
@@ -286,7 +251,7 @@ const App = () => {
           <OverlayToaster ref={toasterRef} position={"bottom-right"} />
 
           <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-            <p style={{ marginBottom: "0px", fontWeight: "bold", fontSize: "16px" }}>Devices</p>
+            <p style={{ fontWeight: "bold", fontSize: "16px" }}>Devices</p>
             <div style={{ display: "flex", flexDirection: "row", gap: "8px" }}>
               <Button size={"small"} intent={"primary"} icon={"add"} text={"Add Device"} onClick={handleDeviceAddClick} />
               <Button size={"small"} intent={"none"} icon={"cog"} text={"Settings"} onClick={() => setIsSettingsOpen(true)} />
@@ -296,7 +261,7 @@ const App = () => {
           {/* Devices table */}
           <div style={{ display: "flex", flexDirection: "column", maxHeight: "240px" }} ref={containerRef}>
             {devices.length > 0 ? (
-              <Table key={devices.map((device) => `${device.id}:${device.name}:${device.status}`).join(",")} numRows={devices.length} selectionModes={SelectionModes.NONE} enableRowHeader={false} enableRowResizing={false} enableColumnResizing={false} enableMultipleSelection={false} defaultRowHeight={48} defaultColumnWidth={120} columnWidths={columnWidths} cellRendererDependencies={[selectedDevice?.id]}>
+              <Table numRows={devices.length} selectionModes={SelectionModes.NONE} enableRowHeader={false} enableRowResizing={false} enableColumnResizing={false} enableMultipleSelection={false} defaultRowHeight={48} defaultColumnWidth={120} columnWidths={columnWidths} cellRendererDependencies={[devices, selectedDevice?.id]}>
                 <Column cellRenderer={deviceNameCellRenderer} name={"Name"} />
                 <Column cellRenderer={deviceStatusCellRenderer} name={"Status"} />
               </Table>
@@ -310,24 +275,19 @@ const App = () => {
           {/* Device information */}
           <div style={{ display: "flex" }}>
             <Card style={{ width: "100%", padding: "8px", gap: "8px", display: "flex", flexDirection: "column" }}>
-              <p style={{ marginBottom: "0px", fontWeight: "bold", fontSize: "14px" }}>Device Information</p>
+              <p style={{ fontWeight: "bold", fontSize: "14px" }}>Device Information</p>
 
               {selectedDevice ? (
                 <>
-                  <div style={{ display: "flex", flexDirection: "row", gap: "4px" }}>
-                    <p style={{ marginBottom: "0px", fontWeight: "bold", fontSize: "12px" }}>Name:</p>
-                    <p style={{ marginBottom: "0px", fontSize: "12px" }}>{selectedDevice.name}</p>
-                  </div>
-
-                  <div style={{ display: "flex", flexDirection: "row", gap: "4px" }}>
-                    <p style={{ marginBottom: "0px", fontWeight: "bold", fontSize: "12px" }}>Network Address:</p>
-                    <p style={{ marginBottom: "0px", fontSize: "12px" }}>{selectedDevice.network.host}:{selectedDevice.network.port}</p>
-                  </div>
-
-                  <div style={{ display: "flex", flexDirection: "row", gap: "4px" }}>
-                    <p style={{ marginBottom: "0px", fontWeight: "bold", fontSize: "12px" }}>Status:</p>
-                    <p style={{ marginBottom: "0px", fontSize: "12px", color: selectedDevice.status === "connected" ? "green" : "red" }}>{_.capitalize(selectedDevice.status)}</p>
-                  </div>
+                  <LabeledRow label={"Name:"} fontSize={"12px"}>
+                    <p>{selectedDevice.name}</p>
+                  </LabeledRow>
+                  <LabeledRow label={"Network Address:"} fontSize={"12px"}>
+                    <p>{selectedDevice.network.host}:{selectedDevice.network.port}</p>
+                  </LabeledRow>
+                  <LabeledRow label={"Status:"} fontSize={"12px"}>
+                    <p style={{ color: selectedDevice.status === "connected" ? "green" : "red" }}>{_.capitalize(selectedDevice.status)}</p>
+                  </LabeledRow>
 
                   {/* Reported by the device, only shown while connected */}
                   {selectedDevice.info && [
@@ -338,10 +298,9 @@ const App = () => {
                     ["Running Since", new Date(selectedDevice.info.started_at).toLocaleString()],
                     ["Free Storage", formatBytes(selectedDevice.info.storage_free_bytes)],
                   ].map(([label, value]) => (
-                    <div key={label} style={{ display: "flex", flexDirection: "row", gap: "4px" }}>
-                      <p style={{ marginBottom: "0px", fontWeight: "bold", fontSize: "12px" }}>{label}:</p>
-                      <p style={{ marginBottom: "0px", fontSize: "12px" }}>{value}</p>
-                    </div>
+                    <LabeledRow key={label} label={`${label}:`} fontSize={"12px"}>
+                      <p>{value}</p>
+                    </LabeledRow>
                   ))}
 
                   {/* Device action buttons */}
@@ -359,7 +318,7 @@ const App = () => {
           
           <DeviceEditDialog
             isOpen={deviceDialog.isOpen}
-            device={deviceDialog.isEditing ? selectedDevice : undefined}
+            device={deviceDialog.device}
             devices={devices}
             onClose={() => setDeviceDialog((current) => ({ ...current, isOpen: false }))}
             onSave={onDeviceSave}

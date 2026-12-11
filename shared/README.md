@@ -17,7 +17,7 @@ Definitions used by both the device and the dashboard.
 * Several dashboards can be connected to one device. The device accepts commands from all of them and sends every message to all of them.
 * The device drops a message that is not a JSON object and logs its size.
 * The dashboard validates device messages with Zod schemas. Unknown types and messages that fail validation are logged and dropped. Extra fields are ignored.
-* Security properties are in [Limitations](../docs/system-architecture.md#limitations).
+* Security properties are in [Limitations](../docs/architecture.md#limitations).
 
 ### Dashboard to Device
 
@@ -25,7 +25,7 @@ A message with a missing or mistyped field, an invalid protocol, or invalid disp
 
 | Command | Fields | Description |
 | --- | --- | --- |
-| `session_start` | `subject` (string), `protocol` (protocol file object), `display_settings` ([display settings](../docs/stimuli.md#display-settings) object) | Starts a session. The device checks the protocol (including that every stage is implemented), the display settings, and the subject. If a check fails, the running session is left running and the device sends no reply. Otherwise it stops any running session, which sends that session's final `session_state`, prepares the displays, creates the session files, and sends `session_state` as the first trial starts. If the displays or files fail, an error is logged and the new session does not start. See [Session Lifecycle](../docs/sessions-and-trials.md#session-lifecycle). |
+| `session_start` | `subject` (string), `protocol` (protocol file object), `display_settings` ([display settings](../docs/stimuli.md#display-settings) object) | Starts a session. The device checks the protocol, the display settings, and the subject. If a check fails, the running session is left running and the device sends no reply. Otherwise it stops any running session, which sends that session's final `session_state`, prepares the displays, creates the session files, and sends `session_state` as the first trial starts. If the displays or files fail, an error is logged and the new session does not start. See [Session Lifecycle](../docs/sessions-and-trials.md#session-lifecycle). |
 | `session_stop` | None | Stops the running session. The trial in progress is recorded. |
 | `data_sync` | `exclude` (array of strings) | Requests every data file not named in `exclude`. Names are paths relative to the device's data folder, such as `Subjects/M001/2026-10-22/001/alf/_ibl_trials.table.csv`. The device replies with `data_file` messages followed by `data_sync_complete`. See [Data Sync](../docs/data.md#data-sync). |
 | `test_water_delivery` | `parameter` (integer, ms) | Opens the water valve for `parameter` milliseconds |
@@ -60,8 +60,8 @@ Output tests pass when their duration ends. Sending a test command while that te
 | `subject` | Subject of the session, empty before the first session |
 | `session_path` | The folder of the last session started, relative to the data folder, such as `Subjects/M001/2026-10-22/001`. Empty before the first session. A session that fails to start does not change it. |
 | `session_elapsed_ms` | Time since the session started, measured when the message was sent |
-| `trial` | While running, an object with `trial_num` (from 0), `item_id` (the timeline item's `id`), and `elapsed_ms`. Otherwise `null`. |
-| `statistics` | `n_trials`, `n_correct_trials`, `n_nose_pokes`, `n_left_lever_presses`, `n_right_lever_presses`, `n_rewards` |
+| `trial` | While running, an object with `trial_num` (from 0), `trial_type` (`training` or `interval`), and `elapsed_ms`. Otherwise `null`. |
+| `statistics` | `n_trials`, `n_correct_trials`, `n_rewards`, see [Statistics](../docs/sessions-and-trials.md#statistics) |
 
 #### `trial_record` and `input_event` Fields
 
@@ -90,45 +90,34 @@ The second group goes to every connected dashboard. Dashboards that are already 
 
 ## Protocol Files
 
-A protocol file is a JSON object describing a session. The dashboard creates and validates these files and sends the whole object to the device in `session_start`. Validation rules are in [Protocols](../docs/protocols.md). See [protocols/example.json](protocols/example.json).
+A protocol file is a JSON object describing a session: one stage, run as a training trial followed by an inter-trial interval, repeated until the session duration has passed. The dashboard creates and validates these files and sends the whole object to the device in `session_start`. Validation rules are in [Protocols](../docs/protocols.md), and the trial's behavior in [Sessions and Trials](../docs/sessions-and-trials.md#stage-trial). See [protocols/example.json](protocols/example.json).
 
 | Field | Description |
 | --- | --- |
 | `format` | Always `"bbox-protocol"`. |
-| `format_version` | Always `1` |
+| `format_version` | Always `2` |
 | `metadata` | `name` (required), `description`, `author`, `created_at`, `modified_at`, and `dashboard_version`. Only `name` is used by the device. |
-| `parameters` | Protocol-wide parameters. See below. |
-| `timeline.loop` | If `true`, the timeline restarts after the last item until the session is stopped |
-| `timeline.items` | The timeline items, run in order. At least one is required. |
-
-### Parameters
-
-| Parameter | Description |
-| --- | --- |
 | `session_duration_min` | Session length in minutes, a positive integer |
-| `reaction_window_ms` | Time allowed to respond, or 0 for no limit |
-| `reward_retrieval_ms` | Time allowed to retrieve the reward, or 0 for no limit |
-| `inter_trial_interval_ms` | Duration of `interval` items |
-| `water_reward_ms` | How long the water valve opens for a reward |
+| `stage` | The stage. See below. |
 
-All five are required. `inter_trial_interval_ms` is a default for interval items, and the other parameters except `session_duration_min` are defaults for training items.
+Durations are whole milliseconds. A limit of 0 is unlimited.
 
-### Timeline Items
+### Stage
 
-Every item has an `id`, unique within the protocol, an optional `description`, and an optional `repeat` count (default 1).
+| Field | Description |
+| --- | --- |
+| `stimulus` | `none`, `single_hemisphere` (vertical bars on a random display, the other blank), or `both_hemispheres` (vertical bars on a random display, horizontal bars on the other). The vertical bars mark the correct side. |
+| `response.accept` | `none` (the reward at stimulus onset, a lick is the response), `any_lever`, or `correct_lever` (the lever on the stimulus side, requires a stimulus) |
+| `response.response_window_ms` | Time allowed for a lever press, a limit. Unused when `accept` is `none`. |
+| `response.lever_lights`, `response.port_light` | Outputs on during the response phase. Unused when `accept` is `none`. |
+| `response.bias_correction.enabled` | If `true`, a lever bias is followed by a training trial that rewards only the opposite lever. Requires `accept` `any_lever`. See [Bias Correction](../docs/sessions-and-trials.md#bias-correction). |
+| `response.bias_correction.max_presses` | The number of presses of one lever, from the start of a training trial to the end of its interval, at which the next trial is corrected. At least 1. |
+| `reward.valve_time_ms` | Reward valve time: how long the water valve opens for a reward, at least 1 |
+| `reward.retrieval_ms` | Time allowed to lick after the reward, a limit |
+| `reward.keep_stimulus` | If `true`, the stimulus stays on until reward retrieval ends. Otherwise it clears at the response. No effect when `accept` is `none` or without a stimulus. |
+| `reward.lever_lights`, `reward.port_light` | Outputs on during reward retrieval |
+| `error_timeout.enabled` | If `true`, an error is followed by the error timeout |
+| `error_timeout.duration_ms` | Length of the error timeout, positive when `enabled` |
+| `inter_trial_interval_ms` | Length of the interval trial after each training trial |
 
-| `type` | Additional fields | Description |
-| --- | --- | --- |
-| `training` | `stage` (1 to 4), `parameters` (optional) | One trial of a training stage. `parameters` overrides any protocol parameters the stage uses, except `session_duration_min`. |
-| `interval` | `parameters` (optional) | The inter-trial interval: a pause with all outputs off and blank displays. `parameters` overrides `inter_trial_interval_ms` for this item. |
-
-### Training Stages
-
-| Stage | Name | Parameters |
-| --- | --- | --- |
-| 1 | Head-Fix Habituation | `reaction_window_ms`, `water_reward_ms` |
-| 2 | Lever Push | `reaction_window_ms`, `reward_retrieval_ms`, `water_reward_ms` |
-| 3 | Timed Correct Lever | `reaction_window_ms`, `reward_retrieval_ms`, `water_reward_ms` |
-| 4 | Full Task | `reaction_window_ms`, `reward_retrieval_ms`, `water_reward_ms` |
-
-Stages are defined in `TRAINING_STAGES` in `dashboard/src/lib/protocol.ts`.
+All fields are required. The training stages are presets in `STAGE_PRESETS` in `dashboard/src/lib/protocol.ts`.

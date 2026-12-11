@@ -11,6 +11,7 @@
     "vite:dev": "vite",
     "vite:build": "vite build",
     "typecheck": "tsc",
+    "test": "node --test \"tests/*.test.ts\"",
     "electron:dev": "cross-env NODE_ENV=development electron .",
     "electron:build": "npm run vite:build && electron-builder"
   },

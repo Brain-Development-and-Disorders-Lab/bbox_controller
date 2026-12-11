@@ -57,9 +57,13 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
     test: z.string(),
     state: z.enum(["running", "passed", "failed"]),
   }),
+  // Channels the device does not report are absent
   z.object({
     type: z.literal("input_state"),
-    state: z.record(z.string(), z.boolean()),
+    state: z.partialRecord(
+      z.enum(["left_lever", "left_lever_light", "right_lever", "right_lever_light", "nose_poke", "nose_light", "water_valve"]),
+      z.boolean()
+    ),
   }),
   // Elapsed times are measured at send time on the device
   z.object({
@@ -67,18 +71,12 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
     state: z.enum(["idle", "running", "completed", "stopped"]),
     protocol_name: z.string().default(""),
     subject: z.string().default(""),
-    // Relative to the device data root, empty before the first session
-    session_path: z.string().default(""),
+    // Relative to the device data root: `Subjects/<subject>/<date>/<number>`, empty before the first session. Used as a
+    // folder under the data directory setting. Other paths are rejected.
+    session_path: z.string().regex(/^(Subjects\/(?!\.\.?\/)[^/\\]+\/\d{4}-\d{2}-\d{2}\/\d{3,})?$/).default(""),
     session_elapsed_ms: count,
-    trial: z.object({ trial_num: count, item_id: z.string(), elapsed_ms: count }).nullable(),
-    statistics: z.object({
-      n_trials: count,
-      n_correct_trials: count,
-      n_nose_pokes: count,
-      n_left_lever_presses: count,
-      n_right_lever_presses: count,
-      n_rewards: count,
-    }),
+    trial: z.object({ trial_type: z.enum(["training", "interval"]), elapsed_ms: count }).nullable(),
+    statistics: z.object({ n_trials: count }),
   }),
   // Trials table columns used by the statistics plots, with the trial's states and events
   z.object({
@@ -88,11 +86,10 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
       trialType: z.enum(["training", "interval"]),
       intervals_0: z.number(),
       intervals_1: z.number(),
-      stimOn_times: z.number().nullable(),
       response_times: z.number().nullable(),
       feedbackType: z.number().nullable(),
       choice: z.number().nullable(),
-      cueSide: z.enum(["left", "right"]).nullable(),
+      stimSide: z.enum(["left", "right"]).nullable(),
       rewardValveTime: z.number(),
       interrupted: z.boolean(),
     }),
@@ -100,13 +97,6 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
     states: z.record(z.string(), z.array(z.tuple([z.number(), z.number()]))),
     // Seconds from the trial's start, keyed by event name
     events: z.record(z.string(), z.array(z.number())),
-  }),
-  z.object({
-    type: z.literal("input_event"),
-    event: z.string(),
-    time: z.number(),
-    trial_num: count,
-    state: z.string().nullable(),
   }),
   z.object({
     type: z.literal("data_file"),
@@ -119,6 +109,9 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
+// Sent by the device but not used by the dashboard
+const IGNORED_MESSAGE_TYPES = new Set(["input_event"]);
+
 const deviceMessageHandlers = {
   device_info: (id, { type, ...info }) => notifyDashboard("device-info", { id, info }),
   log: (id, { level, timestamp, message }) => notifyDashboard("device-log", { id, level, timestamp, message }),
@@ -127,7 +120,6 @@ const deviceMessageHandlers = {
   // Adds `received_at`, the arrival time in milliseconds since the epoch
   session_state: (id, { type, ...state }) => notifyDashboard("device-session-state", { id, received_at: Date.now(), ...state }),
   trial_record: (id, { type, ...record }) => notifyDashboard("device-trial-record", { id, ...record }),
-  input_event: () => {},
   data_file: (id, file) => receiveDataFile(id, file),
   data_sync_complete: (id, { error }) => completeDataSync(id, error),
 };
@@ -196,6 +188,7 @@ ipcMain.on("device-connect", (event, device) => {
       return;
     }
 
+    if (IGNORED_MESSAGE_TYPES.has(message?.type)) return;
     if (!Object.hasOwn(deviceMessageHandlers, message?.type)) {
       consola.info(`Unhandled message from ${url}:`, message);
       return;
@@ -312,7 +305,7 @@ const receiveDataFile = (id, { name, contents }) => {
 
   const target = path.resolve(sync.directory, name);
   const relative = path.relative(sync.directory, target);
-  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
+  if (relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     consola.warn(`Ignoring data file with unsafe name from ${id}: ${name}`);
     sync.writes.push(Promise.resolve({ name, status: "failed" }));
     return;
@@ -415,6 +408,9 @@ const PNG_DATA_URL_PREFIX = "data:image/png;base64,";
 
 // Opens a save dialog in the session's folder under the data directory setting. The folder is not created.
 ipcMain.handle("plot-save", async (event, sessionPath, fileName, dataUrl) => {
+  if (!dataUrl.startsWith(PNG_DATA_URL_PREFIX)) {
+    return { status: "error", message: "The plot is not a PNG image" };
+  }
   const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
     title: "Save Plot",
     defaultPath: path.join((await loadSettings()).settings.dataDirectory, sessionPath, path.basename(fileName)),

@@ -2,7 +2,7 @@
 
 void IntervalTrial::begin(TrialContext& context) {
     context.enterState("interval");
-    timer_.start(Milliseconds(context.parameters().inter_trial_interval_ms));
+    timer_.start(Milliseconds(context.stage().interTrialIntervalMs));
 }
 
 void IntervalTrial::update(TrialContext& context) {

@@ -51,6 +51,8 @@ Messages appear in the terminal and in the dashboard's *Console*. Pi setup probl
 | `[Display] Failed to load font` | `assets/fonts/` is not next to the executable. Run the executable from the build or release folder. |
 | `[GPIO] <input> lost N edge(s), the kernel's event buffer overflowed` | Presses or releases on that input are missing from the record. Check the input's wiring and grounding. |
 | `[GPIO] Unable to read input edges`, `[GPIO] Unable to switch ... on` or `off` | Reading or setting a GPIO line failed. Only the first failure is logged. Stop the session, restart the device, and check the water valve and lights by hand. |
+| `[Session] The water valve did not open in trial N` | Setting the valve's GPIO line failed. The reward is not counted and no valve time is recorded. Check the valve by hand with *Test Water Delivery*. |
+| `[Display] Failed to read the size of display N` | SDL could not report the display's size. That display is not used. Check its cable and restart the device. |
 | `[Storage] Unable to record trial N` | A trial could not be written, for example when the disk is full. The session stops and trials already written are kept. Free space. |
 | `[Storage] Unable to create`, `Unable to write session files`, or `Unable to write` a settings file | The data folder `~/bbox_data` cannot be written. Check permissions and free space. |
 | `[Networking] Invalid message for command "..."` | A message had a missing or mistyped field, `session_start` carried an invalid protocol, or `session_start` or `test_displays` carried invalid display settings. The message is dropped. The reason follows the command name. |
@@ -63,7 +65,7 @@ src/
 ├── application.{h,cpp}     Main loop, dashboard commands, and messages to dashboards
 ├── version.h               Device software version
 ├── platform.h              Whether the build simulates the hardware
-├── timing.h                The clock used for every recorded time
+├── timing.{h,cpp}          The clock used for every recorded time, replaced in the unit tests
 ├── diagnostics/            Hardware tests requested from the dashboard
 ├── display/                Stimulus display windows, gratings, and text rendering
 ├── hardware/               GPIO interface, input debounce, output pulses, pin numbers, simulated and Pi backends
@@ -72,7 +74,8 @@ src/
 │   └── trials/             Trial implementations
 ├── simulation/             Simulator: key bindings, simulation banner, and status panel
 └── storage/                Data root, and data sync to the dashboard
-tests/                      Unit tests (doctest), with a fake GPIO backend
+tests/                      Unit tests (doctest)
+└── support/                Stopped clock, fake GPIO backend, session harness, temporary folders
 ```
 
 The main loop and threads are described in [Device Architecture](../docs/device-architecture.md).
@@ -81,7 +84,7 @@ The main loop and threads are described in [Device Architecture](../docs/device-
 
 ### Trials
 
-New training stages and trial types are added in `src/session/trials/`. See [src/session/trials/README.md](src/session/trials/README.md).
+The stage run by training trials is defined in protocol files. Stage settings and trial types are implemented in `src/session/trials/`. See [src/session/trials/README.md](src/session/trials/README.md).
 
 ### Dashboard Commands
 
@@ -103,8 +106,8 @@ Inputs and outputs are listed in [src/hardware/channels.h](src/hardware/channels
 
 1. Add it to the `Input` or `Output` enum, increase `kInputCount` or `kOutputCount`, and add its message name to `kInputNames` or `kOutputNames`.
 2. Add its pin and polarity to `kInputs` or `kOutputs` in [src/hardware/pins.h](src/hardware/pins.h), at the same position as in the enum.
-3. Add a row to `kControls` in [src/simulation/controls.h](src/simulation/controls.h) so it appears in the simulation panel, with a key if it should be controllable.
-4. Add the name to `InputChannel` and `INPUT_CHANNELS` in the dashboard so it appears in *Input Status*.
+3. Add a row to `kControls` in [src/simulation/controls.h](src/simulation/controls.h) for the simulation panel, with a key if the channel is controllable.
+4. Add the name to `InputChannel` and `INPUT_CHANNELS` in the dashboard, for display in *Input Status*.
 
 ### Stimuli
 

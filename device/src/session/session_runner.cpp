@@ -3,19 +3,17 @@
 #include <spdlog/spdlog.h>
 
 #include "logging.h"
+#include "session/trials/interval_trial.h"
+#include "session/trials/stage_trial.h"
 
-SessionRunner::SessionRunner(Gpio& gpio, DisplayManager& displays, std::filesystem::path dataRoot, Reporter reporter)
+SessionRunner::SessionRunner(Gpio& gpio, DisplayManager& displays, std::filesystem::path dataRoot, Reporter reporter,
+                             uint32_t seed)
     : displays_(displays),
       dataRoot_(std::move(dataRoot)),
       reporter_(std::move(reporter)),
-      context_(gpio, displays, statistics_, reporter_) {}
+      context_(gpio, displays, statistics_, reporter_, seed) {}
 
 bool SessionRunner::start(Protocol protocol, std::string subject, const DisplaySettings& displaySettings) {
-    if (subject.empty()) {
-        spdlog::error("[Session] A subject is required to start a session");
-        return false;
-    }
-
     if (running()) {
         spdlog::warn("[Session] Stopping \"{}\" to start a new session", protocol_->name);
         stop();
@@ -38,17 +36,18 @@ bool SessionRunner::start(Protocol protocol, std::string subject, const DisplayS
         return false;
     }
 
-    spdlog::info("[Session] Starting \"{}\" ({} timeline items{}, {} min) for subject {}", protocol.name,
-                 protocol.items.size(), protocol.loop ? ", looping" : "", protocol.sessionDurationMin, subject);
+    spdlog::info("[Session] Starting \"{}\" ({} min) for subject {}", protocol.name, protocol.sessionDurationMin,
+                 subject);
     protocol_ = std::move(protocol);
     subject_ = std::move(subject);
     statistics_ = {};
     trialRecords_.clear();
     state_ = SessionState::Running;
     startedAt_ = Clock::now();
-    itemIndex_ = 0;
-    repetition_ = 0;
+    trialType_ = TrialType::Training;
     trialNum_ = 0;
+    leftPresses_ = 0;
+    rightPresses_ = 0;
     try {
         startTrial();
     } catch (const std::exception& error) {
@@ -63,7 +62,7 @@ void SessionRunner::stop() {
         return;
     }
     spdlog::info("[Session] Stopped \"{}\"", protocol_->name);
-    // The interrupted trial is recorded and ends now
+    // The trial in progress is recorded as interrupted
     finishTrial();
     finish(SessionState::Stopped);
 }
@@ -73,25 +72,30 @@ void SessionRunner::update() {
         return;
     }
 
-    // The trial in progress is recorded as interrupted
-    if (Clock::now() - startedAt_ >= std::chrono::minutes(protocol_->sessionDurationMin)) {
-        logSuccess("[Session] Completed \"{}\" after {} min", protocol_->name, protocol_->sessionDurationMin);
-        finishTrial();
-        finish(SessionState::Completed);
-        return;
-    }
-
     try {
         const Statistics before = statistics_;
+        // This frame's input changes are recorded before the session end check
         context_.sample();
+
+        // The trial in progress is recorded as interrupted. Compared in whole minutes: the session duration in the
+        // clock's nanoseconds would overflow for very long sessions.
+        const auto elapsed = std::chrono::duration_cast<std::chrono::minutes>(Clock::now() - startedAt_);
+        if (elapsed >= std::chrono::minutes(protocol_->sessionDurationMin)) {
+            logSuccess("[Session] Completed \"{}\" after {} min", protocol_->name, protocol_->sessionDurationMin);
+            finishTrial();
+            finish(SessionState::Completed);
+            return;
+        }
+
         trial_->update(context_);
 
         if (context_.completed()) {
             if (finishTrial()) {
-                advance();
+                trialType_ = trialType_ == TrialType::Training ? TrialType::Interval : TrialType::Training;
+                startTrial();
             } else {
                 // Recording failed, e.g. the disk is full. Trials already written are kept.
-                spdlog::error("[Session] Stopping \"{}\", trials can no longer be recorded", protocol_->name);
+                spdlog::error("[Session] Stopping \"{}\", unable to record trials", protocol_->name);
                 finish(SessionState::Stopped);
             }
         } else if (statistics_ != before) {
@@ -115,7 +119,7 @@ void SessionRunner::publishState() const {
     if (running()) {
         trial = {
             {"trial_num", trialNum_},
-            {"item_id", protocol_->items[itemIndex_].id},
+            {"trial_type", trialTypeName(trialType_)},
             {"elapsed_ms", context_.elapsed().count()},
         };
     }
@@ -139,22 +143,30 @@ void SessionRunner::publishTrialRecords() const {
 }
 
 void SessionRunner::startTrial() {
-    const TimelineItem& item = protocol_->items[itemIndex_];
-    trial_ = createTrial(item);
-    context_.begin(item, trialNum_, repetition_, startedAt_);
-    trial_->begin(context_);
-
-    if (item.repeat > 1) {
-        spdlog::info("[Session] Trial {}: \"{}\" ({}/{})", trialNum_, item.id, repetition_ + 1, item.repeat);
+    if (trialType_ == TrialType::Training) {
+        const auto correction = biasCorrection(protocol_->stage.response.biasCorrection, leftPresses_, rightPresses_);
+        if (correction) {
+            spdlog::info("[Session] Trial {}: bias correction after {} left and {} right lever presses, only the {} "
+                         "lever is rewarded",
+                         trialNum_, leftPresses_, rightPresses_, correction == Choice::Left ? "left" : "right");
+        }
+        leftPresses_ = 0;
+        rightPresses_ = 0;
+        trial_ = std::make_unique<StageTrial>(correction);
     } else {
-        spdlog::info("[Session] Trial {}: \"{}\"", trialNum_, item.id);
+        trial_ = std::make_unique<IntervalTrial>();
     }
+    context_.begin(protocol_->stage, trialType_, trialNum_, startedAt_);
+    trial_->begin(context_);
+    spdlog::info("[Session] Trial {}: {}", trialNum_, trialTypeName(trialType_));
     publishState();
 }
 
 bool SessionRunner::finishTrial() {
     const TrialRecord record = context_.finish();
     trial_.reset();
+    leftPresses_ += record.leftLeverPresses;
+    rightPresses_ += record.rightLeverPresses;
 
     bool written = true;
     try {
@@ -175,25 +187,6 @@ bool SessionRunner::finishTrial() {
                  record.endTime - record.startTime, code(iblCode(record.choice)), code(iblCode(record.feedbackType)));
     trialNum_++;
     return written;
-}
-
-void SessionRunner::advance() {
-    if (++repetition_ < protocol_->items[itemIndex_].repeat) {
-        startTrial();
-        return;
-    }
-
-    repetition_ = 0;
-    if (++itemIndex_ >= protocol_->items.size()) {
-        if (!protocol_->loop) {
-            logSuccess("[Session] Completed \"{}\"", protocol_->name);
-            finish(SessionState::Completed);
-            return;
-        }
-        spdlog::info("[Session] Timeline finished, looping");
-        itemIndex_ = 0;
-    }
-    startTrial();
 }
 
 void SessionRunner::finish(SessionState state) {

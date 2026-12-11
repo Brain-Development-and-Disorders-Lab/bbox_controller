@@ -9,11 +9,10 @@ Implemented in `dashboard/src/lib/protocol.ts` with Zod.
 ### Validation
 
 * Unknown fields are rejected at every level.
-* All five parameters are required. `session_duration_min` is a positive integer. The others are non-negative integers. `water_reward_ms` is at most the device's [pulse limit](device-architecture.md#safety).
-* Timeline items: `id` non-empty and unique, `repeat` a positive integer (default 1), `stage` 1 to 4 for training items.
-* A training item may override only the parameters its stage uses, with the same rules. An interval item may override only `inter_trial_interval_ms`.
+* `session_duration_min` is a positive integer. Durations are non-negative integers. `valve_time_ms` is at least 1 and at most the device's [pulse limit](device-architecture.md#safety).
+* `stimulus` and `response.accept` are one of their listed values. The phase outputs, `keep_stimulus`, `bias_correction.enabled`, and `error_timeout.enabled` are booleans. `bias_correction.max_presses` is an integer of at least 1.
+* `correct_lever` requires a stimulus. Enabled bias correction requires `any_lever`. An enabled error timeout has a positive `duration_ms`.
 * `metadata.name` is not blank. `created_at` and `modified_at` are ISO 8601 datetimes.
-* The timeline has at least one item.
 
 ### Loading
 
@@ -21,13 +20,23 @@ Implemented in `dashboard/src/lib/protocol.ts` with Zod.
 
 ### Editor
 
-*New Protocol* opens an empty protocol with default parameters (60 min session, 0 reaction window, 0 reward retrieval, 20000 ms inter-trial interval, 100 ms water reward). *Edit Protocol* opens the loaded protocol. *New Protocol* is disabled while a protocol is loaded, and *Edit Protocol* while a session runs.
+*New Protocol* opens a protocol with a 60 min session and the first preset's stage. *Edit Protocol* opens the loaded protocol. *New Protocol* is disabled while a protocol is loaded, and *Edit Protocol* while a session runs.
 
-The editor changes the protocol name, the five parameters, the loop flag, and each item's parameter overrides, description, repeat count, and position. It adds and removes items. It does not change `metadata.description` or `metadata.author`, and keeps them when saving.
+The editor changes the protocol name, the session duration, and every stage setting. It does not change `metadata.description` or `metadata.author`, and keeps them when saving.
 
-* *Add Trial* inserts an interval or a training stage 1 to 4 after the selected item, or at the end if none is selected. A new item has no overrides. New IDs are `interval_<n>` or `stage_<s>_<n>`, using the first unused `n`.
-* A training item shows only the parameters its stage uses, and an interval only the inter-trial interval, with the protocol values as placeholders. A value entered is saved as an override. An empty field removes the override.
-* *No limit* sets the reaction window or reward retrieval to 0. A field set to 0 shows as *No limit*.
+* The trial's phases are shown in the order they run, using IBL's terms: 1 Stimulus Onset, 2 Response, 3a Reward (if correct), 3b Error Timeout (if error), and 4 Inter-Trial Interval.
+* The Stimulus Onset phase shows every stimulus presentation the stage can produce, equally likely: what each display shows (vertical bars, horizontal bars, or blank) and the response that is correct.
+* The load dialog shows the same preview.
+* *Presets* replaces the stage with a training stage 1 to 5, keeping the name and session duration.
+* Settings that don't apply are hidden: the response window and response lights when no response is accepted, and *Lever Press Threshold* while bias correction is off. Hidden settings keep their values, are saved with the protocol, and have no effect.
+* *Enable Bias Correction* is always shown, and disabled unless the correct response is *Any Lever*.
+* *Show Stimulus* is always shown, and disabled without a stimulus or a lever response. While disabled it shows unchecked, and its saved value is kept.
+* *Corresponding Lever* can't be chosen while *Stimulus Presentation* is *None*. Choosing *None* while *Corresponding Lever* is the correct response switches it to *Any Lever*.
+* Choosing a correct response other than *Any Lever* switches bias correction off. Switching bias correction off, either way, keeps the threshold, or resets it to 10 if it is not a whole number of at least 1.
+* *Unlimited* sets the response window or retrieval window to 0. A field set to 0 shows as *Unlimited*.
+* The error timeout has an On/Off switch in its header. While it is off, its duration is hidden and kept.
+* A step's description, from `description` in `STEPS` in `dashboard/src/lib/protocol.ts`, is shown under its heading. An empty description shows nothing.
+* Some settings have an info icon that shows a help message on hover. The messages are in `HELP_MESSAGES` in `dashboard/src/lib/protocol.ts`, and a setting with an empty message shows no icon.
 
 ### Saving
 
@@ -37,12 +46,10 @@ The protocol is validated, then written through a save dialog. `modified_at` and
 
 `parseProtocol()` in `device/src/session/protocol.cpp`:
 
-* `format` is `bbox-protocol` and `format_version` is `1`.
-* `metadata.name` and all five `parameters` are present, with `session_duration_min` at least 1.
-* The timeline has at least one item. Each has an `id` and a `type` (`training` or `interval`), and training items have a `stage` from 1 to 4. `repeat` defaults to 1 and is at least 1.
-* Each item's `parameters` are merged over the protocol's. The protocol's parameters and each merged set have no negative values, and `water_reward_ms` is within the [pulse limit](device-architecture.md#safety).
-* Unknown fields are ignored.
+* `format` is `bbox-protocol` and `format_version` is `2`.
+* `metadata.name` and `session_duration_min` are present, with `session_duration_min` at least 1.
+* Every stage field is present, with a listed value or the right type. Durations and `session_duration_min` are whole numbers within the range of `int`: a value with a fraction, including one written as `1000.0`, is rejected. Durations are not negative, `valve_time_ms` is between 1 and the [pulse limit](device-architecture.md#safety), and `bias_correction.max_presses` is a whole number of at least 1.
+* `correct_lever` requires a stimulus. Enabled bias correction requires `any_lever`. An enabled error timeout has a positive `duration_ms`.
+* Unknown fields are ignored. Fields the stage does not use, such as the response window when `accept` is `none`, are read but have no effect.
 
 A rejected protocol is logged and the message is dropped (see [Dashboard to Device](../shared/README.md#dashboard-to-device)). The device saves the protocol object as received with the session data.
-
-The device accepts duplicate item IDs, unknown fields, and overrides of parameters a stage does not use. The dashboard rejects them.

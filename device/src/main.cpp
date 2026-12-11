@@ -45,7 +45,7 @@ namespace {
     int run(int argc, char* argv[], const std::shared_ptr<DashboardSink>& dashboardSink) {
         spdlog::info("Behavior Box Device v{}", kDeviceVersion);
         if (kSimulated) {
-            spdlog::info("[Target: macOS] Simulating hardware with the keyboard.");
+            spdlog::info("[Target: Simulated] Simulating hardware with the keyboard.");
         } else {
             spdlog::info("[Target: Raspberry Pi] Running on ARM Linux.");
         }

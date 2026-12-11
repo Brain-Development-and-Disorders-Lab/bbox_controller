@@ -1,53 +1,81 @@
 #pragma once
 
-#include <optional>
 #include <string>
-#include <vector>
 
 #include <nlohmann/json.hpp>
 
-#include "timing.h"
+// Task protocol files sent by the dashboard, the format is defined in `dashboard/src/lib/protocol.ts`. A protocol
+// defines one stage, run as a trial followed by an inter-trial interval, repeated until the session duration has passed.
 
-// Task protocol files sent by the dashboard, the format is defined in `dashboard/src/lib/protocol.ts`
+// What is shown at stimulus onset. The vertical bars are shown on a random display and mark the correct lever's side.
+// `SingleHemisphere` leaves the other display blank. `BothHemispheres` shows horizontal bars on the other display.
+enum class StageStimulus { None, SingleHemisphere, BothHemispheres };
 
-// Timeline item parameters, in milliseconds. A `reaction_window_ms` or `reward_retrieval_ms` of 0 is no limit.
-struct Parameters {
-    int reaction_window_ms = 0;
-    int reward_retrieval_ms = 0;
-    int inter_trial_interval_ms = 0;  // Duration of interval items
-    int water_reward_ms = 0;
+// Outputs switched on for the length of a phase
+struct PhaseOutputs {
+    bool leverLights = false;
+    bool portLight = false;
 };
 
-// Training trials are a task stage the subject responds to, intervals are a timed pause between them
-enum class TrialType { Training, Interval };
+// Bias correction, for `AnyLever` only. When one lever is pressed at least `maxPresses` times from the start of a
+// training trial to the end of its interval, and the other lever is not, the next training trial rewards only the
+// opposite lever. Only that one trial is corrected.
+struct StageBiasCorrection {
+    bool enabled = false;
+    int maxPresses = 1;  // At least 1
+};
 
-/// Name used in protocol files and session data, e.g. "training"
-const char* trialTypeName(TrialType type);
+// The response that earns the reward. With `None`, the reward is delivered at onset, the trial has no response phase,
+// and the window and outputs are unused.
+struct StageResponse {
+    enum class Accept { None, AnyLever, CorrectLever };
 
-struct TimelineItem {
-    std::string id;
-    TrialType type = TrialType::Training;
-    int repeat = 1;
-    std::optional<int> stage;  // Training only, from 1
-    Parameters parameters;  // Protocol parameters with this item's overrides applied
+    Accept accept = Accept::None;
+    int responseWindowMs = 0;  // 0 is unlimited
+    PhaseOutputs outputs;
+    StageBiasCorrection biasCorrection;
+};
+
+// Water delivered after a correct response, or at onset, then available until a lick or the retrieval window ends
+struct StageReward {
+    int valveTimeMs = 1;
+    int retrievalMs = 0;        // 0 is unlimited
+    bool keepStimulus = false;  // The stimulus stays on until reward retrieval ends, otherwise it clears at the response
+    PhaseOutputs outputs;
+};
+
+// A timeout after an error, with all outputs off and the displays blank
+struct StageErrorTimeout {
+    bool enabled = false;
+    int durationMs = 0;
+};
+
+struct Stage {
+    StageStimulus stimulus = StageStimulus::SingleHemisphere;
+    StageResponse response;
+    StageReward reward;
+    StageErrorTimeout errorTimeout;
+    int interTrialIntervalMs = 0;
 };
 
 struct Protocol {
     std::string name;
     int sessionDurationMin = 0;
-    Parameters parameters;
-    bool loop = false;
-    std::vector<TimelineItem> items;
+    Stage stage;
     nlohmann::json source;  // The protocol file as received, saved unchanged with the session
 };
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Parameters, reaction_window_ms, reward_retrieval_ms, inter_trial_interval_ms,
-                                   water_reward_ms)
+/// An integer field of a message or protocol. `get<int>()` alone would truncate a fraction, wrap a value outside `int`,
+/// and read a boolean as 0 or 1.
+/// @throws nlohmann::json::exception if the field is missing or not a number
+/// @throws std::invalid_argument if it is a boolean, has a fraction, or is outside the range of `int`
+int wholeNumber(const nlohmann::json& object, const char* field);
 
-/// A limit parameter as a `Timer` duration, empty for no limit (0)
-std::optional<Milliseconds> limit(int ms);
-
-/// Parses a protocol file, applying each timeline item's parameter overrides
-/// @throws nlohmann::json::exception or std::invalid_argument if the protocol is malformed, a stage is outside 1 to 4,
-/// the session duration is not positive, a duration is negative, or `water_reward_ms` exceeds `kMaxPulse`
+/// Parses a protocol file
+/// @throws nlohmann::json::exception if a field is missing or of the wrong type
+/// @throws std::invalid_argument if the format is not supported, a name is unknown, a number that must be whole is a
+/// boolean, has a fraction, or is outside the range of `int`, the session duration is not positive, a duration is
+/// negative, `valve_time_ms` is not between 1 ms and `kMaxPulse`, an enabled error timeout has no duration, the
+/// correct lever is required without a stimulus, `max_presses` is below 1, or bias correction is enabled without
+/// `any_lever`
 Protocol parseProtocol(const nlohmann::json& data);

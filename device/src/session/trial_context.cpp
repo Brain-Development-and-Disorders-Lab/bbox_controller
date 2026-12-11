@@ -3,6 +3,8 @@
 #include <cmath>
 #include <limits>
 
+#include <spdlog/spdlog.h>
+
 namespace {
     constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 
@@ -27,8 +29,9 @@ namespace {
     }
 }
 
-TrialContext::TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics, Reporter reporter)
-    : gpio_(gpio), displays_(displays), statistics_(statistics), reporter_(std::move(reporter)) {}
+TrialContext::TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics, Reporter reporter,
+                           uint32_t seed)
+    : gpio_(gpio), displays_(displays), statistics_(statistics), reporter_(std::move(reporter)), random_(seed) {}
 
 std::optional<Clock::time_point> TrialContext::pressedAt(Input input) const {
     return pressedAt_[index(input)];
@@ -40,10 +43,11 @@ void TrialContext::setOutput(Output output, bool on) {
     recordOutputs();
 }
 
-void TrialContext::pulse(Output output, Milliseconds duration) {
+bool TrialContext::pulse(Output output, Milliseconds duration) {
     // `Gpio` switches the output off at the deadline, between frames, and logs when it did
-    gpio_.pulse(output, duration);
+    const bool switchedOn = gpio_.pulse(output, duration);
     recordOutputs();
+    return switchedOn;
 }
 
 bool TrialContext::pulsing(Output output) const {
@@ -65,12 +69,12 @@ void TrialContext::showGrating(DisplaySide side, const Grating& grating) {
     recordStimulus(side, {{"action", "grating"}, {"grating", grating}});
 }
 
-void TrialContext::clearDisplays(DisplaySide side) {
-    displays_.clearStimuli(side);
+void TrialContext::clearDisplays() {
+    displays_.clearStimuli();
     if (record_.stimOnTriggerTime && !record_.stimOffTriggerTime) {
         record_.stimOffTriggerTime = sessionTime();
     }
-    recordStimulus(side, {{"action", "clear"}});
+    recordStimulus(DisplaySide::Both, {{"action", "clear"}});
 }
 
 void TrialContext::enterState(const std::string& state) {
@@ -97,9 +101,8 @@ void TrialContext::respond(Clock::time_point time, std::optional<Choice> choice)
     }
 }
 
-void TrialContext::recordCue(DisplaySide side, const std::string& hemisphere) {
-    record_.cueSide = sideName(side);
-    record_.cueHemisphere = hemisphere;
+void TrialContext::recordStimulusSide(DisplaySide side) {
+    record_.stimSide = sideName(side);
 }
 
 void TrialContext::setCorrectChoice(Choice choice) {
@@ -107,9 +110,12 @@ void TrialContext::setCorrectChoice(Choice choice) {
 }
 
 void TrialContext::deliverWater() {
-    pulse(Output::WaterValve, Milliseconds(parameters().water_reward_ms));
+    if (!pulse(Output::WaterValve, Milliseconds(stage().reward.valveTimeMs))) {
+        spdlog::error("[Session] The water valve did not open in trial {}", record_.trialNum);
+        return;
+    }
     statistics_.n_rewards++;
-    record_.rewardValveTime += parameters().water_reward_ms / 1000.0;
+    record_.rewardValveTime += stage().reward.valveTimeMs / 1000.0;
 }
 
 void TrialContext::rewardLick(Clock::time_point time) {
@@ -138,26 +144,24 @@ Milliseconds TrialContext::elapsed() const {
 }
 
 bool TrialContext::coinFlip() {
-    return std::bernoulli_distribution(0.5)(random_);
+    // One bit of the generator's output, which the standard defines exactly. A distribution's output differs between
+    // standard libraries, and the same seed would give different flips on macOS and the Pi.
+    return (random_() & 1) != 0;
 }
 
-void TrialContext::begin(const TimelineItem& item, int trialNum, int itemRepetition, Clock::time_point sessionStart) {
+void TrialContext::begin(const Stage& stage, TrialType type, int trialNum, Clock::time_point sessionStart) {
     reset();
-    item_ = &item;
+    stage_ = &stage;
     sessionStart_ = sessionStart;
     startedAt_ = Clock::now();
     completed_ = false;
 
     record_ = {};
     record_.trialNum = trialNum;
-    record_.itemId = item.id;
-    record_.itemRepetition = itemRepetition;
-    record_.type = item.type;
-    record_.stage = item.stage;
-    record_.parameters = item.parameters;
+    record_.type = type;
     record_.startTime = sessionTime();
     // Training trials start as no-go until `respond()` records a choice. Intervals have no choice.
-    if (item.type == TrialType::Training) {
+    if (type == TrialType::Training) {
         record_.choice = Choice::NoGo;
     }
 
@@ -192,16 +196,13 @@ void TrialContext::sample() {
         // Every press is counted, even several accepted in one frame
         switch (change.input) {
             case Input::NosePoke:
-                statistics_.n_nose_pokes++;
                 record_.nosePokes++;
                 record_.lickTimes.push_back(sessionTime(change.time));
                 break;
             case Input::LeftLever:
-                statistics_.n_left_lever_presses++;
                 record_.leftLeverPresses++;
                 break;
             case Input::RightLever:
-                statistics_.n_right_lever_presses++;
                 record_.rightLeverPresses++;
                 break;
         }
@@ -243,8 +244,13 @@ void TrialContext::reset() {
     displays_.clearStimuli();
 }
 
+const std::string* TrialContext::openState() const {
+    const bool open = !record_.states.empty() && std::isnan(record_.states.back().second[1]);
+    return open ? &record_.states.back().first : nullptr;
+}
+
 void TrialContext::closeState(double trialTime) {
-    if (!record_.states.empty() && std::isnan(record_.states.back().second[1])) {
+    if (openState()) {
         record_.states.back().second[1] = trialTime;
     }
 }
@@ -268,13 +274,13 @@ void TrialContext::recordOutputs() {
 }
 
 void TrialContext::reportInput(const std::string& event, Clock::time_point time) const {
-    const bool inState = !record_.states.empty() && std::isnan(record_.states.back().second[1]);
+    const std::string* state = openState();
     reporter_({
         {"type", "input_event"},
         {"event", event},
         {"time", sessionTime(time)},
         {"trial_num", record_.trialNum},
-        {"state", inState ? nlohmann::json(record_.states.back().first) : nlohmann::json(nullptr)},
+        {"state", state ? nlohmann::json(*state) : nlohmann::json(nullptr)},
     });
 }
 

@@ -33,6 +33,11 @@ bool TestRunner::isTest(const std::string& command) {
     return find(command) != nullptr;
 }
 
+bool TestRunner::hasDuration(const std::string& command) {
+    const Definition* definition = find(command);
+    return definition && definition->kind != Kind::Inputs;
+}
+
 TestRunner::TestRunner(Gpio& gpio, DisplayManager& displays, Reporter reporter)
     : gpio_(gpio), displays_(displays), reporter_(std::move(reporter)) {}
 

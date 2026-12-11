@@ -23,13 +23,13 @@ Subjects/<subject>/<yyyy-mm-dd>/<NNN>/
 
 * The date is the local date at session start.
 * `<NNN>` is one more than the highest numeric folder already present for that subject and date.
-* The characters `\ / : * ? " < > |` in the subject are replaced with `_`.
+* Control characters and the characters `\ / : * ? " < > |` in the subject are replaced with `_`. A subject of `.` or `..` is written as `_`.
 
 ## Session Files
 
 | File | Written | Contents |
 | --- | --- | --- |
-| `_bbox_taskProtocol.raw.json` | At start | The protocol object as received |
+| `_bbox_taskProtocol.raw.json` | At start | The protocol object as received, including the stage settings |
 | `_bbox_taskSettings.raw.json` | At start, rewritten at end | Session settings and totals (below) |
 | `_bbox_taskData.raw.jsonable` | One line per trial, flushed | One JSON object per trial (below) |
 | `_ibl_trials.table.csv` | One row per trial, flushed | One row per trial (below) |
@@ -39,7 +39,7 @@ Each trial is written when it finishes, so a crash loses only the trial in progr
 
 ### Task Settings
 
-`SUBJECT_NAME`, `SESSION_DATE`, `SESSION_NUMBER`, `SESSION_START_TIME`, `SESSION_END_TIME`, `SESSION_END_STATE` (`completed` or `stopped`), `PROTOCOL_NAME`, `PROTOCOL_LOOP`, `SESSION_DURATION_MIN`, `PARAMETERS`, `DISPLAY` (the [display settings](stimuli.md#recording) and patch sizes), `NTRIALS`, `NTRIALS_CORRECT`, `NREWARDS`, `TOTAL_REWARD_VALVE_TIME`, `TOTAL_WATER_DELIVERED`, `TIMEBASE`. Counts are the [session statistics](sessions-and-trials.md#statistics).
+`SUBJECT_NAME`, `SESSION_DATE`, `SESSION_NUMBER`, `SESSION_START_TIME`, `SESSION_END_TIME`, `SESSION_END_STATE` (`completed` or `stopped`), `PROTOCOL_NAME`, `SESSION_DURATION_MIN`, `DISPLAY` (the [display settings](stimuli.md#recording) and patch sizes), `NTRIALS`, `NTRIALS_CORRECT`, `NREWARDS`, `TOTAL_REWARD_VALVE_TIME`, `TOTAL_WATER_DELIVERED`, `TIMEBASE`. Counts are the [session statistics](sessions-and-trials.md#statistics).
 
 Water volume is not calculated. `TOTAL_WATER_DELIVERED`, `reward_amount`, and `rewardVolume` are always empty (`null` in JSON, `NaN` in the CSV).
 
@@ -50,16 +50,13 @@ Start and end times are local wall-clock times in ISO 8601 with microseconds. Th
 | Field | Contents |
 | --- | --- |
 | `trial_num` | From 0 across the session |
-| `timeline_item`, `item_repetition` | Item ID and repetition (from 0) |
-| `trial_type`, `stage` | `training` or `interval`; stage or `null` |
-| `parameters` | Parameters after the item's overrides |
-| `cue_side` | `cueSide`, or `null` |
-| `cue_hemisphere` | `cueHemisphere`, or `null` |
+| `trial_type` | `training` or `interval` |
+| `stim_side` | `stimSide`, or `null` |
 | `correct_choice` | `correctChoice`, or `null` |
 | `response_side` | Same as `choice` |
 | `response_time` | Response time minus go cue time (`response_times` minus `goCue_times`), or `null` |
 | `trial_correct` | `true` if `feedbackType` is 1, `false` if -1, `null` if no feedback |
-| `reward_valve_time` | Seconds the valve was opened for rewards |
+| `reward_valve_time` | Seconds of valve opening requested for rewards. A pulse cut short when the trial ends is counted in full. |
 | `interrupted` | `true` if the session stopped or completed before the trial completed |
 | `reward_amount` | `null` |
 | `behavior_data` | `Trial start timestamp`, `Trial end timestamp`, `States timestamps`, `Events timestamps`, `Stimuli` |
@@ -83,15 +80,12 @@ Columns, in order. Columns ending in `_times` or numbered `intervals_` are secon
 | `rewardVolume` | Always `NaN` |
 | `contrastLeft`, `contrastRight` | Contrast of the first grating shown on the left and on the right display. A grating on `both` sets both. `NaN` if no grating was shown on that display. |
 | `trialNum` | Trial number from 0 across the session |
-| `timelineItem`, `itemRepetition` | Item ID and repetition (from 0) |
 | `trialType` | `training` or `interval` |
-| `stage` | Training stage, `NaN` for intervals |
-| `cueSide` | Display of the cue grating, `left` or `right`. `NaN` if no cue was shown. |
-| `cueHemisphere` | `same` or `opposite`. `NaN` if no cue was shown. |
-| `correctChoice` | The only lever press that is rewarded, -1 or 1. `NaN` if any response is rewarded (stages 1 and 2, intervals). |
+| `stimSide` | Display of the stimulus (vertical bars), `left` or `right`. `NaN` if no stimulus was shown. |
+| `correctChoice` | The only lever press that is rewarded, -1 or 1. Set when the stage accepts only the correct lever, and in a trial corrected for bias (see [Bias Correction](sessions-and-trials.md#bias-correction)). `NaN` otherwise, and for intervals. |
 | `valveOpen_times` | When the water valve first switched on in the trial |
 | `rewardLick_times` | The lick that ended reward retrieval |
-| `rewardValveTime` | Total seconds the valve was open for rewards |
+| `rewardValveTime` | Total seconds of valve opening requested for rewards. A pulse cut short when the trial ends is counted in full. |
 | `nosePokes`, `leftLeverPresses`, `rightLeverPresses` | Activations of each input during the trial |
 | `interrupted` | 1 if the session stopped or completed before the trial completed, otherwise 0 |
 
@@ -108,6 +102,7 @@ Columns: `times`, `trialNum`. One row per accepted nose poke press, in the order
 * Times are measured with a monotonic clock.
 * CSV times and `behavior_data`'s `Trial start timestamp` and `Trial end timestamp` are seconds from session start.
 * `States timestamps`, `Events timestamps`, and `Stimuli` times are seconds from trial start. Each state is a list of `[start, end]` pairs.
+* States are `response`, `reward_retrieval`, and `error_timeout` in training trials, and `interval` in interval trials. A training trial enters only the states its stage and outcome reach.
 * Events are named `<channel>_on` / `<channel>_off` for every input and output change, plus `go_cue` and `error_feedback`. Output changes during a trial that the trial did not make, such as with simulator keys, are recorded too.
 * Input events are timed at the edge that started the change, from the kernel's timestamp. Changes are accepted one [debounce](device-architecture.md#input-debounce) period after their last edge. A change that began just before a trial started is recorded in that trial at a negative time. Changes that began before the session started are not recorded.
 * `response_time` in the task data is measured from `goCue_times`. `response_times - stimOn_times` is measured from the cue's presentation.

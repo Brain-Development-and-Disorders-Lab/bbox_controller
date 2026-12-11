@@ -4,19 +4,21 @@ import { useEffect, useState } from "react";
 // Blueprint components
 import { Alert, Button, Dialog, DialogBody, DialogFooter } from "@blueprintjs/core";
 
+// Custom components
+import DialogActions from "../DialogActions";
+
 // Custom types
-import { Device, DeviceEditDialogProps } from "../../../types";
+import { DeviceEditDialogProps } from "../../../types";
 
 // Utility functions
-import { isSameAddress, isValidHost, isValidPort } from "../../lib/util";
-import { DEFAULT_DISPLAY_SETTINGS } from "../../lib/display";
+import { isSameAddress, isValidHost, isValidPort, parseNumberInput } from "../../lib/util";
 
 // Defaults for a newly added device
 const DEFAULT_ADDRESS = "localhost";
 const DEFAULT_PORT = 8765;
 
 const DeviceEditDialog = (props: DeviceEditDialogProps) => {
-  const [device, setDevice] = useState(props.device);
+  const { device } = props;
   const isAdding = device === undefined;
 
   const [deviceName, setDeviceName] = useState("");
@@ -24,14 +26,14 @@ const DeviceEditDialog = (props: DeviceEditDialogProps) => {
   const [devicePort, setDevicePort] = useState(DEFAULT_PORT);
   const [isRemoveAlertOpen, setIsRemoveAlertOpen] = useState(false);
 
+  // The fields start from the device each time the dialog opens
   useEffect(() => {
     if (props.isOpen) {
-      setDevice(props.device);
-      setDeviceName(props.device?.name ?? "");
-      setDeviceAddress(props.device?.network.host ?? DEFAULT_ADDRESS);
-      setDevicePort(props.device?.network.port ?? DEFAULT_PORT);
+      setDeviceName(device?.name ?? "");
+      setDeviceAddress(device?.network.host ?? DEFAULT_ADDRESS);
+      setDevicePort(device?.network.port ?? DEFAULT_PORT);
     }
-  }, [props.isOpen, props.device]);
+  }, [props.isOpen, device]);
 
   const isNameValid = deviceName.trim() !== "";
   const isAddressValid = isValidHost(deviceAddress);
@@ -39,19 +41,11 @@ const DeviceEditDialog = (props: DeviceEditDialogProps) => {
   const duplicate = props.devices.find((other) => other.id !== device?.id && isSameAddress(other.network, { host: deviceAddress, port: devicePort }));
 
   const handleSaveClick = () => {
-    const updated: Device = {
+    props.onSave({
       id: device?.id ?? crypto.randomUUID(),
       name: deviceName.trim(),
-      network: {
-        host: deviceAddress,
-        port: devicePort,
-      },
-      status: device?.status ?? "disconnected",
-      info: device?.info,
-      displaySettings: device?.displaySettings ?? DEFAULT_DISPLAY_SETTINGS,
-    };
-
-    props.onSave(updated);
+      network: { host: deviceAddress, port: devicePort },
+    });
     props.onClose();
   };
 
@@ -71,34 +65,31 @@ const DeviceEditDialog = (props: DeviceEditDialogProps) => {
     >
       <DialogBody style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
         <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-          <p style={{ marginBottom: "0px" }}>Device Name:</p>
+          <p>Device Name:</p>
           <input type={"text"} placeholder={"Enter device name"} value={deviceName} onChange={(event) => setDeviceName(event.target.value)} autoFocus={isAdding} />
-          {!isNameValid && <p style={{ marginBottom: "0px", fontSize: "12px", color: "red" }}>Must not be empty</p>}
+          {!isNameValid && <p style={{ fontSize: "12px", color: "red" }}>Must not be empty</p>}
         </div>
         <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-          <p style={{ marginBottom: "0px" }}>Device Address:</p>
+          <p>Device Address:</p>
           <input type={"text"} placeholder={"<hostname>.local"} value={deviceAddress} onChange={(event) => setDeviceAddress(event.target.value)} />
-          {!isAddressValid && <p style={{ marginBottom: "0px", fontSize: "12px", color: "red" }}>Must be a hostname, such as "bbox-1.local", or an IP address</p>}
+          {!isAddressValid && <p style={{ fontSize: "12px", color: "red" }}>Must be a hostname, such as "bbox-1.local", or an IP address</p>}
         </div>
         <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-          <p style={{ marginBottom: "0px" }}>Device Port:</p>
-          <input type={"number"} min={1} max={65535} value={Number.isNaN(devicePort) ? "" : devicePort} onChange={(event) => setDevicePort(parseInt(event.target.value))} />
-          {!isPortValid && <p style={{ marginBottom: "0px", fontSize: "12px", color: "red" }}>Must be a port between 1 and 65535</p>}
+          <p>Device Port:</p>
+          <input type={"number"} min={1} max={65535} value={Number.isNaN(devicePort) ? "" : devicePort} onChange={(event) => setDevicePort(parseNumberInput(event.target.value))} />
+          {!isPortValid && <p style={{ fontSize: "12px", color: "red" }}>Must be a port between 1 and 65535</p>}
         </div>
-        {duplicate && <p style={{ marginBottom: "0px", fontSize: "12px", color: "red" }}>This address and port are already used by <b>{duplicate.name}</b></p>}
+        {duplicate && <p style={{ fontSize: "12px", color: "red" }}>This address and port are already used by <b>{duplicate.name}</b></p>}
       </DialogBody>
       <DialogFooter
         actions={
-          <div>
-            <Button intent={"danger"} icon={"cross-circle"} text={"Cancel"} onClick={props.onClose} />
-            <Button
-              intent={"success"}
-              icon={"tick-circle"}
-              text={isAdding ? "Add" : "Save"}
-              disabled={!isNameValid || !isAddressValid || !isPortValid || duplicate !== undefined}
-              onClick={handleSaveClick}
-            />
-          </div>
+          <DialogActions
+            confirmText={isAdding ? "Add" : "Save"}
+            confirmIcon={"tick-circle"}
+            isConfirmDisabled={!isNameValid || !isAddressValid || !isPortValid || duplicate !== undefined}
+            onCancel={props.onClose}
+            onConfirm={handleSaveClick}
+          />
         }
       >
         {!isAdding && <Button intent={"danger"} variant={"minimal"} icon={"trash"} text={"Remove"} onClick={() => setIsRemoveAlertOpen(true)} />}

@@ -26,7 +26,8 @@ nlohmann::json statesTimestamps(const TrialRecord& record);
 // - `alf/_ibl_trials.table.csv`, one row per trial using IBL's trials columns, times in seconds from session start
 // - `alf/_ibl_licks.table.csv`, one row per lick with its time and trial number
 //
-// Each trial is written and flushed as soon as it finishes. A crash loses at most the trial in progress.
+// Each trial is written and flushed to the operating system as soon as it finishes. A process crash loses at most the
+// trial in progress. A power loss can lose more.
 class SessionWriter {
 public:
     /// Creates the next numbered session folder for today and writes the initial files, including `protocol.source`
@@ -50,6 +51,8 @@ private:
     /// Rewrites the task settings file from `settings_`
     /// @return False if it could not be written, the reason is logged
     bool writeSettings();
+    /// Closes the task data, trials table, and licks table. A stream that failed stays failed.
+    void closeFiles();
 
     bool active_ = false;
     std::filesystem::path directory_;

@@ -15,14 +15,14 @@
 | [Building and Releasing](building-and-releasing.md) | Platforms, building the device and dashboard, versions, checks, releases |
 | [device/README.md](../device/README.md#source-layout) | Device source layout and extension points |
 | [dashboard/README.md](../dashboard/README.md#source-layout) | Dashboard source layout and extension points |
-| [Trials](../device/src/session/trials/README.md) | Adding training stages and trial types |
+| [Trials](../device/src/session/trials/README.md) | Adding stage settings and trial types |
 
 ## Reference
 
 | Page | Contents |
 | --- | --- |
-| [System Architecture](system-architecture.md) | The two applications, how they connect, limitations |
-| [Device Architecture](device-architecture.md) | Device components, main loop, threads, timing, safety |
+| [Architecture](architecture.md) | The two applications, how they connect, limitations |
+| [Device Architecture](device-architecture.md) | Device components and structure diagram, main loop, threads, timing, safety |
 | [Dashboard Architecture](dashboard-architecture.md) | Dashboard processes, IPC, connections, statistics plots, stored files |
 | [Sessions and Trials](sessions-and-trials.md) | Session lifecycle, statistics counters, implemented trials |
 | [Stimuli](stimuli.md) | Display settings, gratings, the display test |

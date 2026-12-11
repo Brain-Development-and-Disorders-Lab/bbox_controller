@@ -31,9 +31,10 @@ public:
     // Sends `input_event` messages to the dashboard
     using Reporter = std::function<void(const nlohmann::json& message)>;
 
-    /// @param statistics The session's totals, updated as inputs, rewards, and trials are recorded
+    /// @param statistics The session's totals, updated as rewards and trials are recorded
     /// @param reporter Receives an `input_event` message for each input change recorded
-    TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics, Reporter reporter);
+    /// @param seed Seeds `coinFlip()`
+    TrialContext(Gpio& gpio, DisplayManager& displays, Statistics& statistics, Reporter reporter, uint32_t seed);
 
     TrialContext(const TrialContext&) = delete;
     TrialContext& operator=(const TrialContext&) = delete;
@@ -48,7 +49,8 @@ public:
     /// Switches an output on or off, cancelling any pulse on it
     void setOutput(Output output, bool on);
     /// Switches on for `duration`, then off automatically
-    void pulse(Output output, Milliseconds duration);
+    /// @return False if the output could not be switched on
+    bool pulse(Output output, Milliseconds duration);
     /// True until a pulse on `output` has ended
     bool pulsing(Output output) const;
 
@@ -58,25 +60,24 @@ public:
     /// sets `contrastLeft` or `contrastRight`.
     /// @throws std::invalid_argument if the grating is invalid, see `validate()`
     void showGrating(DisplaySide side, const Grating& grating);
-    /// Clears the gratings, the first clear after a grating sets `stimOffTrigger_times` and `stimOff_times`
-    void clearDisplays(DisplaySide side = DisplaySide::Both);
+    /// Clears both displays, the first clear after a grating sets `stimOffTrigger_times` and `stimOff_times`
+    void clearDisplays();
 
     // ----- Task events, recorded with IBL's trials definitions -----
 
     /// Enters a named state, e.g. "response", ending the previous one
     void enterState(const std::string& state);
     /// The cue telling the subject it can respond (`goCue_times`)
-    /// @return The time recorded, for ignoring presses that began before the cue
+    /// @return The time recorded, for ignoring presses that began before the go cue
     Clock::time_point goCue();
     /// The subject's response (`response_times`, and `choice` if given), only the first response is kept
     /// @param time When the response happened, e.g. from `pressedAt()`
     void respond(Clock::time_point time, std::optional<Choice> choice = std::nullopt);
-    /// The cue shown, its display and hemisphere (`cueSide`, `cueHemisphere`)
-    /// @param hemisphere "same" or "opposite"
-    void recordCue(DisplaySide side, const std::string& hemisphere);
+    /// The display the stimulus was shown on (`stimSide`)
+    void recordStimulusSide(DisplaySide side);
     /// The only lever press rewarded (`correctChoice`), not set when any response is rewarded
     void setCorrectChoice(Choice choice);
-    /// Opens the water valve for the trial's `water_reward_ms`
+    /// Opens the water valve for the stage's `valve_time_ms`. A reward is recorded only if the valve opened.
     void deliverWater();
     /// The lick that collected the reward (`rewardLick_times`), only the first is kept
     /// @param time When the lick began, from `pressedAt()`
@@ -86,14 +87,10 @@ public:
     /// Negative feedback for an incorrect or missing response (`feedback_times`, `feedbackType` -1)
     void errorFeedback();
 
-    // ----- Timing -----
+    // ----- Stage and randomness -----
 
-    /// The protocol's parameters with this trial's overrides applied
-    const Parameters& parameters() const { return item_->parameters; }
-    const TimelineItem& item() const { return *item_; }
-
-    /// Since the trial began
-    Milliseconds elapsed() const;
+    /// The protocol's stage
+    const Stage& stage() const { return *stage_; }
     /// True or false with equal probability
     bool coinFlip();
 
@@ -109,10 +106,10 @@ private:
     // ----- Called by `SessionRunner` -----
 
     /// Resets the hardware and starts recording a new trial
+    /// @param stage Kept by reference until the next `begin()`
     /// @param trialNum From 0, across the whole session
-    /// @param itemRepetition From 0, within the timeline item
     /// @param sessionStart Origin of the record's session times
-    void begin(const TimelineItem& item, int trialNum, int itemRepetition, Clock::time_point sessionStart);
+    void begin(const Stage& stage, TrialType type, int trialNum, Clock::time_point sessionStart);
     /// Records the input changes from the last `Gpio::poll()`, output changes, and the times of stimuli presented
     /// since the last call. Call once per frame, before updating the trial.
     void sample();
@@ -121,12 +118,16 @@ private:
     TrialRecord finish();
     /// Switches everything off and clears the gratings
     void reset();
+    /// Since the trial began
+    Milliseconds elapsed() const;
 
+    /// The state entered and not yet ended, if any
+    const std::string* openState() const;
     /// Ends the open state, if any, at `trialTime`
     void closeState(double trialTime);
-    /// Seconds from the session's start to `time`, now by default
+    /// Seconds from the session's start to `time`, the current time by default
     double sessionTime(Clock::time_point time = Clock::now()) const;
-    /// Seconds from the trial's start to `time`, now by default
+    /// Seconds from the trial's start to `time`, the current time by default
     double trialTime(Clock::time_point time = Clock::now()) const;
     /// Records the output changes logged by `Gpio` since the last call as events
     void recordOutputs();
@@ -142,9 +143,9 @@ private:
     DisplayManager& displays_;
     Statistics& statistics_;
     Reporter reporter_;
-    std::mt19937 random_{std::random_device{}()};
+    std::mt19937 random_;
 
-    const TimelineItem* item_ = nullptr;
+    const Stage* stage_ = nullptr;
     Clock::time_point sessionStart_;
     Clock::time_point startedAt_;
     bool completed_ = false;

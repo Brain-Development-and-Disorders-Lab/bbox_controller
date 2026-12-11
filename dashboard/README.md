@@ -45,17 +45,19 @@ The subject and loaded protocol are not saved between launches.
 2. Click *Choose a protocol file...*, select a protocol, review it, and click *Confirm*. The file picker starts in the protocol directory.
 3. Click *Start Session*.
 
-The session runs until the protocol's timeline finishes or *Stop Session* is clicked. A looping timeline runs until stopped. The device records the session to its own storage as it runs.
+The session repeats the protocol's stage, each trial followed by the inter-trial interval, until the session duration has passed or *Stop Session* is clicked. The device records the session to its own storage as it runs.
 
 ### Protocols
 
 Click *New Protocol* to create a protocol, or *Edit Protocol* to change the loaded one. Protocol checks, editor behavior, and saving are in [Protocols](../docs/protocols.md). The file format is in [shared/README.md](../shared/README.md#protocol-files). In the editor:
 
-* *Add Trial* adds an interval or a training stage after the selected item.
-* Selecting an item allows changing its description or repeat count, moving it, or removing it.
-* The inter-trial interval is a default for intervals. The other parameters except the session duration are defaults for training items.
-* An empty override field uses the protocol's value, shown as the placeholder.
-* *Loop Protocol Timeline* restarts the timeline when it ends.
+* The trial's phases are listed in the order they run.
+* *Presets* fills in the stage from training stage 1 to 5, as a starting point.
+* *1 Stimulus Onset* sets the stimulus: none, a single hemisphere (vertical bars on one display), or both hemispheres (vertical bars on one display, horizontal bars on the other). The vertical bars mark the correct side. It previews every possible trial with its correct response.
+* *2 Response* sets the correct response, its response window, and the lights during the response.
+* *3a Reward* sets the reward valve time, the retrieval window, the lights during the reward, and whether the stimulus stays on.
+* *3b Error Timeout* is switched on or off with the switch in its header, and sets the timeout's duration.
+* *4 Inter-Trial Interval* sets the pause before the next trial.
 
 *Save* writes the protocol to a JSON file, by default in the protocol directory. Problems are listed in the editor.
 
@@ -81,7 +83,7 @@ The devices directory can be changed only while every device is disconnected. Th
 | --- | --- |
 | *Connection Error* notification | The device is not running, or is not reachable at the address and port entered. The dashboard computer must be on the lab router's network. |
 | *Start Session* is disabled | A condition listed under [Device Tab](#device-tab) is not met. |
-| A session does not start | The device rejected it. The reason is in the *Console*, for example a training stage that is not implemented on the device. |
+| A session does not start | The device rejected it. The reason is in the *Console*, for example a protocol saved by a dashboard with a different protocol format version. |
 | *Edit* is disabled for a device | The device is connected. Disconnect it first. |
 | The devices directory cannot be changed | A device is connected. Disconnect every device first. |
 | *Sync Data* reports *Device stopped responding during sync* | No file arrived from the device for 30 seconds. Files already written are kept, and running *Sync Data* again copies the rest. |
@@ -94,14 +96,16 @@ dashboard/
 ├── main.js                  Electron main process: device connections, data sync, settings, file access
 ├── preload.js               The `window.dashboardAPI` bridge between the main process and the interface
 ├── types/index.d.ts         Shared TypeScript types, including `DashboardAPI`
+├── tests/                   Tests run with `yarn test`, using Node's built-in test runner
 └── src/
     ├── App.tsx              Device list, device information, and device tabs
     ├── components/          Interface components, one folder each
     └── lib/
         ├── display.ts       Display settings defaults, validation, and display sizes
-        ├── protocol.ts      Protocol defaults, validation, and serialization
+        ├── protocol.ts      Protocol format, stage presets, validation, and serialization
+        ├── stageSummary.ts  The read-only summary of a stage's settings
         ├── statistics.ts    Measures for the statistics plots
-        └── util.ts          Shared helpers
+        └── util.ts          Shared helpers, including toasts and number input parsing
 ```
 
 The interface uses React with [Blueprint](https://blueprintjs.com/) components. Protocol files and device messages are validated with [Zod](https://zod.dev/). Processes and IPC are described in [Dashboard Architecture](../docs/dashboard-architecture.md#processes).
@@ -128,9 +132,9 @@ Commands are sent with `window.dashboardAPI.deviceCommand(device, { command: "<n
 
 Add the command to `TEST_COMMANDS` in [shared/commands.json](../shared/commands.json), add a row to `TESTS` in `src/components/DeviceTab/index.tsx`, and add the test to `kTests` on the device (see [Dashboard Commands](../device/README.md#dashboard-commands)).
 
-### Adding a Protocol Parameter or Timeline Item Type
+### Adding a Stage Setting
 
-Protocol defaults, labels, and schemas are in `src/lib/protocol.ts`, and the matching types are in `types/index.d.ts`. The device reads the same fields, so both applications need updating. For a training stage, see [Adding a Training Stage](../device/src/session/trials/README.md#adding-a-training-stage).
+Stage presets, option labels, setting labels (`LABELS`), and schemas are in `src/lib/protocol.ts`, the matching types in `types/index.d.ts`, and the form in `src/components/ProtocolEditDialog`. Add the setting to every preset, give it a label in `LABELS`, and add it to `stageSummary()` in `src/lib/stageSummary.ts` for the load dialog. The device reads the same fields, and both applications need updating. See [Adding a Stage Setting](../device/src/session/trials/README.md#adding-a-stage-setting).
 
 ### Version
 

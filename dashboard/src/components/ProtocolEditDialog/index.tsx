@@ -1,55 +1,118 @@
 // React
-import { useEffect, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 
 // Blueprint components
-import { Button, Card, Checkbox, Dialog, DialogBody, DialogFooter, Menu, MenuDivider, MenuItem, PopoverNext } from "@blueprintjs/core";
+import { Button, Card, Checkbox, Colors, Dialog, DialogBody, DialogFooter, Icon, Menu, MenuItem, PopoverNext, SegmentedControl, Switch, Tag } from "@blueprintjs/core";
 
 // Custom components
-import EmptyState from "../EmptyState";
+import DialogActions from "../DialogActions";
+import DurationInput from "../DurationInput";
 import ErrorCallout from "../ErrorCallout";
-import ProtocolParameterList from "../ProtocolParameterList";
-import ProtocolTimeline from "../ProtocolTimeline";
+import InfoTip from "../InfoTip";
+import StimulusPreview from "../StimulusPreview";
 
 // Custom types
-import { Protocol, ProtocolEditDialogProps, ProtocolParameters, TimelineItem, TrialParameters } from "../../../types";
+import { PhaseOutputs, Protocol, ProtocolEditDialogProps, Stage, StageBiasCorrection, StageErrorTimeout, StageResponse, StageReward, StageStimulus } from "../../../types";
 
 // Protocol format
 import {
-  INTERVAL_DESCRIPTION,
-  TRAINING_STAGES,
-  createIntervalTrial,
+  HELP_MESSAGES,
+  LABELS,
+  RESPONSE_OPTIONS,
+  STAGE_PRESETS,
+  STEPS,
+  STIMULUS_OPTIONS,
+  DEFAULT_MAX_PRESSES,
+  biasCorrectionApplies,
+  correctLeverApplies,
   createProtocol,
-  createTrainingTrial,
-  formatStage,
-  itemParameterKeys,
+  keepStimulusApplies,
   protocolFileName,
   serializeProtocol,
-  timelineItemLabel,
+  stampProtocol,
   validateProtocol,
 } from "../../lib/protocol";
+
+// Utility functions
+import { parseNumberInput } from "../../lib/util";
 
 // Utility libraries
 import _ from "lodash";
 
-// Description length shown in the *Add Trial* menu. The full description is shown on hover.
-const MENU_DESCRIPTION_LENGTH = 32;
+// One phase of the trial, numbered in the order it runs, with its description under the header if it has one. `control`
+// is shown at the right of the header.
+const Step = (props: { step: { number: string; title: string; description: string }; control?: ReactNode; children?: ReactNode }) => (
+  <Card style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "8px" }}>
+    <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center", minHeight: "24px" }}>
+      <Tag round intent={"primary"}>{props.step.number}</Tag>
+      <span style={{ fontWeight: "bold" }}>{props.step.title}</span>
+      {props.control && <div style={{ marginLeft: "auto" }}>{props.control}</div>}
+    </div>
+    {props.step.description.trim() !== "" && <p style={{ color: Colors.GRAY1, fontSize: "12px" }}>{props.step.description}</p>}
+    {props.children}
+  </Card>
+);
 
-// Menu entry showing a timeline component and its shortened description
-const ComponentMenuText = (props: { title: string; description: string }) => (
-  <div title={props.description}>
-    <div>{props.title}</div>
-    <small className={"bp6-text-muted"}>{_.truncate(props.description, { length: MENU_DESCRIPTION_LENGTH })}</small>
+const NextArrow = () => (
+  <div style={{ display: "flex", justifyContent: "center" }}>
+    <Icon icon={"arrow-down"} color={Colors.GRAY3} />
   </div>
+);
+
+// A label with its help icon, if it has a help message
+const HelpLabel = (props: { help?: string; children: ReactNode }) => (
+  <div style={{ display: "flex", flexDirection: "row", gap: "6px", alignItems: "center" }}>
+    {props.children}
+    {props.help !== undefined && <InfoTip message={props.help} />}
+  </div>
+);
+
+const SettingRow = (props: { label: string; help?: string; children: ReactNode }) => (
+  <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center", justifyContent: "space-between", minHeight: "30px" }}>
+    <HelpLabel help={props.help}>
+      <p>{props.label}</p>
+    </HelpLabel>
+    {props.children}
+  </div>
+);
+
+// A checkbox with its help icon. The icon is outside the checkbox's label, so clicking it doesn't toggle the checkbox, and
+// its message can still be read while the checkbox is disabled.
+const HelpCheckbox = (props: { label: string; help?: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) => (
+  <HelpLabel help={props.help}>
+    <Checkbox
+      label={props.label}
+      checked={props.checked}
+      disabled={props.disabled}
+      style={{ margin: 0 }}
+      onChange={(event) => props.onChange(event.currentTarget.checked)}
+    />
+  </HelpLabel>
+);
+
+// A choice between a stage setting's options
+const Choice = <Value extends string>(props: { label: string; help?: string; options: { value: Value; label: string; disabled?: boolean }[]; value: Value; onChange: (value: Value) => void }) => (
+  <SettingRow label={props.label} help={props.help}>
+    <SegmentedControl size={"small"} options={props.options} value={props.value} onValueChange={(value) => props.onChange(value as Value)} />
+  </SettingRow>
+);
+
+// Checkboxes for the lights switched on for the length of a phase
+const LightToggles = (props: { label: string; help?: string; outputs: PhaseOutputs; onChange: (changes: Partial<PhaseOutputs>) => void }) => (
+  <SettingRow label={props.label} help={props.help}>
+    <div style={{ display: "flex", flexDirection: "row", gap: "12px" }}>
+      <Checkbox label={LABELS.lever_lights} checked={props.outputs.lever_lights} onChange={(event) => props.onChange({ lever_lights: event.currentTarget.checked })} />
+      <Checkbox label={LABELS.port_light} checked={props.outputs.port_light} onChange={(event) => props.onChange({ port_light: event.currentTarget.checked })} />
+    </div>
+  </SettingRow>
 );
 
 const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
   const isCreating = props.loaded === undefined;
 
-  // The protocol being edited and the selected timeline item
   const [draft, setDraft] = useState<Protocol>(() => createProtocol(""));
-  const [selectedIndex, setSelectedIndex] = useState(-1);
-  const items = draft.timeline.items;
-  const selectedItem: TimelineItem | undefined = items[selectedIndex];
+  const { stimulus, response, reward } = draft.stage;
+  const errorTimeout = draft.stage.error_timeout;
 
   // Save state
   const [isSaving, setIsSaving] = useState(false);
@@ -59,16 +122,48 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
   useEffect(() => {
     if (props.isOpen) {
       setDraft(props.loaded?.protocol ?? createProtocol(""));
-      setSelectedIndex(-1);
       setSaveErrors([]);
     }
   }, [props.isOpen, props.loaded]);
 
   const setName = (name: string) => setDraft((current) => ({ ...current, metadata: { ...current.metadata, name } }));
-  const setLoop = (loop: boolean) => setDraft((current) => ({ ...current, timeline: { ...current.timeline, loop } }));
-  const setItems = (updated: TimelineItem[]) => setDraft((current) => ({ ...current, timeline: { ...current.timeline, items: updated } }));
-  const setParameter = (key: keyof ProtocolParameters, value: number | undefined) => {
-    setDraft((current) => ({ ...current, parameters: { ...current.parameters, [key]: value ?? NaN } }));
+  const setSessionDuration = (minutes: number) => setDraft((current) => ({ ...current, session_duration_min: minutes }));
+  const updateStage = (update: (stage: Stage) => Partial<Stage>) => setDraft((current) => ({ ...current, stage: { ...current.stage, ...update(current.stage) } }));
+  const setResponse = (changes: Partial<StageResponse>) => updateStage((stage) => ({ response: { ...stage.response, ...changes } }));
+  // The threshold is hidden while bias correction is off. Switching it off resets an invalid threshold, so it can't block
+  // saving unseen.
+  const switchedBiasCorrection = (correction: StageBiasCorrection, enabled: boolean): StageBiasCorrection => {
+    const isValid = Number.isInteger(correction.max_presses) && correction.max_presses >= 1;
+    return { enabled, max_presses: enabled || isValid ? correction.max_presses : DEFAULT_MAX_PRESSES };
+  };
+  // The corresponding lever requires a stimulus. Choosing no stimulus while it is the correct response switches to any lever.
+  const setStimulus = (stimulus: StageStimulus) =>
+    updateStage((stage) => ({
+      stimulus,
+      response: !correctLeverApplies(stimulus) && stage.response.accept === "correct_lever" ? { ...stage.response, accept: "any_lever" } : stage.response,
+    }));
+  // Bias correction requires either lever, and is switched off when another response is chosen
+  const setAccept = (accept: StageResponse["accept"]) =>
+    updateStage((stage) => ({
+      response: {
+        ...stage.response,
+        accept,
+        bias_correction: switchedBiasCorrection(stage.response.bias_correction, accept === "any_lever" && stage.response.bias_correction.enabled),
+      },
+    }));
+  const setBiasCorrectionEnabled = (enabled: boolean) =>
+    updateStage((stage) => ({ response: { ...stage.response, bias_correction: switchedBiasCorrection(stage.response.bias_correction, enabled) } }));
+  const setMaxPresses = (max_presses: number) =>
+    updateStage((stage) => ({ response: { ...stage.response, bias_correction: { ...stage.response.bias_correction, max_presses } } }));
+  const setReward = (changes: Partial<StageReward>) => updateStage((stage) => ({ reward: { ...stage.reward, ...changes } }));
+  const setErrorTimeout = (changes: Partial<StageErrorTimeout>) => updateStage((stage) => ({ error_timeout: { ...stage.error_timeout, ...changes } }));
+
+  // Replaces the stage, keeping the name and session duration
+  const handlePresetClick = (stage: Stage) => setDraft((current) => ({ ...current, stage: _.cloneDeep(stage) }));
+
+  // The close button cancels, except while saving
+  const handleClose = () => {
+    if (!isSaving) props.onClose();
   };
 
   // Edits default to the file they were loaded from. Stays open if the save fails or is canceled.
@@ -81,134 +176,130 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
 
     setIsSaving(true);
     const defaultPath = props.loaded?.filePath ?? protocolFileName(result.protocol.metadata.name);
-    const saved = await window.dashboardAPI.protocolSave(defaultPath, serializeProtocol(result.protocol));
+    // The protocol loaded onto the device matches the saved file
+    const protocol = stampProtocol(result.protocol);
+    const saved = await window.dashboardAPI.protocolSave(defaultPath, serializeProtocol(protocol));
     setIsSaving(false);
 
     if (saved.status === "error") {
       setSaveErrors([`Could not save file: ${saved.message}`]);
     } else if (saved.status === "saved") {
-      props.onSave({ filePath: saved.filePath, protocol: result.protocol });
+      props.onSave({ filePath: saved.filePath, protocol });
       props.onClose();
     }
   };
 
-  // Swaps the selected item with the item `offset` places away
-  const handleTrialMove = (offset: number) => {
-    const target = selectedIndex + offset;
-    if (target < 0 || target >= items.length) return;
-
-    const updated = [...items];
-    [updated[selectedIndex], updated[target]] = [updated[target], updated[selectedIndex]];
-    setItems(updated);
-    setSelectedIndex(target);
-  };
-
-  // Inserts after the selected item, or at the end
-  const insertIndex = selectedIndex < 0 ? items.length : selectedIndex + 1;
-  const handleTrialAdd = (item: TimelineItem) => {
-    setItems([...items.slice(0, insertIndex), item, ...items.slice(insertIndex)]);
-    setSelectedIndex(insertIndex);
-  };
-
-  const handleTrialChange = (changes: Partial<TimelineItem>) => {
-    setItems(items.map((item, index) => (index === selectedIndex ? ({ ...item, ...changes } as TimelineItem) : item)));
-  };
-
-  // Sets or, with `undefined`, removes the selected item's override of a protocol parameter
-  const handleTrialParameterChange = (key: keyof TrialParameters, value: number | undefined) => {
-    if (!selectedItem) return;
-    const parameters: Partial<TrialParameters> = { ...selectedItem.parameters, [key]: value };
-    if (value === undefined) delete parameters[key];
-    handleTrialChange({ parameters: Object.keys(parameters).length > 0 ? parameters : undefined });
-  };
-
-  const handleTrialRemove = () => {
-    setItems(items.filter((_item, index) => index !== selectedIndex));
-    setSelectedIndex(-1);
-  };
-
   return (
-    <Dialog title={`${isCreating ? "Create" : "Edit"} Task Protocol`} icon={isCreating ? "add" : "edit"} isOpen={props.isOpen} style={{ width: "800px" }}>
+    <Dialog title={`${isCreating ? "Create" : "Edit"} Task Protocol`} icon={isCreating ? "add" : "edit"} isOpen={props.isOpen} onClose={handleClose} style={{ width: "600px" }}>
       <DialogBody style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "8px" }}>
-        <div style={{ display: "flex", flexDirection: "row", gap: "4px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-          <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Protocol Name:</p>
-          <input type={"text"} style={{ width: "640px" }} value={draft.metadata.name} placeholder={"Specify a Protocol name"} onChange={(event) => setName(event.target.value)} />
+        <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center" }}>
+          <p style={{ fontWeight: "bold", whiteSpace: "nowrap" }}>Protocol Name:</p>
+          <input type={"text"} style={{ flex: "1" }} value={draft.metadata.name} placeholder={"Specify a Protocol name"} onChange={(event) => setName(event.target.value)} />
+          <PopoverNext
+            placement={"bottom-end"}
+            content={
+              <Menu>
+                {STAGE_PRESETS.map((entry) => (
+                  <MenuItem key={entry.name} icon={"lab-test"} text={entry.name} onClick={() => handlePresetClick(entry.stage)} />
+                ))}
+              </Menu>
+            }
+          >
+            <Button icon={"lab-test"} size={"small"} text={"Presets"} endIcon={"caret-down"} style={{ whiteSpace: "nowrap" }} />
+          </PopoverNext>
+        </div>
+        <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center" }}>
+            <p style={{ fontWeight: "bold", whiteSpace: "nowrap" }}>{LABELS.session_duration_min}:</p>
+            <DurationInput value={draft.session_duration_min} unit={"min"} onChange={setSessionDuration} />
+          </div>
         </div>
         <ErrorCallout title={"Protocol not saved"} errors={saveErrors} />
-        <div style={{ display: "flex", flexDirection: "row", gap: "8px", flexWrap: "nowrap", alignItems: "flex-start" }}>
-          <div style={{ display: "flex", flexDirection: "column", flex: "1", minWidth: "0px", gap: "8px" }}>
-            <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center", justifyContent: "space-between" }}>
-              <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Protocol Timeline</p>
-              <PopoverNext
-                placement={"bottom-end"}
-                content={
-                  <Menu>
-                    <MenuItem icon={"stopwatch"} multiline text={<ComponentMenuText title={"Interval"} description={INTERVAL_DESCRIPTION} />} onClick={() => handleTrialAdd(createIntervalTrial(items))} />
-                    <MenuDivider title={"Training"} />
-                    {TRAINING_STAGES.map(({ stage, name, description }) => (
-                      <MenuItem key={stage} icon={"lab-test"} multiline text={<ComponentMenuText title={`Stage ${formatStage(stage)}: ${name}`} description={description} />} onClick={() => handleTrialAdd(createTrainingTrial(stage, items))} />
-                    ))}
-                  </Menu>
-                }
-              >
-                <Button intent={"success"} icon={"add"} size={"small"} text={"Add Trial"} />
-              </PopoverNext>
-            </div>
-            <ProtocolTimeline items={items} selectedIndex={selectedIndex} onSelect={setSelectedIndex} />
-            <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Trial Settings</p>
-            <Card style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "8px" }}>
-              {selectedItem ? (
-                <>
-                  <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center", justifyContent: "space-between" }}>
-                    <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Edit Trial {timelineItemLabel(selectedItem)}</p>
-                    <div style={{ display: "flex", flexDirection: "row", gap: "4px" }}>
-                      <Button icon={"caret-up"} size={"small"} title={"Move up"} disabled={selectedIndex <= 0} onClick={() => handleTrialMove(-1)} />
-                      <Button icon={"caret-down"} size={"small"} title={"Move down"} disabled={selectedIndex >= items.length - 1} onClick={() => handleTrialMove(1)} />
-                      <Button intent={"danger"} icon={"trash"} size={"small"} title={"Remove"} onClick={handleTrialRemove} />
-                    </div>
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                    <p style={{ marginBottom: "0px" }}>Description</p>
-                    <textarea rows={2} style={{ resize: "vertical" }} value={selectedItem.description ?? ""} onChange={(event) => handleTrialChange({ description: event.target.value })} />
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                    <p style={{ marginBottom: "0px" }}>Parameters</p>
-                    <ProtocolParameterList
-                      parameters={selectedItem.parameters ?? {}}
-                      keys={itemParameterKeys(selectedItem)}
-                      defaults={draft.parameters}
-                      onChange={(key, value) => handleTrialParameterChange(key as keyof TrialParameters, value)}
-                    />
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center", justifyContent: "space-between" }}>
-                    <p style={{ marginBottom: "0px" }}>Repeat</p>
-                    <div style={{ display: "flex", flexDirection: "row", gap: "4px", alignItems: "center" }}>
-                      <input type={"number"} min={1} style={{ width: "80px" }} value={Number.isNaN(selectedItem.repeat) ? "" : selectedItem.repeat} onChange={(event) => handleTrialChange({ repeat: parseInt(event.target.value) })} />
-                      <p style={{ marginBottom: "0px" }}>times</p>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <EmptyState icon={"select"} message={"Select a Trial to edit its settings."} />
-              )}
-            </Card>
-            <Checkbox style={{ marginBottom: "0px" }} label={"Loop Protocol Timeline"} checked={draft.timeline.loop} onChange={(event) => setLoop(event.currentTarget.checked)} />
-          </div>
 
-          {/* Overall Protocol parameters */}
-          <div style={{ display: "flex", flexDirection: "column", flex: "0 0 340px", gap: "8px" }}>
-            <p style={{ marginBottom: "0px", fontWeight: "bold" }}>Protocol Parameters</p>
-            <ProtocolParameterList parameters={draft.parameters} onChange={setParameter} />
-          </div>
-        </div>
+        <p style={{ fontWeight: "bold" }}>Trial Design</p>
+
+        <Step step={STEPS.stimulus}>
+          <Choice label={LABELS.stimulus} help={HELP_MESSAGES.stimulus} options={STIMULUS_OPTIONS} value={stimulus} onChange={setStimulus} />
+          <StimulusPreview stimulus={stimulus} accept={response.accept} />
+        </Step>
+        <NextArrow />
+
+        <Step step={STEPS.response}>
+          <Choice
+            label={LABELS.accept}
+            help={HELP_MESSAGES.accept}
+            options={RESPONSE_OPTIONS.map((option) => ({ ...option, disabled: option.value === "correct_lever" && !correctLeverApplies(stimulus) }))}
+            value={response.accept}
+            onChange={setAccept}
+          />
+          <HelpCheckbox
+            label={LABELS.bias_correction}
+            help={HELP_MESSAGES.bias_correction}
+            checked={response.bias_correction.enabled}
+            disabled={!biasCorrectionApplies(draft.stage)}
+            onChange={setBiasCorrectionEnabled}
+          />
+          {response.bias_correction.enabled && (
+            <SettingRow label={LABELS.max_presses}>
+              <input
+                type={"number"}
+                min={1}
+                style={{ width: "80px" }}
+                value={Number.isNaN(response.bias_correction.max_presses) ? "" : response.bias_correction.max_presses}
+                onChange={(event) => setMaxPresses(parseNumberInput(event.target.value))}
+              />
+            </SettingRow>
+          )}
+          {response.accept !== "none" && (
+            <>
+              <SettingRow label={LABELS.response_window_ms}>
+                <DurationInput value={response.response_window_ms} unit={"ms"} unlimited onChange={(value) => setResponse({ response_window_ms: value })} />
+              </SettingRow>
+              <LightToggles label={LABELS.response_lights} help={HELP_MESSAGES.response_lights} outputs={response} onChange={setResponse} />
+            </>
+          )}
+        </Step>
+        <NextArrow />
+
+        {/* Reward and error timeout are alternative outcomes, with no arrow between them */}
+        <Step step={STEPS.reward}>
+          <SettingRow label={LABELS.valve_time_ms}>
+            <DurationInput value={reward.valve_time_ms} unit={"ms"} onChange={(value) => setReward({ valve_time_ms: value })} />
+          </SettingRow>
+          <SettingRow label={LABELS.retrieval_ms}>
+            <DurationInput value={reward.retrieval_ms} unit={"ms"} unlimited onChange={(value) => setReward({ retrieval_ms: value })} />
+          </SettingRow>
+          <LightToggles label={LABELS.reward_lights} help={HELP_MESSAGES.reward_lights} outputs={reward} onChange={setReward} />
+          {/* While disabled it shows unchecked, as the setting has no effect, and its saved value is kept */}
+          <HelpCheckbox
+            label={LABELS.keep_stimulus}
+            help={HELP_MESSAGES.keep_stimulus}
+            checked={keepStimulusApplies(draft.stage) && reward.keep_stimulus}
+            disabled={!keepStimulusApplies(draft.stage)}
+            onChange={(keep_stimulus) => setReward({ keep_stimulus })}
+          />
+        </Step>
+
+        <Step
+          step={STEPS.error_timeout}
+          control={<Switch checked={errorTimeout.enabled} onChange={(event) => setErrorTimeout({ enabled: event.currentTarget.checked })} />}
+        >
+          {errorTimeout.enabled && (
+            <SettingRow label={LABELS.duration_ms}>
+              <DurationInput value={errorTimeout.duration_ms} unit={"ms"} onChange={(value) => setErrorTimeout({ duration_ms: value })} />
+            </SettingRow>
+          )}
+        </Step>
+        <NextArrow />
+
+        <Step step={STEPS.inter_trial_interval}>
+          <SettingRow label={LABELS.duration_ms}>
+            <DurationInput value={draft.stage.inter_trial_interval_ms} unit={"ms"} onChange={(value) => updateStage(() => ({ inter_trial_interval_ms: value }))} />
+          </SettingRow>
+        </Step>
       </DialogBody>
       <DialogFooter
-        actions={
-          <div>
-            <Button intent={"danger"} icon={"cross-circle"} text={"Cancel"} disabled={isSaving} onClick={props.onClose} />
-            <Button intent={"success"} icon={"floppy-disk"} text={"Save"} loading={isSaving} disabled={draft.metadata.name.trim() === ""} onClick={handleSaveClick} />
-          </div>
-        }
+        actions={<DialogActions confirmText={"Save"} confirmIcon={"floppy-disk"} isBusy={isSaving} isConfirmDisabled={draft.metadata.name.trim() === ""} onCancel={props.onClose} onConfirm={handleSaveClick} />}
       />
     </Dialog>
   );

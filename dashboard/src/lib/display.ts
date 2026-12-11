@@ -2,12 +2,12 @@
 // the same ranges in `parseDisplaySettings()` in `device/src/display/grating.cpp`.
 
 // Custom types
-import { DisplaySettings } from "../../types";
+import { DisplaySettings, EyeDisplay } from "../../types";
 
 // Each display's active area in centimeters and width in pixels. The size mirrors
 // `kDisplayWidthCm` and `kDisplayHeightCm` in `device/src/display/grating.h`.
-export const DISPLAY_SIZE_CM = { width: 52.7, height: 29.6 };
-export const DISPLAY_WIDTH_PX = 1920;
+const DISPLAY_SIZE_CM = { width: 52.7, height: 29.6 };
+const DISPLAY_WIDTH_PX = 1920;
 
 export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   left: { eye_distance_cm: 25, radius_deg: 20 },
@@ -31,11 +31,11 @@ const toRadians = (degrees: number) => degrees * Math.PI / 180;
 const cmPerPx = DISPLAY_SIZE_CM.width / DISPLAY_WIDTH_PX;
 
 // The largest radius that fits on the display with its border, limited by the display's height
-export const maxRadiusDeg = (eyeDistanceCm: number, borderWidthDeg: number) =>
+const maxRadiusDeg = (eyeDistanceCm: number, borderWidthDeg: number) =>
   toDegrees(Math.atan(DISPLAY_SIZE_CM.height / 2 / eyeDistanceCm)) - borderWidthDeg;
 
 // Sizes on one display, at its center
-export const displayReadouts = (display: DisplaySettings["left"], borderWidthDeg: number) => {
+export const displayReadouts = (display: EyeDisplay, borderWidthDeg: number) => {
   const diameterCm = 2 * display.eye_distance_cm * Math.tan(toRadians(display.radius_deg));
   return {
     pxPerDeg: display.eye_distance_cm * toRadians(1) / cmPerPx,

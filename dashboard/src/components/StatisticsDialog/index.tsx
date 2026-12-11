@@ -2,7 +2,7 @@
 import { ReactNode, useMemo, useRef, useState } from "react";
 
 // Blueprint components
-import { Button, Card, Colors, Dialog, DialogBody, Icon, Intent, OverlayToaster, SegmentedControl } from "@blueprintjs/core";
+import { Button, Card, Colors, Dialog, DialogBody, Icon, OverlayToaster, SegmentedControl } from "@blueprintjs/core";
 
 // Charts
 import { BarElement, CategoryScale, Chart as ChartJS, ChartDataset, ChartOptions, ChartType, Legend, LinearScale, LineElement, Plugin, PointElement, Scale, Tooltip } from "chart.js";
@@ -15,6 +15,7 @@ import { StatisticsDialogProps } from "../../../types";
 import {
   averageAccuracy,
   averageReactionTime,
+  BySide,
   cumulativeRewards,
   intervalBands,
   longestTrial,
@@ -37,10 +38,13 @@ import {
   trialRate,
 } from "../../lib/statistics";
 
+// Utility functions
+import { showToast } from "../../lib/util";
+
 ChartJS.register(BarElement, CategoryScale, Legend, LinearScale, LineElement, PointElement, Tooltip);
 
 const OVERALL_COLOR = Colors.GRAY3;
-const CUES = { left: { label: "Left Cue", color: Colors.BLUE3 }, right: { label: "Right Cue", color: Colors.ORANGE3 } };
+const SIDES = { left: { label: "Left Stimulus", color: Colors.BLUE3 }, right: { label: "Right Stimulus", color: Colors.ORANGE3 } };
 
 // Rasters start this many seconds before stimulus onset
 const RASTER_START_S = -0.5;
@@ -82,7 +86,7 @@ declare module "chart.js" {
   }
 }
 
-// Saved images have a white background instead of a transparent one
+// Fills the chart canvas behind the plot with white
 const whiteBackground: Plugin = {
   id: "whiteBackground",
   beforeDraw: (chart) => {
@@ -143,7 +147,7 @@ const TRIAL_AXIS = {
 
 // ----- Trial plots -----
 
-// A grey line through every trial, with a dot per trial colored by cue side
+// A grey line through every trial, with a dot per trial colored by stimulus side
 const trialData = (points: TrialPoint[]) => ({
   datasets: [
     {
@@ -156,17 +160,17 @@ const trialData = (points: TrialPoint[]) => ({
       order: 1,
     },
     ...(["left", "right"] as const).map((side) => ({
-      label: CUES[side].label,
-      data: points.filter((point) => point.cueSide === side).map(({ trial, value }) => ({ x: trial, y: value })),
-      borderColor: CUES[side].color,
-      backgroundColor: CUES[side].color,
+      label: SIDES[side].label,
+      data: points.filter((point) => point.stimSide === side).map(({ trial, value }) => ({ x: trial, y: value })),
+      borderColor: SIDES[side].color,
+      backgroundColor: SIDES[side].color,
       pointRadius: 4,
       order: 0,
     })),
   ],
 });
 
-// Half a trial of margin at each end, so the first and last dots are not on the plot's edge
+// Half a trial of margin at each end of the trial axis
 const trialOptions = (trialCount: number, yTitle: string, yMax?: number): ChartOptions<"scatter"> =>
   baseOptions("Trial", yTitle, { min: 0.5, max: Math.max(trialCount, 1) + 0.5, ...TRIAL_AXIS }, { min: 0, max: yMax });
 
@@ -183,14 +187,18 @@ const rollingDataset = (points: TrialPoint[]): ChartDataset<"scatter"> => ({
 
 // ----- Average plots -----
 
-// `averages` are overall, left cue, and right cue
-const averageData = (averages: (number | null)[]) => ({
-  labels: ["Overall", CUES.left.label, CUES.right.label],
-  datasets: [{ data: averages, backgroundColor: [OVERALL_COLOR, CUES.left.color, CUES.right.color] }],
+const BAR_LABELS = ["Overall", SIDES.left.label, SIDES.right.label];
+
+// One bar per side, in the order of `BAR_LABELS`
+const bars = <Value,>({ overall, left, right }: BySide<Value>) => [overall, left, right];
+
+const averageData = (averages: BySide<number | null>) => ({
+  labels: BAR_LABELS,
+  datasets: [{ data: bars(averages), backgroundColor: [OVERALL_COLOR, SIDES.left.color, SIDES.right.color] }],
 });
 
 const averageOptions = (yTitle: string, yMax?: number): ChartOptions<"bar"> => ({
-  ...baseOptions("Cue", yTitle, {}, { min: 0, max: yMax }),
+  ...baseOptions("Stimulus Side", yTitle, {}, { min: 0, max: yMax }),
   plugins: { legend: { display: false } },
 });
 
@@ -200,13 +208,13 @@ const AVERAGE_REACTION_TIME_OPTIONS = averageOptions("Reaction Time (s)");
 
 // ----- Outcome plot -----
 
-// One stacked bar each for every trial, left-cue trials, and right-cue trials
-const outcomeData = (counts: Record<Outcome, number[]>) => ({
-  labels: ["Overall", CUES.left.label, CUES.right.label],
-  datasets: OUTCOMES.map((result) => ({ label: OUTCOME_STYLES[result].label, data: counts[result], backgroundColor: OUTCOME_STYLES[result].color })),
+// One stacked bar each for every trial, left-stimulus trials, and right-stimulus trials
+const outcomeData = (counts: Record<Outcome, BySide<number>>) => ({
+  labels: BAR_LABELS,
+  datasets: OUTCOMES.map((result) => ({ label: OUTCOME_STYLES[result].label, data: bars(counts[result]), backgroundColor: OUTCOME_STYLES[result].color })),
 });
 
-const OUTCOME_OPTIONS: ChartOptions<"bar"> = baseOptions("Cue", "Trials", { stacked: true }, { stacked: true, min: 0, ticks: { precision: 0 } });
+const OUTCOME_OPTIONS: ChartOptions<"bar"> = baseOptions("Stimulus Side", "Trials", { stacked: true }, { stacked: true, min: 0, ticks: { precision: 0 } });
 
 // ----- Trial rate and rewards plot -----
 
@@ -308,7 +316,7 @@ const PlotPanel = (props: PlotPanelProps) => {
 
   return (
     <Card style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "8px" }}>
-      <p style={{ marginBottom: "0px", fontWeight: "bold" }}>{props.title}</p>
+      <p style={{ fontWeight: "bold" }}>{props.title}</p>
       <div ref={plotRef} style={{ position: "relative", height: PLOT_HEIGHT }}>{props.children}</div>
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
         <Button text={"Save Plot"} icon={"download"} size={"small"} onClick={savePlot} />
@@ -320,24 +328,10 @@ const PlotPanel = (props: PlotPanelProps) => {
 const StatisticsDialog = (props: StatisticsDialogProps) => {
   const [rasterWindow, setRasterWindow] = useState<RasterWindow>(DEFAULT_RASTER_WINDOW);
 
-  // Recomputed when `props.records` or the raster window changes
+  // Recomputed when `props.records` changes
   const plots = useMemo(() => {
     const trials = trainingTrials(props.records);
     const trialCount = trials.length;
-
-    // Rasters show the latest trials only. Rows keep their trial numbers.
-    const allRaster = rasterTrials(props.records);
-    const firstIndex = rasterWindow === "All" ? 0 : Math.max(0, allRaster.length - Number(rasterWindow));
-    const raster = allRaster.slice(firstIndex);
-    const firstTrial = firstIndex + 1;
-    const rows = (event: string) => rasterRows(raster, event).map((row) => ({ ...row, trial: row.trial + firstIndex }));
-    const bands = (shown: RasterBand[]) => shown.map((band) => ({ ...band, trial: band.trial + firstIndex }));
-    const shadings = [
-      { label: "Reward Retrieval", color: REWARD_RETRIEVAL_COLOR, bands: bands(rewardRetrievalBands(raster)) },
-      { label: "Inter-trial Interval", color: INTERVAL_COLOR, bands: bands(intervalBands(raster)) },
-    ];
-    // Each period's legend entry is only shown when the shown trials have that period
-    const shadingLegend = shadings.filter((shading) => shading.bands.length > 0).map(({ label, color }) => shadingLegendDataset(label, color));
     return {
       trialCount,
       rewards: rewardCount(props.records),
@@ -350,16 +344,34 @@ const StatisticsDialog = (props: StatisticsDialogProps) => {
       averageReactionTime: averageData(averageReactionTime(trials)),
       outcomes: outcomeData(outcomeCounts(trials)),
       time: timeData(trialRate(trials, RATE_WINDOW_MIN), cumulativeRewards(props.records)),
-      lick: { datasets: [rasterDataset("Lick", rows("nose_poke_on"), Colors.BLACK), onsetDataset(firstTrial, trialCount), ...shadingLegend] },
+    };
+  }, [props.records]);
+
+  // Rasters show the latest trials only. Rows keep their trial numbers. Recomputed when `props.records` or the raster
+  // window changes.
+  const rasters = useMemo(() => {
+    const allRaster = rasterTrials(props.records);
+    const raster = rasterWindow === "All" ? allRaster : allRaster.slice(-Number(rasterWindow));
+    const firstTrial = raster[0]?.number ?? 1;
+    const lastTrial = allRaster.length;
+    const shadings = [
+      { label: "Reward Retrieval", color: REWARD_RETRIEVAL_COLOR, bands: rewardRetrievalBands(raster) },
+      { label: "Inter-trial Interval", color: INTERVAL_COLOR, bands: intervalBands(raster) },
+    ];
+    // Each period's legend entry is only shown when the shown trials have that period
+    const shadingLegend = shadings.filter((shading) => shading.bands.length > 0).map(({ label, color }) => shadingLegendDataset(label, color));
+    const onset = onsetDataset(firstTrial, lastTrial);
+    return {
+      lick: { datasets: [rasterDataset("Lick", rasterRows(raster, "nose_poke_on"), Colors.BLACK), onset, ...shadingLegend] },
       lever: {
         datasets: [
-          rasterDataset("Left Lever", rows("left_lever_on"), CUES.left.color),
-          rasterDataset("Right Lever", rows("right_lever_on"), CUES.right.color),
-          onsetDataset(firstTrial, trialCount),
+          rasterDataset("Left Lever", rasterRows(raster, "left_lever_on"), SIDES.left.color),
+          rasterDataset("Right Lever", rasterRows(raster, "right_lever_on"), SIDES.right.color),
+          onset,
           ...shadingLegend,
         ],
       },
-      rasterOptions: rasterOptions(firstTrial, trialCount, longestTrial(raster), shadings),
+      options: rasterOptions(firstTrial, lastTrial, longestTrial(raster), shadings),
     };
   }, [props.records, rasterWindow]);
 
@@ -368,7 +380,7 @@ const StatisticsDialog = (props: StatisticsDialogProps) => {
   const toasterRef = useRef<OverlayToaster>(null);
   const panelProps = {
     sessionPath: props.sessionPath,
-    onSaveError: (message: string) => toasterRef.current?.show({ message: `Could not save plot: ${message}`, intent: Intent.DANGER, icon: "error", timeout: 6000 }),
+    onSaveError: (message: string) => showToast(toasterRef.current, "danger", `Could not save plot: ${message}`),
   };
 
   return (
@@ -376,11 +388,11 @@ const StatisticsDialog = (props: StatisticsDialogProps) => {
       <OverlayToaster ref={toasterRef} position={"bottom-right"} />
       <DialogBody style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
         <div style={{ display: "flex", flexDirection: "row", gap: "16px", alignItems: "center", justifyContent: "space-between" }}>
-          <p style={{ marginBottom: "0px", fontWeight: "bold" }}>
-            Trials: {plots.trialCount} · Rewards: {plots.rewards} · Valve Open: {plots.rewardValveTime.toFixed(2)} s
+          <p style={{ fontWeight: "bold" }}>
+            Trials: {plots.trialCount} · Rewards: {plots.rewards} · Valve Time Requested: {plots.rewardValveTime.toFixed(2)} s
           </p>
           <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center", marginLeft: "auto" }}>
-            <p style={{ marginBottom: "0px" }}>Event plots, latest trials:</p>
+            <p>Event plots, latest trials:</p>
             <SegmentedControl
               size={"small"}
               options={RASTER_WINDOWS.map((value) => ({ label: value, value }))}
@@ -390,7 +402,7 @@ const StatisticsDialog = (props: StatisticsDialogProps) => {
           </div>
           <div style={{ display: "flex", flexDirection: "row", gap: "6px", alignItems: "center" }}>
             <Icon icon={"offline"} color={statusColor} className={props.isSessionRunning ? "status-pulse" : undefined} />
-            <p style={{ marginBottom: "0px", fontWeight: "bold", color: statusColor }}>{props.isSessionRunning ? "Running" : "Stopped"}</p>
+            <p style={{ fontWeight: "bold", color: statusColor }}>{props.isSessionRunning ? "Running" : "Stopped"}</p>
           </div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
@@ -413,10 +425,10 @@ const StatisticsDialog = (props: StatisticsDialogProps) => {
             <Scatter data={plots.time} options={TIME_OPTIONS} plugins={PLUGINS} />
           </PlotPanel>
           <PlotPanel title={"Lick Events"} fileSuffix={"lick_raster"} {...panelProps}>
-            <Scatter data={plots.lick} options={plots.rasterOptions} plugins={RASTER_PLUGINS} />
+            <Scatter data={rasters.lick} options={rasters.options} plugins={RASTER_PLUGINS} />
           </PlotPanel>
           <PlotPanel title={"Lever Press Events"} fileSuffix={"lever_raster"} {...panelProps}>
-            <Scatter data={plots.lever} options={plots.rasterOptions} plugins={RASTER_PLUGINS} />
+            <Scatter data={rasters.lever} options={rasters.options} plugins={RASTER_PLUGINS} />
           </PlotPanel>
         </div>
       </DialogBody>

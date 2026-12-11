@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Button, Dialog, DialogBody, DialogFooter } from "@blueprintjs/core";
 
 // Custom components
+import DialogActions from "../DialogActions";
 import ErrorCallout from "../ErrorCallout";
 
 // Custom types
@@ -53,6 +54,11 @@ const SettingsDialog = (props: SettingsDialogProps) => {
     setDraft(props.isDevicesDirectoryLocked ? { ...defaults, devicesDirectory: stored.devicesDirectory } : defaults);
   };
 
+  // The close button cancels, except while saving
+  const handleClose = () => {
+    if (!isSaving) props.onClose();
+  };
+
   // Stays open if the save fails
   const handleSaveClick = async () => {
     if (!draft || !stored) return;
@@ -69,12 +75,12 @@ const SettingsDialog = (props: SettingsDialogProps) => {
   };
 
   return (
-    <Dialog title={"Settings"} icon={"cog"} isOpen={props.isOpen} onClose={props.onClose} style={{ width: "560px" }}>
+    <Dialog title={"Settings"} icon={"cog"} isOpen={props.isOpen} onClose={handleClose} style={{ width: "560px" }}>
       <DialogBody style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
         <ErrorCallout title={"Settings problem"} errors={errors} />
         {DIRECTORY_SETTINGS.map(({ key, label, description }) => (
           <div key={key} style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-            <p style={{ marginBottom: "0px", fontWeight: "bold" }}>{label}:</p>
+            <p style={{ fontWeight: "bold" }}>{label}:</p>
             <div style={{ display: "flex", flexDirection: "row", gap: "8px", alignItems: "center" }}>
               <input type={"text"} style={{ flex: 1, minWidth: "0px", fontFamily: "monospace" }} value={draft?.[key] ?? ""} title={draft?.[key]} readOnly />
               <Button icon={"folder-open"} text={"Choose..."} disabled={!draft || isLocked(key)} onClick={() => handleChooseClick(key, label)} />
@@ -84,12 +90,7 @@ const SettingsDialog = (props: SettingsDialogProps) => {
         ))}
       </DialogBody>
       <DialogFooter
-        actions={
-          <div>
-            <Button intent={"danger"} icon={"cross-circle"} text={"Cancel"} disabled={isSaving} onClick={props.onClose} />
-            <Button intent={"success"} icon={"floppy-disk"} text={"Save"} loading={isSaving} disabled={!draft} onClick={handleSaveClick} />
-          </div>
-        }
+        actions={<DialogActions confirmText={"Save"} confirmIcon={"floppy-disk"} isBusy={isSaving} isConfirmDisabled={!draft} onCancel={props.onClose} onConfirm={handleSaveClick} />}
       >
         <Button variant={"minimal"} icon={"reset"} text={"Reset to Defaults"} disabled={!defaults || isSaving} onClick={handleResetClick} />
       </DialogFooter>

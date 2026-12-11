@@ -1,3 +1,10 @@
+/* Blueprint gives paragraphs and checkbox and switch controls a bottom margin. Layouts here space elements with flex
+   gaps instead. */
+p,
+.bp6-control {
+  margin-bottom: 0;
+}
+
 /* Device tabs fill the right-hand column, active panel takes remaining height */
 .device-tabs {
   display: flex;

@@ -8,7 +8,7 @@ import { EmptyStateProps } from "../../../types";
 const EmptyState = (props: EmptyStateProps) => (
   <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "8px", width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
     <Icon icon={props.icon} color={Colors.GRAY3} />
-    <p style={{ marginBottom: "0px" }}>{props.message}</p>
+    <p>{props.message}</p>
   </div>
 );
 

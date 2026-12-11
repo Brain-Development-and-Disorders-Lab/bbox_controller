@@ -1,11 +1,22 @@
 // Blueprint types
-import { IconName } from "@blueprintjs/core";
+import { IconName, OverlayToaster } from "@blueprintjs/core";
 
 // Custom types
 import { Device } from "../../types";
 
 // Icon shown wherever a device is referenced
 export const DEVICE_ICON: IconName = "desktop";
+
+// Each toast intent has one icon
+const TOAST_ICONS: Record<"success" | "warning" | "danger", IconName> = {
+  success: "tick-circle",
+  warning: "warning-sign",
+  danger: "error",
+};
+
+export const showToast = (toaster: OverlayToaster | null, intent: keyof typeof TOAST_ICONS, message: string, timeout = 6000) => {
+  toaster?.show({ message, intent, icon: TOAST_ICONS[intent], timeout });
+};
 
 export const formatBytes = (bytes: number): string => {
   if (bytes < 0) return "Unknown";
@@ -26,6 +37,9 @@ export const isSameAddress = (a: Device["network"], b: Device["network"]): boole
   const normalize = (host: string) => host.toLowerCase() === "localhost" ? "127.0.0.1" : host.toLowerCase();
   return normalize(a.host) === normalize(b.host) && a.port === b.port;
 };
+
+// A number input's value, `NaN` when empty. Fractions are kept and reported by validation.
+export const parseNumberInput = (value: string): number => value.trim() === "" ? NaN : Number(value);
 
 export const isValidPort = (port: number): boolean => {
   return Number.isInteger(port) && port >= 1 && port <= 65535;

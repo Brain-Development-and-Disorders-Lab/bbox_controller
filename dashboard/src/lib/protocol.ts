@@ -2,7 +2,7 @@
 import * as z from "zod";
 
 // Custom types
-import { IntervalTrial, ParameterInfo, Protocol, ProtocolParameters, ProtocolParseResult, TimelineItem, TrainingStage, TrainingTrial, TrialParameters } from "../../types";
+import { Protocol, ProtocolParseResult, Stage, StagePreset, StageResponse, StageStimulus } from "../../types";
 
 // Utility libraries
 import _ from "lodash";
@@ -10,139 +10,149 @@ import _ from "lodash";
 // Written to `metadata.dashboard_version` in saved files
 import { version as DASHBOARD_VERSION } from "../../package.json";
 
-export const PROTOCOL_FORMAT = "bbox-protocol";
-export const PROTOCOL_FORMAT_VERSION = 1;
+const PROTOCOL_FORMAT = "bbox-protocol";
+const PROTOCOL_FORMAT_VERSION = 2;
 
-// In display order
-export const PROTOCOL_PARAMETERS: Record<keyof ProtocolParameters, ParameterInfo> = {
-  session_duration_min: { label: "Session Duration", unit: "min" },
-  reaction_window_ms: { label: "Reaction Window", unit: "ms", unlimited: true },
-  reward_retrieval_ms: { label: "Reward Retrieval", unit: "ms", unlimited: true },
-  inter_trial_interval_ms: { label: "Inter-Trial Interval", unit: "ms" },
-  water_reward_ms: { label: "Water Reward", unit: "ms" },
-};
+const DEFAULT_SESSION_DURATION_MIN = 60;
 
-// Training stages, numbered as in the training protocol. `parameters` lists the parameters each stage uses, in display order.
-export const TRAINING_STAGES: TrainingStage[] = [
-  {
-    stage: 1,
-    name: "Head-Fix Habituation",
-    description: "Same hemisphere cue on a random side, with the port light on and water delivered at onset. Ends on a lick.",
-    parameters: ["reaction_window_ms", "water_reward_ms"],
-  },
-  {
-    stage: 2,
-    name: "Lever Push",
-    description: "Same hemisphere cue on a random side. Either lever push turns the port light on and delivers water.",
-    parameters: ["reaction_window_ms", "reward_retrieval_ms", "water_reward_ms"],
-  },
-  {
-    stage: 3,
-    name: "Timed Correct Lever",
-    description: "Same hemisphere cue on a random side. A correct lever push within the reaction window turns the port light on and delivers water.",
-    parameters: ["reaction_window_ms", "reward_retrieval_ms", "water_reward_ms"],
-  },
-  {
-    stage: 4,
-    name: "Full Task",
-    description: "Same or opposite hemisphere cue on a random side, with the other hemisphere's grating on the other side. A correct lever push within the reaction window turns the port light on and delivers water.",
-    parameters: ["reaction_window_ms", "reward_retrieval_ms", "water_reward_ms"],
-  },
+// Choices offered for each stage setting, in display order, with the label shown on the control
+
+export type Option<Value> = { value: Value; label: string };
+
+export const STIMULUS_OPTIONS: Option<StageStimulus>[] = [
+  { value: "none", label: "None" },
+  { value: "single_hemisphere", label: "Single hemisphere" },
+  { value: "both_hemispheres", label: "Both hemispheres" },
 ];
 
-// Parameters of a new protocol
-export const DEFAULT_PARAMETERS: ProtocolParameters = {
-  session_duration_min: 60,
-  reaction_window_ms: 0,
-  reward_retrieval_ms: 0,
-  inter_trial_interval_ms: 20000,
-  water_reward_ms: 100,
+export const RESPONSE_OPTIONS: Option<StageResponse["accept"]>[] = [
+  { value: "none", label: "None" },
+  { value: "any_lever", label: "Either lever" },
+  { value: "correct_lever", label: "Correct lever" },
+];
+
+// Labels of the stage settings, shared by the editor, the summary, and validation messages
+export const LABELS = {
+  session_duration_min: "Session Duration",
+  stimulus: "Stimulus",
+  accept: "Correct Response",
+  response_window_ms: "Response Window",
+  response_lights: "Lights during response",
+  valve_time_ms: "Reward Valve Time",
+  retrieval_ms: "Retrieval Window",
+  reward_lights: "Lights during reward",
+  keep_stimulus: "Keep stimulus on",
+  duration_ms: "Duration",
+  lever_lights: "Lever lights",
+  port_light: "Port light",
 };
 
-export const trainingStage = (stage: number): TrainingStage | undefined => TRAINING_STAGES.find((entry) => entry.stage === stage);
+// The trial's phases in the order they run, numbered and titled as in the editor and the summary
+export const STEPS = {
+  stimulus: { number: "1", title: "Stimulus Onset" },
+  response: { number: "2", title: "Response" },
+  reward: { number: "3a", title: "Reward" },
+  error_timeout: { number: "3b", title: "Error Timeout" },
+  inter_trial_interval: { number: "4", title: "Inter-Trial Interval" },
+};
 
-// Parameters a timeline item uses and can override
-export const itemParameterKeys = (item: TimelineItem): (keyof TrialParameters)[] =>
-  item.type === "interval" ? ["inter_trial_interval_ms"] : trainingStage(item.stage)?.parameters ?? [];
+// Whether the stimulus can stay on through reward retrieval: it must be shown, and cleared by a lever press
+export const keepStimulusApplies = (stage: Stage): boolean => stage.response.accept !== "none" && stage.stimulus !== "none";
 
-export const INTERVAL_DESCRIPTION = "Inter-trial interval";
+export type DisplayPattern = "vertical" | "horizontal" | "blank";
+
+// One of the equally likely stimulus presentations, with what each display shows. The correct lever is on the stimulus side.
+export type StimulusTrial = {
+  side: "left" | "right";
+  left: DisplayPattern;
+  right: DisplayPattern;
+};
+
+// Every stimulus presentation a stage can show, matching `StageTrial::showStimulus()` in
+// `device/src/session/trials/stage_trial.cpp`.
+// Empty without a stimulus.
+export const possibleStimulusTrials = (stimulus: StageStimulus): StimulusTrial[] => {
+  if (stimulus === "none") return [];
+  const other: DisplayPattern = stimulus === "both_hemispheres" ? "horizontal" : "blank";
+  return [
+    { side: "left", left: "vertical", right: other },
+    { side: "right", left: other, right: "vertical" },
+  ];
+};
+
+// Settings shared by the presets: no response window limit or lights, 100 ms of water with the port light on, no error
+// timeout, and a 20 s inter-trial interval
+const PRESET_BASE = {
+  response: { response_window_ms: 0, lever_lights: false, port_light: false },
+  reward: { valve_time_ms: 100, retrieval_ms: 0, keep_stimulus: false, lever_lights: false, port_light: true },
+  error_timeout: { enabled: false, duration_ms: 5000 },
+  inter_trial_interval_ms: 20000,
+};
+
+// A preset whose response is accepted within `windowMs`, and whose reward is retrieved within `retrievalMs`
+const preset = (stimulus: StageStimulus, accept: StageResponse["accept"], windowMs = 0, retrievalMs = 0): Stage => ({
+  ...PRESET_BASE,
+  stimulus,
+  response: { ...PRESET_BASE.response, accept, response_window_ms: windowMs },
+  reward: { ...PRESET_BASE.reward, retrieval_ms: retrievalMs },
+});
+
+// The training stages, numbered as in the training protocol, as starting points for a new stage
+export const STAGE_PRESETS: StagePreset[] = [
+  { name: "Stage 01: Head-Fix Habituation", stage: preset("single_hemisphere", "none") },
+  { name: "Stage 02: Lever Push", stage: preset("single_hemisphere", "any_lever") },
+  { name: "Stage 03: Timed Correct Lever", stage: preset("single_hemisphere", "correct_lever", 60000, 2000) },
+  { name: "Stage 04: Full Task", stage: preset("both_hemispheres", "correct_lever", 60000, 2000) },
+];
+
+// The stage of a new protocol
+const DEFAULT_STAGE = STAGE_PRESETS[0].stage;
 
 // Schemas. Each `satisfies` clause checks the schema against the matching type in `types/index.d.ts`.
 
 // Durations are whole milliseconds. An empty input is `NaN`.
 const wholeNumber = z.int("Must be a whole number");
-const duration = wholeNumber.nonnegative();
+const duration = wholeNumber.nonnegative("Must not be negative");
 
-// Longest valve opening the device accepts, `kMaxPulse` in `device/src/hardware/channels.h`
-const MAX_VALVE_OPEN_MS = 10000;
+// Longest output pulse the device accepts, for rewards and output tests. `kMaxPulse` in `device/src/hardware/channels.h`.
+export const MAX_PULSE_MS = 10000;
 
-const ParametersSchema = z.strictObject({
-  session_duration_min: wholeNumber.positive(),
-  reaction_window_ms: duration,
-  reward_retrieval_ms: duration,
+const phaseOutputs = { lever_lights: z.boolean(), port_light: z.boolean() };
+
+const StageSchema = z.strictObject({
+  stimulus: z.enum(["none", "single_hemisphere", "both_hemispheres"]),
+  response: z.strictObject({ accept: z.enum(["none", "any_lever", "correct_lever"]), response_window_ms: duration, ...phaseOutputs }),
+  reward: z.strictObject({
+    valve_time_ms: wholeNumber.min(1, "Must be at least 1").max(MAX_PULSE_MS, `Must be at most ${MAX_PULSE_MS}`),
+    retrieval_ms: duration,
+    keep_stimulus: z.boolean(),
+    ...phaseOutputs,
+  }),
+  error_timeout: z.strictObject({ enabled: z.boolean(), duration_ms: duration }),
   inter_trial_interval_ms: duration,
-  water_reward_ms: duration.max(MAX_VALVE_OPEN_MS),
-}) satisfies z.ZodType<ProtocolParameters>;
+}).superRefine((stage, context) => {
+  if (stage.response.accept === "correct_lever" && stage.stimulus === "none") {
+    context.addIssue({ code: "custom", message: "The correct lever requires a stimulus", path: ["response", "accept"] });
+  }
+  if (stage.error_timeout.enabled && stage.error_timeout.duration_ms === 0) {
+    context.addIssue({ code: "custom", message: "Must be positive when the error timeout is on", path: ["error_timeout", "duration_ms"] });
+  }
+}) satisfies z.ZodType<Stage>;
 
-const TrialParametersSchema = ParametersSchema.omit({ session_duration_min: true }).partial() satisfies z.ZodType<Partial<TrialParameters>>;
-
-const timelineItemBase = {
-  id: z.string().min(1),
-  description: z.string().optional(),
-  repeat: z.int().positive().default(1),
-};
-
-// One member per timeline item type
-const TimelineItemSchema = z.discriminatedUnion("type", [
-  z.strictObject({
-    ...timelineItemBase,
-    type: z.literal("training"),
-    stage: z.int().min(1).max(TRAINING_STAGES.length),
-    parameters: TrialParametersSchema.optional(),
+const ProtocolSchema = z.strictObject({
+  format: z.literal(PROTOCOL_FORMAT),
+  format_version: z.literal(PROTOCOL_FORMAT_VERSION),
+  metadata: z.strictObject({
+    name: z.string().trim().min(1, "Protocol name is required"),
+    description: z.string().default(""),
+    author: z.string().default(""),
+    created_at: z.iso.datetime({ offset: true }),
+    modified_at: z.iso.datetime({ offset: true }),
+    dashboard_version: z.string().optional(),
   }),
-  z.strictObject({
-    ...timelineItemBase,
-    type: z.literal("interval"),
-    parameters: ParametersSchema.pick({ inter_trial_interval_ms: true }).partial().optional(),
-  }),
-]) satisfies z.ZodType<TimelineItem>;
-
-const ProtocolSchema = z
-  .strictObject({
-    format: z.literal(PROTOCOL_FORMAT),
-    format_version: z.literal(PROTOCOL_FORMAT_VERSION),
-    metadata: z.strictObject({
-      name: z.string().trim().min(1, "Protocol name is required"),
-      description: z.string().default(""),
-      author: z.string().default(""),
-      created_at: z.iso.datetime({ offset: true }),
-      modified_at: z.iso.datetime({ offset: true }),
-      dashboard_version: z.string().optional(),
-    }),
-    parameters: ParametersSchema,
-    timeline: z.strictObject({
-      loop: z.boolean().default(false),
-      items: z.array(TimelineItemSchema).min(1, "Timeline must contain at least one item"),
-    }),
-  })
-  .superRefine((protocol, context) => {
-    const ids = new Set<string>();
-    protocol.timeline.items.forEach((item, index) => {
-      const path = ["timeline", "items", index];
-      if (ids.has(item.id)) {
-        context.addIssue({ code: "custom", message: `Duplicate Timeline Trial ID "${item.id}"`, path: [...path, "id"] });
-      }
-      ids.add(item.id);
-
-      // A training item overrides only parameters its stage uses
-      if (item.type === "training" && item.parameters) {
-        const keys: string[] = itemParameterKeys(item);
-        for (const key of Object.keys(item.parameters).filter((key) => !keys.includes(key))) {
-          context.addIssue({ code: "custom", message: `Not used by Stage ${formatStage(item.stage)}`, path: [...path, "parameters", key] });
-        }
-      }
-    });
-  }) satisfies z.ZodType<Protocol>;
+  session_duration_min: wholeNumber.positive("Must be positive"),
+  stage: StageSchema,
+}) satisfies z.ZodType<Protocol>;
 
 // Parses and validates the contents of a protocol file
 export const parseProtocol = (contents: string): ProtocolParseResult => {
@@ -166,23 +176,25 @@ export const validateProtocol = (data: unknown): ProtocolParseResult => {
   if (!result.success) {
     return {
       success: false,
-      errors: result.error.issues.map((issue) => issue.path.length > 0 ? `${formatIssuePath(issue.path, data)}: ${issue.message}` : issue.message),
+      errors: result.error.issues.map((issue) => issue.path.length > 0 ? `${formatIssuePath(issue.path)}: ${issue.message}` : issue.message),
     };
   }
   return { success: true, protocol: result.data };
 };
 
-// Readable issue location, e.g. `Timeline Trial 3 ("stage_2_1") > parameters > Reaction Window`
-const formatIssuePath = (path: PropertyKey[], data: unknown): string => {
-  const segment = (key: PropertyKey) => _.get(PROTOCOL_PARAMETERS, [String(key), "label"], String(key));
-
-  if (path[0] === "timeline" && path[1] === "items" && typeof path[2] === "number") {
-    const id = _.get(data, ["timeline", "items", path[2], "id"]);
-    const item = `Timeline Trial ${path[2] + 1}${typeof id === "string" && id !== "" ? ` ("${id}")` : ""}`;
-    return [item, ...path.slice(3).map(segment)].join(" > ");
-  }
-  return path.map(segment).join(" > ");
+// Names of the fields in issue paths, as labeled in the dialogs
+const FIELD_LABELS: Record<string, string> = {
+  ...LABELS,
+  stage: "Stage",
+  response: STEPS.response.title,
+  reward: STEPS.reward.title,
+  error_timeout: STEPS.error_timeout.title,
+  enabled: "On",
+  inter_trial_interval_ms: STEPS.inter_trial_interval.title,
 };
+
+// Readable issue location, e.g. `Stage > Response > Response Window`
+const formatIssuePath = (path: PropertyKey[]): string => path.map((key) => FIELD_LABELS[String(key)] ?? String(key)).join(" > ");
 
 export const createProtocol = (name: string): Protocol => {
   const now = new Date().toISOString();
@@ -190,66 +202,21 @@ export const createProtocol = (name: string): Protocol => {
     format: PROTOCOL_FORMAT,
     format_version: PROTOCOL_FORMAT_VERSION,
     metadata: { name, description: "", author: "", created_at: now, modified_at: now },
-    parameters: { ...DEFAULT_PARAMETERS },
-    timeline: { loop: false, items: [] },
+    session_duration_min: DEFAULT_SESSION_DURATION_MIN,
+    stage: _.cloneDeep(DEFAULT_STAGE),
   };
 };
 
-// Also records the modified time and dashboard version
-export const serializeProtocol = (protocol: Protocol): string => {
-  const metadata = { ...protocol.metadata, modified_at: new Date().toISOString(), dashboard_version: DASHBOARD_VERSION };
-  return JSON.stringify({ ...protocol, metadata }, null, 2) + "\n";
-};
+// The protocol with the current time as its modified time, and this dashboard's version
+export const stampProtocol = (protocol: Protocol): Protocol => ({
+  ...protocol,
+  metadata: { ...protocol.metadata, modified_at: new Date().toISOString(), dashboard_version: DASHBOARD_VERSION },
+});
+
+export const serializeProtocol = (protocol: Protocol): string => JSON.stringify(protocol, null, 2) + "\n";
 
 // Replaces characters that are invalid in file names
 export const protocolFileName = (name: string): string => `${name.trim().replace(/[\\/:*?"<>|]+/g, "_")}.json`;
 
 // Handles either path separator
 export const fileNameFromPath = (filePath: string): string => filePath.split(/[\\/]/).pop() ?? filePath;
-
-// First unused ID of the form `{prefix}_{n}`
-const uniqueItemId = (prefix: string, items: TimelineItem[]): string => {
-  const ids = new Set(items.map((item) => item.id));
-  let n = 1;
-  while (ids.has(`${prefix}_${n}`)) n++;
-  return `${prefix}_${n}`;
-};
-
-export const createIntervalTrial = (items: TimelineItem[]): IntervalTrial => ({
-  id: uniqueItemId("interval", items),
-  type: "interval",
-  repeat: 1,
-  description: INTERVAL_DESCRIPTION,
-});
-
-export const createTrainingTrial = (stage: number, items: TimelineItem[]): TrainingTrial => ({
-  id: uniqueItemId(`stage_${stage}`, items),
-  type: "training",
-  stage,
-  repeat: 1,
-  description: trainingStage(stage)?.description,
-});
-
-// e.g. `01`
-export const formatStage = (stage: number): string => String(stage).padStart(2, "0");
-
-export const isNoLimit = (info: ParameterInfo, value: number | undefined): boolean => info.unlimited === true && value === 0;
-
-// e.g. `60000 ms`, or `No limit`
-export const formatParameter = (info: ParameterInfo, value: number | undefined): string => (isNoLimit(info, value) ? "No limit" : `${value} ${info.unit}`);
-
-export const timelineItemLabel = (item: TimelineItem): string => {
-  const label = item.type === "training" ? `Stage ${formatStage(item.stage)}: ${trainingStage(item.stage)?.name}` : "Interval";
-  return item.repeat > 1 ? `${label} × ${item.repeat}` : label;
-};
-
-// Description, then any parameter overrides
-export const timelineItemDetails = (item: TimelineItem): string[] => {
-  return [
-    item.description || (item.type === "interval" ? INTERVAL_DESCRIPTION : `Training stage ${formatStage(item.stage)}`),
-    ...Object.entries(item.parameters ?? {}).map(([key, value]) => {
-      const info = PROTOCOL_PARAMETERS[key as keyof TrialParameters];
-      return `${info.label}: ${formatParameter(info, value)}`;
-    }),
-  ];
-};

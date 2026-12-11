@@ -121,17 +121,21 @@ Protocol parseProtocol(const nlohmann::json& data) {
     const nlohmann::json& stage = data.at("stage");
     protocol.stage.stimulus = named<StageStimulus>(stage, "stimulus",
                                                    {{"none", StageStimulus::None},
-                                                    {"single_hemisphere", StageStimulus::SingleHemisphere},
-                                                    {"both_hemispheres", StageStimulus::BothHemispheres}});
+                                                    {"vertical_only", StageStimulus::VerticalOnly},
+                                                    {"vertical_and_horizontal", StageStimulus::VerticalAndHorizontal}});
     protocol.stage.response = parseResponse(stage.at("response"));
     protocol.stage.reward = parseReward(stage.at("reward"));
     protocol.stage.errorTimeout = parseErrorTimeout(stage.at("error_timeout"));
     protocol.stage.interTrialIntervalMs = duration(stage, "inter_trial_interval_ms");
 
-    // The correct lever is the one the stimulus marks
+    // With VerticalAndHorizontal, horizontal bars mark the opposite side as correct (see correctChoice())
     if (protocol.stage.response.accept == StageResponse::Accept::CorrectLever &&
         protocol.stage.stimulus == StageStimulus::None) {
         throw std::invalid_argument("the correct lever response requires a stimulus");
+    }
+    if (protocol.stage.stimulus == StageStimulus::VerticalAndHorizontal &&
+        protocol.stage.response.accept != StageResponse::Accept::CorrectLever) {
+        throw std::invalid_argument("vertical_and_horizontal requires the correct_lever response");
     }
 
     protocol.source = data;

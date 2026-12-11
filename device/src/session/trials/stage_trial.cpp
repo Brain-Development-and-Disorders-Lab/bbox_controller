@@ -75,21 +75,25 @@ void StageTrial::update(TrialContext& context) {
 }
 
 void StageTrial::showStimulus(TrialContext& context) {
+    isHorizontal_ = false;
     const Stage& stage = context.stage();
     if (stage.stimulus == StageStimulus::None) {
         return;
     }
 
     stimulusSide_ = context.coinFlip() ? DisplaySide::Left : DisplaySide::Right;
-    // The default grating has vertical bars
-    context.showGrating(stimulusSide_, Grating{});
-    context.recordStimulusSide(stimulusSide_);
-    if (stage.stimulus == StageStimulus::BothHemispheres) {
+    if (stage.stimulus == StageStimulus::VerticalAndHorizontal && context.coinFlip()) {
+        // Horizontal grating on the stimulus side; correct lever is on the opposite side
         Grating horizontal;
         horizontal.orientation = Orientation::Horizontal;
         horizontal.direction = Direction::Up;
-        context.showGrating(stimulusSide_ == DisplaySide::Left ? DisplaySide::Right : DisplaySide::Left, horizontal);
+        context.showGrating(stimulusSide_, horizontal);
+        isHorizontal_ = true;
+    } else {
+        // Vertical grating on the stimulus side; correct lever is on the same side
+        context.showGrating(stimulusSide_, Grating{});
     }
+    context.recordStimulusSide(stimulusSide_);
     stimulusShown_ = true;
     if (stage.response.accept == StageResponse::Accept::CorrectLever) {
         requiredChoice_ = correctChoice();

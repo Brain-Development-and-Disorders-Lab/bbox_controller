@@ -25,6 +25,7 @@ import {
   DEFAULT_MAX_PRESSES,
   biasCorrectionApplies,
   correctLeverApplies,
+  onlyCorrectLeverApplies,
   createProtocol,
   keepStimulusApplies,
   protocolFileName,
@@ -136,12 +137,26 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
     const isValid = Number.isInteger(correction.max_presses) && correction.max_presses >= 1;
     return { enabled, max_presses: enabled || isValid ? correction.max_presses : DEFAULT_MAX_PRESSES };
   };
-  // The corresponding lever requires a stimulus. Choosing no stimulus while it is the correct response switches to any lever.
+  // vertical_and_horizontal forces correct_lever and disables bias correction. Choosing none while correct_lever is set
+  // switches to any_lever.
   const setStimulus = (stimulus: StageStimulus) =>
-    updateStage((stage) => ({
-      stimulus,
-      response: !correctLeverApplies(stimulus) && stage.response.accept === "correct_lever" ? { ...stage.response, accept: "any_lever" } : stage.response,
-    }));
+    updateStage((stage) => {
+      let newAccept = stage.response.accept;
+      if (stimulus === "vertical_and_horizontal") {
+        newAccept = "correct_lever";
+      } else if (!correctLeverApplies(stimulus) && stage.response.accept === "correct_lever") {
+        newAccept = "any_lever";
+      }
+      const newBiasEnabled = stage.response.bias_correction.enabled && newAccept === "any_lever";
+      return {
+        stimulus,
+        response: {
+          ...stage.response,
+          accept: newAccept,
+          bias_correction: switchedBiasCorrection(stage.response.bias_correction, newBiasEnabled),
+        },
+      };
+    });
   // Bias correction requires either lever, and is switched off when another response is chosen
   const setAccept = (accept: StageResponse["accept"]) =>
     updateStage((stage) => ({
@@ -228,7 +243,7 @@ const ProtocolEditDialog = (props: ProtocolEditDialogProps) => {
           <Choice
             label={LABELS.accept}
             help={HELP_MESSAGES.accept}
-            options={RESPONSE_OPTIONS.map((option) => ({ ...option, disabled: option.value === "correct_lever" && !correctLeverApplies(stimulus) }))}
+            options={RESPONSE_OPTIONS.map((option) => ({ ...option, disabled: (option.value === "correct_lever" && !correctLeverApplies(stimulus)) || (option.value !== "correct_lever" && onlyCorrectLeverApplies(stimulus)) }))}
             value={response.accept}
             onChange={setAccept}
           />

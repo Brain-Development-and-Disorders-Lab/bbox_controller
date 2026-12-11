@@ -171,9 +171,11 @@ export type DataDirectoryOpenResult =
 
 // ----- Protocols -----
 
-// What is shown at stimulus onset. The vertical bars are shown on a random display and mark the correct lever's side.
-// `single_hemisphere` leaves the other display blank. `both_hemispheres` shows horizontal bars on the other display.
-export type StageStimulus = "none" | "single_hemisphere" | "both_hemispheres";
+// What is shown at stimulus onset.
+// `vertical_only`: vertical bars on a random display, the other blank. Correct lever is on the same side.
+// `vertical_and_horizontal`: one of four equally likely cases — vertical bars on a random display (correct lever same
+// side), or horizontal bars on a random display (correct lever opposite side). Only `correct_lever` is valid.
+export type StageStimulus = "none" | "vertical_only" | "vertical_and_horizontal";
 
 // Outputs switched on for the length of a phase
 export type PhaseOutputs = {

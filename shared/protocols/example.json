@@ -11,7 +11,7 @@
   },
   "session_duration_min": 60,
   "stage": {
-    "stimulus": "single_hemisphere",
+    "stimulus": "vertical_only",
     "response": {
       "accept": "correct_lever",
       "response_window_ms": 2000,

@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <stdexcept>
 #include <system_error>
 #include <utility>
 
@@ -168,9 +169,13 @@ void Application::handleMessage(const nlohmann::json& message) {
         if (command == "session_start") {
             Protocol protocol = parseProtocol(message.at("protocol"));
             const DisplaySettings displaySettings = parseDisplaySettings(message.at("display_settings"));
+            std::string subject = message.at("subject").get<std::string>();
+            if (subject.find_first_not_of(" \t\r\n") == std::string::npos) {
+                throw std::invalid_argument("a subject is required");
+            }
             // Running tests are stopped. Tests and sessions use the same outputs and displays.
             tests_.cancelAll();
-            session_.start(std::move(protocol), message.value("subject", ""), displaySettings);
+            session_.start(std::move(protocol), std::move(subject), displaySettings);
         } else if (command == "session_stop") {
             session_.stop();
         } else if (command == "data_sync") {
@@ -183,7 +188,9 @@ void Application::handleMessage(const nlohmann::json& message) {
                 const DisplaySettings displaySettings = command == "test_displays"
                                                             ? parseDisplaySettings(message.at("display_settings"))
                                                             : DisplaySettings{};
-                tests_.start(command, message.value("parameter", 0), displaySettings);
+                // Input tests ignore the parameter
+                const int durationMs = TestRunner::hasDuration(command) ? wholeNumber(message, "parameter") : 0;
+                tests_.start(command, durationMs, displaySettings);
             }
         } else {
             // Only the command name is logged

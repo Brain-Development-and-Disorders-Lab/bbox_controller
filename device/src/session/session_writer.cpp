@@ -1,6 +1,7 @@
 #include "session/session_writer.h"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <chrono>
 #include <ctime>
@@ -32,14 +33,16 @@ namespace {
         return fmt::format("{}.{:06d}", buffer, micros);
     }
 
-    // Subject names are used as folder names. Characters that are unsafe in a path are replaced with `_`.
+    // Subject names are used as folder names. Control characters and characters that are unsafe in a path are replaced
+    // with `_`.
     std::string safeName(std::string name) {
         for (char& c : name) {
-            if (std::string("\\/:*?\"<>|").find(c) != std::string::npos) {
+            if (std::iscntrl(static_cast<unsigned char>(c)) ||
+                std::string("\\/:*?\"<>|").find(c) != std::string::npos) {
                 c = '_';
             }
         }
-        return name == "." || name == ".." ? "_" : name;
+        return name.empty() || name == "." || name == ".." ? "_" : name;
     }
 
     // One more than the highest numbered session folder for the day, like iblrig
@@ -58,10 +61,14 @@ namespace {
         return highest + 1;
     }
 
+    // A quoted CSV text cell, with quotes doubled
     std::string text(const std::string& value) {
         std::string quoted = "\"";
         for (char c : value) {
-            quoted += c == '"' ? "\"\"" : std::string(1, c);
+            quoted += c;
+            if (c == '"') {
+                quoted += c;
+            }
         }
         return quoted + "\"";
     }
@@ -120,16 +127,12 @@ nlohmann::ordered_json trialsTableRow(const TrialRecord& record) {
         {"choice", optionalJson(iblCode(record.choice))},
         {"feedback_times", optionalJson(record.feedbackTime)},
         {"feedbackType", optionalJson(iblCode(record.feedbackType))},
-        {"rewardVolume", optionalJson(record.rewardVolume)},
+        {"rewardVolume", nullptr},  // IBL column, the volume is not measured
         {"contrastLeft", optionalJson(record.contrastLeft)},
         {"contrastRight", optionalJson(record.contrastRight)},
         {"trialNum", record.trialNum},
-        {"timelineItem", record.itemId},
-        {"itemRepetition", record.itemRepetition},
         {"trialType", trialTypeName(record.type)},
-        {"stage", optionalJson(record.stage)},
-        {"cueSide", optionalJson(record.cueSide)},
-        {"cueHemisphere", optionalJson(record.cueHemisphere)},
+        {"stimSide", optionalJson(record.stimSide)},
         {"correctChoice", optionalJson(iblCode(record.correctChoice))},
         {"valveOpen_times", optionalJson(record.valveOpenTime)},
         {"rewardLick_times", optionalJson(record.rewardLickTime)},
@@ -147,7 +150,8 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
     const std::string startTime = isoTime(now);
     const std::string date = startTime.substr(0, 10);
 
-    const auto dateDirectory = root / "Subjects" / safeName(subject) / date;
+    const std::string subjectFolder = safeName(subject);
+    const auto dateDirectory = root / "Subjects" / subjectFolder / date;
     const int sessionNumber = nextSessionNumber(dateDirectory);
     const std::string sessionFolder = fmt::format("{:03d}", sessionNumber);
     directory_ = dateDirectory / sessionFolder;
@@ -173,9 +177,7 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
     licksTable_ << "times,trialNum" << std::endl;
     if (!protocolFile || !taskData_ || !trialsTable_ || !licksTable_) {
         spdlog::error("[Storage] Unable to write session files in {}", directory_.string());
-        taskData_.close();
-        trialsTable_.close();
-        licksTable_.close();
+        closeFiles();
         return false;
     }
 
@@ -188,26 +190,22 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
         {"SESSION_END_TIME", nullptr},
         {"SESSION_END_STATE", nullptr},
         {"PROTOCOL_NAME", protocol.name},
-        {"PROTOCOL_LOOP", protocol.loop},
         {"SESSION_DURATION_MIN", protocol.sessionDurationMin},
-        {"PARAMETERS", protocol.parameters},
         {"DISPLAY", display},
         {"NTRIALS", 0},
         {"NTRIALS_CORRECT", 0},
         {"NREWARDS", 0},
         {"TOTAL_REWARD_VALVE_TIME", 0.0},
-        {"TOTAL_WATER_DELIVERED", nullptr},  // uL, never set (null)
+        {"TOTAL_WATER_DELIVERED", nullptr},  // iblrig field, the volume is not measured
         {"TIMEBASE", "Seconds from SESSION_START_TIME, measured with the device's monotonic clock"},
     };
     if (!writeSettings()) {
-        taskData_.close();
-        trialsTable_.close();
-        licksTable_.close();
+        closeFiles();
         return false;
     }
 
     active_ = true;
-    sessionPath_ = "Subjects/" + safeName(subject) + "/" + date + "/" + sessionFolder;
+    sessionPath_ = "Subjects/" + subjectFolder + "/" + date + "/" + sessionFolder;
     spdlog::info("[Storage] Recording session to {}", directory_.string());
     return true;
 }
@@ -224,13 +222,8 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
 
     const nlohmann::json line = {
         {"trial_num", record.trialNum},
-        {"timeline_item", record.itemId},
-        {"item_repetition", record.itemRepetition},
         {"trial_type", trialTypeName(record.type)},
-        {"stage", optionalJson(record.stage)},
-        {"parameters", record.parameters},
-        {"cue_side", optionalJson(record.cueSide)},
-        {"cue_hemisphere", optionalJson(record.cueHemisphere)},
+        {"stim_side", optionalJson(record.stimSide)},
         {"correct_choice", optionalJson(iblCode(record.correctChoice))},
         {"response_side", optionalJson(iblCode(record.choice))},
         {"response_time", optionalJson(reactionTime)},
@@ -238,7 +231,7 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
                                               : nlohmann::json(nullptr)},
         {"reward_valve_time", record.rewardValveTime},
         {"interrupted", record.interrupted},
-        {"reward_amount", optionalJson(record.rewardVolume)},
+        {"reward_amount", nullptr},  // iblrig field, the volume is not measured
         {"behavior_data",
          {
              {"Trial start timestamp", record.startTime},
@@ -249,12 +242,14 @@ void SessionWriter::writeTrial(const TrialRecord& record) {
          }},
     };
     // Invalid UTF-8, e.g. in a file name, is replaced and does not throw
-    taskData_ << line.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << std::endl;
-
-    trialsTable_ << csvLine(trialsTableRow(record), false) << std::endl;
+    taskData_ << line.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
+    trialsTable_ << csvLine(trialsTableRow(record), false) << '\n';
     for (const double time : record.lickTimes) {
-        licksTable_ << fmt::format("{:.6f},{}", time, record.trialNum) << std::endl;
+        licksTable_ << fmt::format("{:.6f},{}", time, record.trialNum) << '\n';
     }
+    taskData_.flush();
+    trialsTable_.flush();
+    licksTable_.flush();
 
     rewardValveTime_ += record.rewardValveTime;
 
@@ -277,14 +272,18 @@ void SessionWriter::close(SessionState state, const Statistics& statistics) {
     settings_["TOTAL_REWARD_VALVE_TIME"] = rewardValveTime_;
     const bool saved = writeSettings();
 
-    taskData_.close();
-    trialsTable_.close();
-    licksTable_.close();
+    closeFiles();
     if (saved && taskData_ && trialsTable_ && licksTable_) {
         logSuccess("[Storage] Session saved to {}", directory_.string());
     } else {
         spdlog::error("[Storage] Session in {} was not saved completely", directory_.string());
     }
+}
+
+void SessionWriter::closeFiles() {
+    taskData_.close();
+    trialsTable_.close();
+    licksTable_.close();
 }
 
 bool SessionWriter::writeSettings() {

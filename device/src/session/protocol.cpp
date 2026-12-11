@@ -1,45 +1,95 @@
 #include "session/protocol.h"
 
+#include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include "hardware/channels.h"
 
 namespace {
     constexpr const char* kFormat = "bbox-protocol";
-    constexpr int kFormatVersion = 1;
-    // Training stages implemented in `createTrial()`
-    constexpr int kStageCount = 4;
+    constexpr int kFormatVersion = 2;
 
-    /// Checks the values the device relies on: no negative durations, and `water_reward_ms` at most `kMaxPulse`
-    /// @param context Where the parameters came from, for the error message
-    /// @throws std::invalid_argument if a value is out of range
-    void validate(const Parameters& parameters, const std::string& context) {
-        const std::pair<const char*, int> values[] = {
-            {"reaction_window_ms", parameters.reaction_window_ms},
-            {"reward_retrieval_ms", parameters.reward_retrieval_ms},
-            {"inter_trial_interval_ms", parameters.inter_trial_interval_ms},
-            {"water_reward_ms", parameters.water_reward_ms},
-        };
-        for (const auto& [name, value] : values) {
-            if (value < 0) {
-                throw std::invalid_argument(context + ": " + name + " must not be negative");
+    /// The value of a field holding one of `names`
+    /// @throws std::invalid_argument if the name is not one of `names`
+    template <class Value>
+    Value named(const nlohmann::json& object, const char* field,
+                const std::vector<std::pair<const char*, Value>>& names) {
+        const std::string name = object.at(field).get<std::string>();
+        for (const auto& [candidate, value] : names) {
+            if (name == candidate) {
+                return value;
             }
         }
+        throw std::invalid_argument(std::string(field) + ": unknown value \"" + name + "\"");
+    }
 
-        if (Milliseconds(parameters.water_reward_ms) > kMaxPulse) {
-            throw std::invalid_argument(context + ": water_reward_ms exceeds " + std::to_string(kMaxPulse.count()) +
+    /// A duration field in milliseconds
+    /// @throws std::invalid_argument if it is not a whole number or is negative
+    int duration(const nlohmann::json& object, const char* field) {
+        const int value = wholeNumber(object, field);
+        if (value < 0) {
+            throw std::invalid_argument(std::string(field) + " must not be negative");
+        }
+        return value;
+    }
+
+    PhaseOutputs parseOutputs(const nlohmann::json& phase) {
+        return {phase.at("lever_lights").get<bool>(), phase.at("port_light").get<bool>()};
+    }
+
+    StageResponse parseResponse(const nlohmann::json& data) {
+        StageResponse response;
+        response.accept = named<StageResponse::Accept>(data, "accept",
+                                                       {{"none", StageResponse::Accept::None},
+                                                        {"any_lever", StageResponse::Accept::AnyLever},
+                                                        {"correct_lever", StageResponse::Accept::CorrectLever}});
+        response.responseWindowMs = duration(data, "response_window_ms");
+        response.outputs = parseOutputs(data);
+        return response;
+    }
+
+    StageReward parseReward(const nlohmann::json& data) {
+        StageReward reward;
+        reward.valveTimeMs = duration(data, "valve_time_ms");
+        if (reward.valveTimeMs < 1 || Milliseconds(reward.valveTimeMs) > kMaxPulse) {
+            throw std::invalid_argument("valve_time_ms must be between 1 and " + std::to_string(kMaxPulse.count()) +
                                         " ms");
         }
+        reward.retrievalMs = duration(data, "retrieval_ms");
+        reward.keepStimulus = data.at("keep_stimulus").get<bool>();
+        reward.outputs = parseOutputs(data);
+        return reward;
+    }
+
+    StageErrorTimeout parseErrorTimeout(const nlohmann::json& data) {
+        StageErrorTimeout timeout;
+        timeout.enabled = data.at("enabled").get<bool>();
+        timeout.durationMs = duration(data, "duration_ms");
+        if (timeout.enabled && timeout.durationMs == 0) {
+            throw std::invalid_argument("duration_ms must be positive when the error timeout is enabled");
+        }
+        return timeout;
     }
 }
 
-std::optional<Milliseconds> limit(int ms) {
-    return ms > 0 ? std::optional<Milliseconds>(ms) : std::nullopt;
-}
-
-const char* trialTypeName(TrialType type) {
-    return type == TrialType::Training ? "training" : "interval";
+int wholeNumber(const nlohmann::json& object, const char* field) {
+    const nlohmann::json& value = object.at(field);
+    if (value.is_boolean() || value.is_number_float()) {
+        throw std::invalid_argument(std::string(field) + " must be a whole number");
+    }
+    // `get()` throws nlohmann::json::exception if it is not a number
+    constexpr int kMin = std::numeric_limits<int>::min();
+    constexpr int kMax = std::numeric_limits<int>::max();
+    const bool inRange = value.is_number_unsigned()
+                             ? value.get<uint64_t>() <= static_cast<uint64_t>(kMax)
+                             : value.get<int64_t>() >= kMin && value.get<int64_t>() <= kMax;
+    if (!inRange) {
+        throw std::invalid_argument(std::string(field) + " is out of range");
+    }
+    return value.get<int>();
 }
 
 Protocol parseProtocol(const nlohmann::json& data) {
@@ -47,59 +97,33 @@ Protocol parseProtocol(const nlohmann::json& data) {
     if (format != kFormat) {
         throw std::invalid_argument("not a protocol file");
     }
-    if (const int version = data.value("format_version", 0); version != kFormatVersion) {
+    if (const int version = wholeNumber(data, "format_version"); version != kFormatVersion) {
         throw std::invalid_argument("unsupported format version " + std::to_string(version));
     }
 
     Protocol protocol;
     protocol.name = data.at("metadata").at("name").get<std::string>();
-    const nlohmann::json& defaults = data.at("parameters");
-    protocol.sessionDurationMin = defaults.at("session_duration_min").get<int>();
+    protocol.sessionDurationMin = wholeNumber(data, "session_duration_min");
     if (protocol.sessionDurationMin < 1) {
-        throw std::invalid_argument("parameters: session_duration_min must be positive");
-    }
-    protocol.parameters = defaults.get<Parameters>();
-    validate(protocol.parameters, "parameters");
-
-    const auto& timeline = data.at("timeline");
-    protocol.loop = timeline.value("loop", false);
-    for (const auto& entry : timeline.at("items")) {
-        TimelineItem item;
-        item.id = entry.at("id").get<std::string>();
-        const std::string type = entry.at("type").get<std::string>();
-        if (type == "training") {
-            item.type = TrialType::Training;
-        } else if (type == "interval") {
-            item.type = TrialType::Interval;
-        } else {
-            throw std::invalid_argument("unknown trial type \"" + type + "\"");
-        }
-        item.repeat = entry.value("repeat", 1);
-        if (item.type == TrialType::Training) {
-            item.stage = entry.at("stage").get<int>();
-            if (*item.stage < 1 || *item.stage > kStageCount) {
-                throw std::invalid_argument("timeline item \"" + item.id + "\": stage must be 1 to " +
-                                            std::to_string(kStageCount));
-            }
-        }
-
-        // Overrides are a partial set of parameters, merged over the protocol's before converting
-        nlohmann::json parameters = defaults;
-        if (entry.contains("parameters")) {
-            parameters.update(entry.at("parameters"));
-        }
-        item.parameters = parameters.get<Parameters>();
-        validate(item.parameters, "timeline item \"" + item.id + "\"");
-
-        if (item.repeat < 1) {
-            throw std::invalid_argument("timeline item \"" + item.id + "\" must repeat at least once");
-        }
-        protocol.items.push_back(std::move(item));
+        throw std::invalid_argument("session_duration_min must be positive");
     }
 
-    if (protocol.items.empty()) {
-        throw std::invalid_argument("timeline is empty");
+    const nlohmann::json& stage = data.at("stage");
+    protocol.stage.stimulus = named<StageStimulus>(stage, "stimulus",
+                                                   {{"none", StageStimulus::None},
+                                                    {"single_hemisphere", StageStimulus::SingleHemisphere},
+                                                    {"both_hemispheres", StageStimulus::BothHemispheres}});
+    protocol.stage.response = parseResponse(stage.at("response"));
+    protocol.stage.reward = parseReward(stage.at("reward"));
+    protocol.stage.errorTimeout = parseErrorTimeout(stage.at("error_timeout"));
+    protocol.stage.interTrialIntervalMs = duration(stage, "inter_trial_interval_ms");
+
+    // The correct lever is the one the stimulus marks
+    if (protocol.stage.response.accept == StageResponse::Accept::CorrectLever &&
+        protocol.stage.stimulus == StageStimulus::None) {
+        throw std::invalid_argument("the correct lever response requires a stimulus");
     }
+
     protocol.source = data;
     return protocol;
 }

@@ -10,8 +10,6 @@
 
 #include <nlohmann/json.hpp>
 
-#include "session/protocol.h"
-
 // The values recorded for a session and sent to the dashboard. They do not depend on the hardware or displays.
 
 // The state of the session runner, as named in `session_state` messages and the task settings file
@@ -32,30 +30,31 @@ inline const char* sessionStateName(SessionState state) {
     return "stopped";
 }
 
-// Running totals for the active session, matching `SessionStatistics` in `dashboard/types/index.d.ts`
+// A training trial runs the protocol's stage, and an interval trial its inter-trial interval. The two alternate.
+enum class TrialType { Training, Interval };
+
+/// Name used in messages and session data, e.g. "training"
+inline const char* trialTypeName(TrialType type) {
+    return type == TrialType::Training ? "training" : "interval";
+}
+
+// Running totals for the active session, sent in `session_state` and recorded in the task settings file
 struct Statistics {
     int n_trials = 0;
     int n_correct_trials = 0;
-    int n_nose_pokes = 0;
-    int n_left_lever_presses = 0;
-    int n_right_lever_presses = 0;
     int n_rewards = 0;
 };
 
 inline bool operator==(const Statistics& a, const Statistics& b) {
-    const auto fields = [](const Statistics& s) {
-        return std::tie(s.n_trials, s.n_correct_trials, s.n_nose_pokes, s.n_left_lever_presses,
-                        s.n_right_lever_presses, s.n_rewards);
-    };
-    return fields(a) == fields(b);
+    return std::tie(a.n_trials, a.n_correct_trials, a.n_rewards) ==
+           std::tie(b.n_trials, b.n_correct_trials, b.n_rewards);
 }
 
 inline bool operator!=(const Statistics& a, const Statistics& b) {
     return !(a == b);
 }
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Statistics, n_trials, n_correct_trials, n_nose_pokes, n_left_lever_presses,
-                                   n_right_lever_presses, n_rewards)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Statistics, n_trials, n_correct_trials, n_rewards)
 
 // The subject's response, coded as IBL's `trials.choice`
 enum class Choice { Left = -1, NoGo = 0, Right = 1 };
@@ -74,11 +73,7 @@ std::optional<int> iblCode(const std::optional<Code>& value) {
 // from trial start like Bpod's.
 struct TrialRecord {
     int trialNum = 0;  // From 0, across the whole session
-    std::string itemId;
-    int itemRepetition = 0;  // From 0, within the timeline item
     TrialType type = TrialType::Training;
-    std::optional<int> stage;
-    Parameters parameters;
 
     double startTime = 0.0;  // intervals_0
     double endTime = 0.0;    // intervals_1
@@ -94,14 +89,12 @@ struct TrialRecord {
     std::optional<Choice> choice;          // Empty for intervals
     std::optional<Feedback> feedbackType;  // Empty when no feedback was given
     bool interrupted = false;              // Ended by the session stopping or completing before the trial completed
-    std::optional<double> rewardVolume;    // uL, never set (NaN)
-    double rewardValveTime = 0.0;          // Total seconds the valve was open for rewards
+    double rewardValveTime = 0.0;          // Total seconds of valve opening requested for rewards
     std::optional<double> valveOpenTime;   // The first time the water valve opened
     std::optional<double> rewardLickTime;  // The lick that collected the reward
 
-    std::optional<std::string> cueSide;        // "left" or "right", empty if no cue was shown
-    std::optional<std::string> cueHemisphere;  // "same" or "opposite"
-    std::optional<Choice> correctChoice;       // The only lever rewarded, empty if any response is rewarded
+    std::optional<std::string> stimSide;  // "left" or "right", empty if no stimulus was shown
+    std::optional<Choice> correctChoice;  // The only lever rewarded, empty if any response is rewarded
 
     int nosePokes = 0;
     int leftLeverPresses = 0;

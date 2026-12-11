@@ -1,9 +1,9 @@
 #include "simulation/status_view.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string>
-#include <vector>
 
 #include "simulation/controls.h"
 
@@ -30,13 +30,15 @@ namespace {
 
     // Draws a filled circle as a triangle fan
     void fillCircle(SDL_Renderer* renderer, float cx, float cy, float radius, SDL_FColor color) {
-        std::vector<SDL_Vertex> vertices;
-        std::vector<int> indices;
-        vertices.push_back({{cx, cy}, color, {0, 0}});
+        std::array<SDL_Vertex, kDotSegments + 1> vertices;
+        std::array<int, kDotSegments * 3> indices;
+        vertices[0] = {{cx, cy}, color, {0, 0}};
         for (int i = 0; i < kDotSegments; i++) {
             const float angle = 2.0f * static_cast<float>(M_PI) * i / kDotSegments;
-            vertices.push_back({{cx + radius * std::cos(angle), cy + radius * std::sin(angle)}, color, {0, 0}});
-            indices.insert(indices.end(), {0, i + 1, (i + 1) % kDotSegments + 1});
+            vertices[i + 1] = {{cx + radius * std::cos(angle), cy + radius * std::sin(angle)}, color, {0, 0}};
+            indices[i * 3] = 0;
+            indices[i * 3 + 1] = i + 1;
+            indices[i * 3 + 2] = (i + 1) % kDotSegments + 1;
         }
         SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()), indices.data(),
                            static_cast<int>(indices.size()));
@@ -60,9 +62,9 @@ void drawStatusView(SDL_Renderer* renderer, TextRenderer& text, const Gpio& gpio
     }
 
     const std::string heading = "INPUT STATUS";
-    const float headingHeight = text.measure(heading, TextStyle::Heading).y;
-    const float contentWidth = std::max(dotRadius * 2 + gap + labelWidth + gap * 2 + keyWidth,
-                                        text.measure(heading, TextStyle::Heading).x);
+    const auto headingSize = text.measure(heading, TextStyle::Heading);
+    const float headingHeight = headingSize.y;
+    const float contentWidth = std::max(dotRadius * 2 + gap + labelWidth + gap * 2 + keyWidth, headingSize.x);
     const SDL_FRect panel = {
         margin,
         top + margin,

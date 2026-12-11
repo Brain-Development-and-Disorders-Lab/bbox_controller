@@ -1,32 +1,25 @@
 # Trials
 
-A trial is one run of a timeline item in a protocol. This folder holds the trial implementations. Each training stage is a class here, as is the interval.
-
-The implemented trials and their behavior are listed in [Sessions and Trials](../../../../docs/sessions-and-trials.md#implemented-trials).
+A trial is one training or interval trial of a session. Training trials run the protocol's stage with `StageTrial`, and interval trials the inter-trial interval with `IntervalTrial`. Their behavior is described in [Sessions and Trials](../../../../docs/sessions-and-trials.md#stage-trial).
 
 | File | Contents |
 | --- | --- |
-| `interval_trial.{h,cpp}` | `IntervalTrial`, the `interval` timeline item |
-| `stage_0X_trial.{h,cpp}` | `Stage0XTrial`, training stage X, for stages 1 to 4 |
-| `utils/cue.{h,cpp}` | `Cue`, the grating shown at onset, recorded as `cueSide` and `cueHemisphere`, and the lever it rewards |
-| `utils/reward_retrieval.{h,cpp}` | `RewardRetrieval`, the port light and water delivery that end at a lick, recorded as `rewardLick_times` |
-| `utils/lever_press.{h,cpp}` | `leverPressSince()`, the lever press made after the cue |
-
-Each stage is a `Trial` subclass with its own `begin()` and `update()`, built from the utilities in `utils/`.
+| `stage_trial.{h,cpp}` | `StageTrial`, a training trial of the protocol's stage, including the stimulus it shows |
+| `interval_trial.{h,cpp}` | `IntervalTrial`, the inter-trial interval |
 
 ## How a Trial Runs
 
-`SessionRunner` creates a new trial object for every repetition of a timeline item, so member variables start fresh each trial. The sequence of calls is described in [Trial Cycle](../../../../docs/sessions-and-trials.md#trial-cycle).
+`SessionRunner` creates a new trial object for every trial. Member variables start fresh each trial. The sequence of calls is described in [Trial Cycle](../../../../docs/sessions-and-trials.md#trial-cycle).
 
-`update()` runs once per display frame and returns without waiting or sleeping. `Timer` provides time-based checks, and an empty duration never expires. A trial is written as a state machine: an `enum class Phase` member, a `Timer`, and a `switch` in `update()`, as in `Stage03Trial`.
+`update()` runs once per display frame and returns without waiting or sleeping. `Timer` provides time-based checks, and an empty duration never expires. A trial is written as a state machine: an `enum class Phase` member, a `Timer`, and a `switch` in `update()`, as in `StageTrial`.
 
-## Adding a Training Stage
+## Adding a Stage Setting
 
-1. Create `stage_0X_trial.h` and `stage_0X_trial.cpp` with a `Stage0XTrial` class that overrides `begin()` and `update()`. The closest existing stage is the starting point, and `utils/` provides the cue, lever press, and reward.
+1. Add the field to the stage structs in [../protocol.h](../protocol.h) and read it in `parseProtocol()` in [../protocol.cpp](../protocol.cpp), with any checks it needs.
 
-2. Return the stage from `createTrial()` in [../trial.cpp](../trial.cpp), and raise `kStageCount` in [../protocol.cpp](../protocol.cpp).
+2. Use it in `StageTrial`, reading it from `context.stage()`, and test it in `device/tests/test_stage_trial.cpp`.
 
-3. Add the stage to `TRAINING_STAGES` in `dashboard/src/lib/protocol.ts`, with the parameters it reads.
+3. Add it to the dashboard's schema, types, presets, editor, and summary (see [Adding a Stage Setting](../../../../dashboard/README.md#adding-a-stage-setting)), and to [Stage](../../../../shared/README.md#stage).
 
 ## The Trial Context
 
@@ -35,9 +28,10 @@ Each stage is a `Trial` subclass with its own `begin()` and `update()`, built fr
 * Inputs: `pressedAt()`
 * Outputs: `setOutput()`, `pulse()`, `pulsing()`
 * Displays: `showGrating()`, `clearDisplays()`
-* Task events: `enterState()`, `goCue()`, `respond()`, `recordCue()`, `setCorrectChoice()`, `deliverWater()`, `rewardLick()`, `rewardFeedback()`, `errorFeedback()`
-* Timing: `parameters()`, `item()`, `elapsed()`, `coinFlip()`, `complete()`
+* Task events: `enterState()`, `goCue()`, `respond()`, `recordStimulusSide()`, `setCorrectChoice()`, `deliverWater()`, `rewardLick()`, `rewardFeedback()`, `errorFeedback()`
+* Stage and randomness: `stage()`, `coinFlip()`
+* Completion: `complete()`
 
-A change is accepted one [debounce](../../../../docs/device-architecture.md#input-debounce) period after its last edge, so a press that began just before the go cue can be seen after it. Compare `pressedAt()` with the time `goCue()` returned to ignore such presses, as `leverPressSince()` does.
+A change is accepted one [debounce](../../../../docs/device-architecture.md#input-debounce) period after its last edge. A press that began just before the go cue can be seen after it. Compare `pressedAt()` with the time `goCue()` returned to ignore such presses, as `leverPressSince()` in `stage_trial.cpp` does.
 
-The protocol parameters are listed in [shared/README.md](../../../../shared/README.md#parameters) and defined in `Parameters` in [../protocol.h](../protocol.h). A trial reads only the parameters that apply to its task. `limit()` converts a limit parameter to a `Timer` duration.
+The stage's settings are listed in [shared/README.md](../../../../shared/README.md#stage) and defined in `Stage` in [../protocol.h](../protocol.h). `limit()` in [../timer.h](../timer.h) converts a limit setting, where 0 is no limit, to a `Timer` duration.

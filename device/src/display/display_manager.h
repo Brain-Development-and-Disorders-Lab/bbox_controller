@@ -46,8 +46,8 @@ public:
     /// Shows a grating in the display's patch, replacing any grating there. Its phase advances from the first frame
     /// showing it. Ignored outside `startStimuli()` and `stopStimuli()`.
     void showGrating(DisplaySide side, const Grating& grating);
-    /// Removes the gratings, leaving the background
-    void clearStimuli(DisplaySide side = DisplaySide::Both);
+    /// Removes the gratings from every display, leaving the background
+    void clearStimuli();
 
     /// The display's patch size, empty outside `startStimuli()` and `stopStimuli()`, or if the display is not open
     /// @param side `Left` or `Right`

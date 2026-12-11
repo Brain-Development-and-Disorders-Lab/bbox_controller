@@ -24,6 +24,8 @@ public:
 
     /// True if `command` names a hardware test, one of `TEST_COMMANDS` in `shared/commands.json`
     static bool isTest(const std::string& command);
+    /// True if the hardware test runs for a duration: every test except the input tests
+    static bool hasDuration(const std::string& command);
 
     /// Starts a hardware test, restarting it if it is already running. An output or display test with a duration
     /// outside 1 ms to `kMaxPulse` fails without switching anything on.

@@ -90,7 +90,10 @@ void DisplayManager::openHardware() {
     SDL_DisplayID* ids = SDL_GetDisplays(&count);
     for (int i = 0; i < count && i < kMaxDisplays; i++) {
         SDL_Rect bounds;
-        SDL_GetDisplayBounds(ids[i], &bounds);
+        if (!SDL_GetDisplayBounds(ids[i], &bounds)) {
+            spdlog::error("[Display] Failed to read the size of display {}: {}", i + 1, SDL_GetError());
+            continue;
+        }
 
         // The display is set at creation, as Wayland ignores moving a window afterwards. Matching the display's size
         // and pixel density avoids scaling.
@@ -172,9 +175,9 @@ void DisplayManager::showGrating(DisplaySide side, const Grating& grating) {
     }
 }
 
-void DisplayManager::clearStimuli(DisplaySide side) {
-    for (Display* display : select(side)) {
-        display->grating.reset();
+void DisplayManager::clearStimuli() {
+    for (Display& display : displays_) {
+        display.grating.reset();
     }
 }
 
@@ -214,8 +217,8 @@ void DisplayManager::render(const Overlay& overlay) {
 std::optional<Clock::time_point> DisplayManager::presentedAt(DisplaySide side) const {
     std::optional<Clock::time_point> latest;
     for (size_t i = 0; i < displays_.size(); i++) {
-        if (matches(side, i)) {
-            latest = std::max(latest.value_or(displays_[i].presentedAt), displays_[i].presentedAt);
+        if (matches(side, i) && (!latest || displays_[i].presentedAt > *latest)) {
+            latest = displays_[i].presentedAt;
         }
     }
     return latest;
@@ -272,7 +275,10 @@ void DisplayManager::drawMessage(Display& display) const {
 bool DisplayManager::createPatch(Display& display, const DisplaySettings::Display& placement) {
     int width = 0;
     int height = 0;
-    SDL_GetCurrentRenderOutputSize(display.renderer, &width, &height);
+    if (!SDL_GetCurrentRenderOutputSize(display.renderer, &width, &height) || width <= 0) {
+        spdlog::error("[Display] Failed to read the size of {}: {}", display.title, SDL_GetError());
+        return false;
+    }
     display.geometry = ::patchGeometry(placement, settings_->border_width_deg, kDisplayWidthCm / width);
     const int outer = display.geometry.radius_px + display.geometry.border_px;
     const int size = 2 * outer;
@@ -311,7 +317,11 @@ bool DisplayManager::createPatch(Display& display, const DisplaySettings::Displa
                 distanceSquared <= radiusSquared ? 0u : distanceSquared <= outerSquared ? border : background;
         }
     }
-    SDL_UpdateTexture(display.maskTexture, nullptr, mask.data(), size * static_cast<int>(sizeof(uint32_t)));
+    if (!SDL_UpdateTexture(display.maskTexture, nullptr, mask.data(), size * static_cast<int>(sizeof(uint32_t)))) {
+        spdlog::error("[Display] Failed to draw the grating patch for {}: {}", display.title, SDL_GetError());
+        destroyPatch(display);
+        return false;
+    }
     return true;
 }
 

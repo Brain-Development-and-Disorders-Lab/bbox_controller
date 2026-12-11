@@ -17,7 +17,7 @@ namespace {
             {"session_duration_min", 45},
             {"stage",
              {
-                 {"stimulus", "both_hemispheres"},
+                 {"stimulus", "vertical_and_horizontal"},
                  {"response",
                   {{"accept", "correct_lever"},
                    {"response_window_ms", 3000},
@@ -46,7 +46,7 @@ TEST_CASE("A valid protocol is parsed into its stage") {
     CHECK(protocol.source == data);
 
     const Stage& stage = protocol.stage;
-    CHECK(stage.stimulus == StageStimulus::BothHemispheres);
+    CHECK(stage.stimulus == StageStimulus::VerticalAndHorizontal);
     CHECK(stage.response.accept == StageResponse::Accept::CorrectLever);
     CHECK(stage.response.responseWindowMs == 3000);
     CHECK(stage.response.outputs.leverLights);
@@ -85,6 +85,8 @@ TEST_CASE("Invalid protocols are rejected") {
         {"an enabled error timeout of 0 ms",
          [](nlohmann::json& p) { p["stage"]["error_timeout"]["duration_ms"] = 0; }},
         {"the correct lever without a stimulus", [](nlohmann::json& p) { p["stage"]["stimulus"] = "none"; }},
+        {"vertical_and_horizontal without correct_lever",
+         [](nlohmann::json& p) { p["stage"]["response"]["accept"] = "any_lever"; }},
         {"max_presses of 0", [](nlohmann::json& p) { p["stage"]["response"]["bias_correction"]["max_presses"] = 0; }},
         {"bias correction with the correct lever",
          [](nlohmann::json& p) { p["stage"]["response"]["bias_correction"]["enabled"] = true; }},

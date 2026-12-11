@@ -13,7 +13,7 @@ namespace {
     // A lever press within 500 ms, then 50 ms of water and up to 1 s to lick, then a 100 ms interval
     Stage anyLeverStage() {
         Stage stage;
-        stage.stimulus = StageStimulus::SingleHemisphere;
+        stage.stimulus = StageStimulus::VerticalOnly;
         stage.response.accept = StageResponse::Accept::AnyLever;
         stage.response.responseWindowMs = 500;
         stage.reward.valveTimeMs = 50;
@@ -231,10 +231,10 @@ TEST_CASE_FIXTURE(SessionHarness, "Each phase switches the lever lights and port
     CHECK_FALSE(gpio.state(Output::NoseLight));
 }
 
-TEST_CASE_FIXTURE(SessionHarness, "The stimulus is shown at onset, on one or both displays") {
+TEST_CASE_FIXTURE(SessionHarness, "The stimulus is shown at onset on one display, the other blank") {
     Stage stage = anyLeverStage();
 
-    SUBCASE("Single hemisphere: vertical bars only") {
+    SUBCASE("Vertical only: vertical bars on the stimulus display") {
         start(stage);
         run(500ms);
 
@@ -246,16 +246,20 @@ TEST_CASE_FIXTURE(SessionHarness, "The stimulus is shown at onset, on one or bot
         CHECK(trial["contrastRight"] == 1.0);
         CHECK(trial["correctChoice"].is_null());
     }
-    SUBCASE("Both hemispheres: horizontal bars on the other display") {
-        stage.stimulus = StageStimulus::BothHemispheres;
+    SUBCASE("Vertical and horizontal: grating on the stimulus display, the other blank") {
+        stage.stimulus = StageStimulus::VerticalAndHorizontal;
+        stage.response.accept = StageResponse::Accept::CorrectLever;
         start(stage);
         run(500ms);
 
         REQUIRE(trials().size() == 1);
         json trial = trials()[0];
+        // kSeed: 1st flip (even → false) → right display; 2nd flip (even → false) → vertical, not horizontal.
+        // Vertical on the right → correct lever is right (same side, +1).
         CHECK(trial["stimSide"] == "right");
-        CHECK(trial["contrastLeft"] == 1.0);
         CHECK(trial["contrastRight"] == 1.0);
+        CHECK(trial["contrastLeft"].is_null());
+        CHECK(trial["correctChoice"] == 1);
     }
 }
 

@@ -107,7 +107,7 @@ Durations are whole milliseconds. A limit of 0 is unlimited.
 
 | Field | Description |
 | --- | --- |
-| `stimulus` | `none`, `single_hemisphere` (vertical bars on a random display, the other blank), or `both_hemispheres` (vertical bars on a random display, horizontal bars on the other). The vertical bars mark the correct side. |
+| `stimulus` | `none`, `vertical_only` (vertical bars on a random display, the other blank; correct lever same side), or `vertical_and_horizontal` (four equally likely cases: vertical bars on a random display with correct lever same side, or horizontal bars on a random display with correct lever opposite side; requires `correct_lever`). |
 | `response.accept` | `none` (the reward at stimulus onset, a lick is the response), `any_lever`, or `correct_lever` (the lever on the stimulus side, requires a stimulus) |
 | `response.response_window_ms` | Time allowed for a lever press, a limit. Unused when `accept` is `none`. |
 | `response.lever_lights`, `response.port_light` | Outputs on during the response phase. Unused when `accept` is `none`. |

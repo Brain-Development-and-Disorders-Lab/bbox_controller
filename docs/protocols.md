@@ -11,7 +11,7 @@ Implemented in `dashboard/src/lib/protocol.ts` with Zod.
 * Unknown fields are rejected at every level.
 * `session_duration_min` is a positive integer. Durations are non-negative integers. `valve_time_ms` is at least 1 and at most the device's [pulse limit](device-architecture.md#safety).
 * `stimulus` and `response.accept` are one of their listed values. The phase outputs, `keep_stimulus`, `bias_correction.enabled`, and `error_timeout.enabled` are booleans. `bias_correction.max_presses` is an integer of at least 1.
-* `correct_lever` requires a stimulus. Enabled bias correction requires `any_lever`. An enabled error timeout has a positive `duration_ms`.
+* `correct_lever` requires a stimulus. `vertical_and_horizontal` requires `correct_lever`. Enabled bias correction requires `any_lever`. An enabled error timeout has a positive `duration_ms`.
 * `metadata.name` is not blank. `created_at` and `modified_at` are ISO 8601 datetimes.
 
 ### Loading
@@ -49,7 +49,7 @@ The protocol is validated, then written through a save dialog. `modified_at` and
 * `format` is `bbox-protocol` and `format_version` is `2`.
 * `metadata.name` and `session_duration_min` are present, with `session_duration_min` at least 1.
 * Every stage field is present, with a listed value or the right type. Durations and `session_duration_min` are whole numbers within the range of `int`: a value with a fraction, including one written as `1000.0`, is rejected. Durations are not negative, `valve_time_ms` is between 1 and the [pulse limit](device-architecture.md#safety), and `bias_correction.max_presses` is a whole number of at least 1.
-* `correct_lever` requires a stimulus. Enabled bias correction requires `any_lever`. An enabled error timeout has a positive `duration_ms`.
+* `correct_lever` requires a stimulus. `vertical_and_horizontal` requires `correct_lever`. Enabled bias correction requires `any_lever`. An enabled error timeout has a positive `duration_ms`.
 * Unknown fields are ignored. Fields the stage does not use, such as the response window when `accept` is `none`, are read but have no effect.
 
 A rejected protocol is logged and the message is dropped (see [Dashboard to Device](../shared/README.md#dashboard-to-device)). The device saves the protocol object as received with the session data.

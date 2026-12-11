@@ -52,13 +52,13 @@ The counters are sent in `session_state` and recorded as `NTRIALS`, `NTRIALS_COR
 
 ### Stimulus
 
-The stimulus is shown at stimulus onset, with the go cue. Vertical bars are shown on a random display, chosen with `coinFlip()`, and the correct lever is always on that side. The generator is seeded randomly when the device starts. Tests fix the seed so the sides repeat. Horizontal bars have direction `Up`. Both are drawn as gratings with the default `Grating` settings otherwise.
+The stimulus is shown at stimulus onset, with the go cue. A grating is shown on a random display (the other blank), chosen with `coinFlip()`. The generator is seeded randomly when the device starts. Tests fix the seed so the sides repeat. Horizontal bars have direction `Up`. Both are drawn as gratings with the default `Grating` settings otherwise.
 
-* `single_hemisphere` shows the vertical bars only, with the other display blank.
-* `both_hemispheres` also shows horizontal bars on the other display.
-* With `none`, nothing is shown and the go cue marks onset.
+* `vertical_only`: vertical bars on the stimulus display. Correct lever is on the same side.
+* `vertical_and_horizontal`: a second `coinFlip()` picks vertical bars (correct lever same side) or horizontal bars (correct lever opposite side), giving four equally likely trial types. Requires `correct_lever`.
+* `none`: nothing is shown and the go cue marks onset.
 
-The vertical bars' display is recorded as `stimSide`. Each display's contrast is recorded as `contrastLeft` and `contrastRight`. A trial with both hemispheres sets both. With `correct_lever`, the lever on the stimulus side is recorded as `correctChoice`. A trial corrected for bias records its required lever as `correctChoice`, see [Bias Correction](#bias-correction). Otherwise `correctChoice` is empty.
+The stimulus display is recorded as `stimSide`. Each display's contrast is recorded as `contrastLeft` and `contrastRight`; only the stimulus display is set. With `correct_lever`, the correct lever is recorded as `correctChoice` — same side as `stimSide` for vertical bars, opposite side for horizontal bars. A trial corrected for bias records its required lever as `correctChoice`, see [Bias Correction](#bias-correction). Otherwise `correctChoice` is empty.
 
 ### Phases
 

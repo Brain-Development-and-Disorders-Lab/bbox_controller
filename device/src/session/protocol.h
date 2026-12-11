@@ -7,9 +7,11 @@
 // Task protocol files sent by the dashboard, the format is defined in `dashboard/src/lib/protocol.ts`. A protocol
 // defines one stage, run as a trial followed by an inter-trial interval, repeated until the session duration has passed.
 
-// What is shown at stimulus onset. The vertical bars are shown on a random display and mark the correct lever's side.
-// `SingleHemisphere` leaves the other display blank. `BothHemispheres` shows horizontal bars on the other display.
-enum class StageStimulus { None, SingleHemisphere, BothHemispheres };
+// What is shown at stimulus onset.
+// `VerticalOnly`: vertical bars on a random display, the other blank. Correct lever is on the same side.
+// `VerticalAndHorizontal`: one of four equally likely cases — vertical bars on a random display (correct lever same
+// side), or horizontal bars on a random display (correct lever opposite side). Requires `CorrectLever`.
+enum class StageStimulus { None, VerticalOnly, VerticalAndHorizontal };
 
 // Outputs switched on for the length of a phase
 struct PhaseOutputs {
@@ -51,7 +53,7 @@ struct StageErrorTimeout {
 };
 
 struct Stage {
-    StageStimulus stimulus = StageStimulus::SingleHemisphere;
+    StageStimulus stimulus = StageStimulus::VerticalOnly;
     StageResponse response;
     StageReward reward;
     StageErrorTimeout errorTimeout;

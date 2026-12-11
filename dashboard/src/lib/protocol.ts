@@ -21,8 +21,8 @@ export type Option<Value> = { value: Value; label: string };
 
 export const STIMULUS_OPTIONS: Option<StageStimulus>[] = [
   { value: "none", label: "None" },
-  { value: "single_hemisphere", label: "Single Hemisphere" },
-  { value: "both_hemispheres", label: "Both Hemispheres" },
+  { value: "vertical_only", label: "Vertical Only" },
+  { value: "vertical_and_horizontal", label: "Vertical and Horizontal" },
 ];
 
 export const RESPONSE_OPTIONS: Option<StageResponse["accept"]>[] = [
@@ -52,8 +52,8 @@ export const LABELS = {
 
 // Help messages shown on hover next to the editor's settings, keyed as in `LABELS`. An empty message shows no icon.
 export const HELP_MESSAGES = {
-  stimulus: "Specify which hemisphere the stimulus is presented to. In trials where a correct response is required, the stimulus with vertical bars corresponds to the correct response. When \"Both Hemispheres\" is enabled, a stimulus with horizontal bars is presented to the side associated with an incorrect response.",
-  accept: "Specify the condition that is accepted as a correct response. \"Corresponding Lever\" ties a correct lever press to the stimulus presentation side.",
+  stimulus: "Specify the stimulus type. \"Vertical Only\" shows vertical bars on a random display, leaving the other blank. \"Vertical and Horizontal\" interleaves four equally likely cases — vertical bars on a random display (correct lever same side) or horizontal bars on a random display (correct lever opposite side). Only \"Corresponding Lever\" is valid with \"Vertical and Horizontal\".",
+  accept: "Specify the condition that is accepted as a correct response. \"Corresponding Lever\" requires the lever indicated by the stimulus: the same side as a vertical grating, or the opposite side for a horizontal grating.",
   response_lights: "Lights that are turned on during the \"Stimulus Onset\" and \"Stimulus Response\" stages of the trial.",
   reward_lights: "Lights that are turned on during the \"Reward\" stage of the trial.",
   bias_correction: "When enabled, if a single lever is pressed at least the specified number of times, the next trial's \"Correct Response\" will be set to the opposite lever, regardless of the \"Stimulus Presentation\" setting. This feature is only enabled for trials that have set the \"Correct Response\" to be \"Any Lever\".",
@@ -64,9 +64,9 @@ export const HELP_MESSAGES = {
 // `description` is shown under the step's heading in the editor. An empty description shows nothing.
 export const STEPS = {
   stimulus: { number: "1", title: "Stimulus Onset", description: "Configure the stimuli presented at the start of a trial. A preview alongside the reward condition is shown below." },
-  response: { number: "2", title: "Stimulus Response", description: "Configure the expected trial response, durations, bias correction, and lights enabled during the response period. If \"Correct Responses\" is set to \"None\", the trial will immediately advance to the \"Reward\" stage." },
+  response: { number: "2", title: "Stimulus Response", description: "Configure the expected trial response, durations, bias correction, and lights enabled during the response period. If \"Correct Response\" is set to \"None\", the trial will immediately advance to the \"Reward\" stage." },
   reward: { number: "3a", title: "Reward", description: "Configure the reward behavior within a trial, including the water delivery duration and lights enabled during the reward period." },
-  error_timeout: { number: "3b", title: "Error", description: "Optionally configure an error response that immediately started if the reward conditions are not met." },
+  error_timeout: { number: "3b", title: "Error", description: "Optionally configure an error timeout that immediately starts if the reward conditions are not met." },
   inter_trial_interval: { number: "4", title: "Inter-Trial Interval", description: "Configure the duration of the inter-trial interval that runs immediately after the reward period or the error period (if enabled)." },
 };
 
@@ -76,6 +76,9 @@ export const DEFAULT_MAX_PRESSES = 10;
 // Whether the corresponding lever can be the correct response: the stimulus marks its side, so one must be shown
 export const correctLeverApplies = (stimulus: StageStimulus): boolean => stimulus !== "none";
 
+// Whether only the corresponding lever is valid: vertical_and_horizontal requires it
+export const onlyCorrectLeverApplies = (stimulus: StageStimulus): boolean => stimulus === "vertical_and_horizontal";
+
 // Whether bias correction can be enabled: only when either lever is rewarded
 export const biasCorrectionApplies = (stage: Stage): boolean => stage.response.accept === "any_lever";
 
@@ -84,7 +87,8 @@ export const keepStimulusApplies = (stage: Stage): boolean => stage.response.acc
 
 export type DisplayPattern = "vertical" | "horizontal" | "blank";
 
-// One of the equally likely stimulus presentations, with what each display shows. The correct lever is on the stimulus side.
+// One of the equally likely stimulus presentations, with what each display shows. `side` is the correct lever's side —
+// the same as the stimulus display for vertical gratings, the opposite for horizontal gratings.
 export type StimulusTrial = {
   side: "left" | "right";
   left: DisplayPattern;
@@ -92,14 +96,22 @@ export type StimulusTrial = {
 };
 
 // Every stimulus presentation a stage can show, matching `StageTrial::showStimulus()` in
-// `device/src/session/trials/stage_trial.cpp`.
+// `device/src/session/trials/stage_trial.cpp`. `side` is the correct lever's side.
 // Empty without a stimulus.
 export const possibleStimulusTrials = (stimulus: StageStimulus): StimulusTrial[] => {
   if (stimulus === "none") return [];
-  const other: DisplayPattern = stimulus === "both_hemispheres" ? "horizontal" : "blank";
+  if (stimulus === "vertical_only") {
+    return [
+      { side: "left",  left: "vertical", right: "blank"    },
+      { side: "right", left: "blank",    right: "vertical" },
+    ];
+  }
+  // vertical_and_horizontal: four equally likely cases. Correct lever is same side for vertical, opposite for horizontal.
   return [
-    { side: "left", left: "vertical", right: other },
-    { side: "right", left: other, right: "vertical" },
+    { side: "left",  left: "vertical",    right: "blank"      },
+    { side: "right", left: "blank",       right: "vertical"   },
+    { side: "right", left: "horizontal",  right: "blank"      },
+    { side: "left",  left: "blank",       right: "horizontal" },
   ];
 };
 
@@ -138,9 +150,9 @@ const preset = ({ stimulus, accept, biasCorrection, timed }: PresetOptions): Sta
 export const STAGE_PRESETS: StagePreset[] = [
   { name: "Stage 01: No Visual Cue", stage: preset({ stimulus: "none", accept: "none", biasCorrection: false, timed: false }) },
   { name: "Stage 02: No Visual Cue, Any Lever Press", stage: preset({ stimulus: "none", accept: "any_lever", biasCorrection: true, timed: false }) },
-  { name: "Stage 03: Visual Cue, Any Lever Press", stage: preset({ stimulus: "single_hemisphere", accept: "any_lever", biasCorrection: true, timed: true }) },
-  { name: "Stage 04: Visual Cue, Correct Lever Press", stage: preset({ stimulus: "single_hemisphere", accept: "correct_lever", biasCorrection: false, timed: true }) },
-  { name: "Stage 05: Both Visual Cues, Correct Lever Press", stage: preset({ stimulus: "both_hemispheres", accept: "correct_lever", biasCorrection: false, timed: true }) },
+  { name: "Stage 03: Visual Cue, Any Lever Press", stage: preset({ stimulus: "vertical_only", accept: "any_lever", biasCorrection: true, timed: true }) },
+  { name: "Stage 04: Visual Cue, Correct Lever Press", stage: preset({ stimulus: "vertical_only", accept: "correct_lever", biasCorrection: false, timed: true }) },
+  { name: "Stage 05: Vertical and Horizontal Visual Cues, Correct Lever Press", stage: preset({ stimulus: "vertical_and_horizontal", accept: "correct_lever", biasCorrection: false, timed: true }) },
 ];
 
 // The stage of a new protocol
@@ -158,7 +170,7 @@ export const MAX_PULSE_MS = 10000;
 const phaseOutputs = { lever_lights: z.boolean(), port_light: z.boolean() };
 
 const StageSchema = z.strictObject({
-  stimulus: z.enum(["none", "single_hemisphere", "both_hemispheres"]),
+  stimulus: z.enum(["none", "vertical_only", "vertical_and_horizontal"]),
   response: z.strictObject({
     accept: z.enum(["none", "any_lever", "correct_lever"]),
     response_window_ms: duration,
@@ -176,6 +188,9 @@ const StageSchema = z.strictObject({
 }).superRefine((stage, context) => {
   if (stage.response.accept === "correct_lever" && stage.stimulus === "none") {
     context.addIssue({ code: "custom", message: "Corresponding Lever requires a stimulus", path: ["response", "accept"] });
+  }
+  if (stage.stimulus === "vertical_and_horizontal" && stage.response.accept !== "correct_lever") {
+    context.addIssue({ code: "custom", message: "Vertical and Horizontal requires Corresponding Lever", path: ["response", "accept"] });
   }
   if (stage.response.bias_correction.enabled && stage.response.accept !== "any_lever") {
     context.addIssue({ code: "custom", message: "Bias correction requires Any Lever as the correct response", path: ["response", "bias_correction", "enabled"] });

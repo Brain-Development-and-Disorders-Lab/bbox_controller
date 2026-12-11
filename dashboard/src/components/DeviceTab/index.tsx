@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 // Blueprint components
-import { Button, Card, Colors, Tag } from "@blueprintjs/core";
+import { AnchorButton, Button, Card, Colors, Tag, Tooltip } from "@blueprintjs/core";
 
 // Custom components
 import DisplaySettingsDialog from "../DisplaySettingsDialog";
@@ -32,6 +32,9 @@ import { fileNameFromPath, MAX_PULSE_MS, parseProtocol } from "../../lib/protoco
 
 // Display settings
 import { displaySettingsErrors } from "../../lib/display";
+
+// Dashboard version
+import { DASHBOARD_COMMIT, DASHBOARD_VERSION, isSameVersion, VERSION_MISMATCH_TOOLTIP_WIDTH, versionMismatchMessage } from "../../lib/version";
 
 // Oldest console lines are dropped past this limit
 const MAX_CONSOLE_LINES = 1000;
@@ -107,6 +110,12 @@ const formatEvent = (event: string): Omit<ConsoleLine, "id"> => ({ header: "", m
 
 const DeviceTab = ({ device, onDisplaySettingsSave }: DeviceTabProps) => {
 
+  // ----- Version -----
+
+  // The device reports its version after connecting. Sessions run only when it matches the dashboard's version.
+  const deviceInfo = device.status === "connected" ? device.info : undefined;
+  const isVersionMismatch = deviceInfo !== undefined && !isSameVersion(deviceInfo);
+
   // ----- Display settings -----
 
   // Invalid settings disable *Start Session* and the display test. The dialog saves only valid settings.
@@ -150,6 +159,8 @@ const DeviceTab = ({ device, onDisplaySettingsSave }: DeviceTabProps) => {
       subject: subject.trim(),
       protocol: loadedProtocol.protocol,
       display_settings: displaySettings,
+      dashboard_version: DASHBOARD_VERSION,
+      dashboard_commit: DASHBOARD_COMMIT,
     });
   };
 
@@ -296,7 +307,10 @@ const DeviceTab = ({ device, onDisplaySettingsSave }: DeviceTabProps) => {
           <Button text={"New Protocol"} icon={"add"} size={"small"} disabled={loadedProtocol !== undefined} onClick={() => setProtocolDialog({ isOpen: true, isEditing: false })} />
           <Button text={"Edit Protocol"} icon={"edit"} size={"small"} disabled={loadedProtocol === undefined || isSessionRunning} onClick={() => setProtocolDialog({ isOpen: true, isEditing: true })} />
           <Button text={"Display Settings"} icon={"presentation"} size={"small"} onClick={() => setIsDisplaySettingsOpen(true)} />
-          <Button text={"Start Session"} icon={"play"} intent={"success"} size={"small"} disabled={device.status !== "connected" || loadedProtocol === undefined || subject.trim() === "" || !isDisplaySettingsValid || isSessionRunning} onClick={startSession} />
+          {/* An anchor button: a disabled button receives no hover events, so its tooltip would not open */}
+          <Tooltip content={deviceInfo && <div style={{ maxWidth: VERSION_MISMATCH_TOOLTIP_WIDTH }}>{versionMismatchMessage(deviceInfo)}</div>} disabled={!isVersionMismatch} placement={"top"}>
+            <AnchorButton text={"Start Session"} icon={"play"} intent={"success"} size={"small"} disabled={deviceInfo === undefined || isVersionMismatch || loadedProtocol === undefined || subject.trim() === "" || !isDisplaySettingsValid || isSessionRunning} onClick={startSession} />
+          </Tooltip>
           <Button text={"Stop Session"} icon={"stop"} intent={"danger"} size={"small"} disabled={device.status !== "connected" || !isSessionRunning} onClick={stopSession} />
         </div>
         {!isDisplaySettingsValid && <p style={{ fontSize: "12px", color: "red" }}>The display settings are invalid. Open <b>Display Settings</b> to correct them.</p>}

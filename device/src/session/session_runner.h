@@ -35,8 +35,10 @@ public:
 
     /// Starts the display stimuli, recording, and the first trial, stopping any running session first
     /// @param subject Not blank, checked when the `session_start` message is read
+    /// @param dashboard The dashboard that started the session, recorded with the device's own version and commit
     /// @return False if the displays can't be prepared, the session can't be recorded, or the first trial throws
-    bool start(Protocol protocol, std::string subject, const DisplaySettings& displaySettings);
+    bool start(Protocol protocol, std::string subject, const DisplaySettings& displaySettings,
+               const SoftwareBuild& dashboard);
     /// Ends the session early, recording the interrupted trial. Input changes accepted by `Gpio::poll()` in the frame the
     /// session stops, and stimuli presented in that frame, are not recorded.
     void stop();

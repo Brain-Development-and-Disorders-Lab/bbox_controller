@@ -38,6 +38,13 @@ inline const char* trialTypeName(TrialType type) {
     return type == TrialType::Training ? "training" : "interval";
 }
 
+// A dashboard build, sent with `session_start` and recorded in the task settings file
+struct SoftwareBuild {
+    std::string version;
+    // Commit the build is from, or `development` for builds outside the release workflow
+    std::string commit;
+};
+
 // Running totals for the active session, sent in `session_state` and recorded in the task settings file
 struct Statistics {
     int n_trials = 0;

@@ -6,11 +6,11 @@ The dashboard application in `dashboard/`. Both applications and their connectio
 
 | File | Process | Responsibility |
 | --- | --- | --- |
-| `main.js` | Electron main | WebSocket connections, message validation, data sync, file dialogs, settings and device list storage |
+| `main.js` | Electron main | WebSocket connections, message validation, data sync, file dialogs, settings and device list storage, the latest release check |
 | `preload.js` | Preload | Exposes `window.dashboardAPI` through `contextBridge` |
 | `src/` | Renderer | React UI with Blueprint components |
 
-The window uses `contextIsolation: true` and `nodeIntegration: false`. In development (`NODE_ENV=development`) it loads `http://localhost:5173` with developer tools open. Otherwise it loads `dist/index.html`. The window title includes the dashboard version.
+The window uses `contextIsolation: true` and `nodeIntegration: false`. In development (`NODE_ENV=development`) it loads `http://localhost:5173` with developer tools open. Otherwise it loads `dist/index.html`.
 
 ### IPC
 
@@ -27,6 +27,8 @@ Commands from the renderer use `ipcRenderer.send` (connect, disconnect, device c
 | `device-trial-record` | `trial_record`, with `states`, `events`, and the trials table columns used by the statistics plots (`trialNum`, `trialType`, `intervals_0`, `intervals_1`, `response_times`, `feedbackType`, `choice`, `stimSide`, `rewardValveTime`, `interrupted`) |
 
 `main.js` ignores `input_event` messages, which the dashboard does not use. Of the `session_state` statistics, only `n_trials` is checked and forwarded. An `input_state` message with an unknown channel, or a `session_state` whose `session_path` is not `Subjects/<subject>/<date>/<number>` or empty, is dropped.
+
+`updateCheck` requests the latest release from GitHub, and `releasePageOpen` opens its page (see [Versions](#versions)).
 
 `plotSave` shows a save dialog for a plot image and writes the PNG. The dialog starts in the session's folder under the data directory. The folder is not created.
 
@@ -45,7 +47,27 @@ The full API is typed as `DashboardAPI` in `types/index.d.ts`.
 | `ProtocolLoadDialog` | Read-only review of a protocol file before it is loaded |
 | `ProtocolEditDialog` | Create or edit a protocol |
 | `StageSummary`, `StimulusPreview`, `DurationInput` | The read-only stage view in the load dialog, the possible-trials preview shared by both protocol dialogs, and the duration field with *Unlimited* in the editor |
+| `UpdateStatus` | The dashboard's version at the bottom of the device list, and *Update Available* when a newer release exists. Clicking it opens the release page. |
 | `StatusIndicator`, `ErrorCallout`, `EmptyState`, `LabeledRow`, `DialogActions` | Shared display components. `LabeledRow` is a bold label and its value. `DialogActions` is a dialog's Cancel and confirm buttons. |
+
+## Versions
+
+The dashboard's version and commit are in `src/lib/version.ts`. The commit is set at build time and is not shown, see [Commit](building-and-releasing.md#commit).
+
+### Version Match
+
+The device reports its version in `device_info`. When it differs from the dashboard's version, *Device Information* shows *Version Mismatch*, and *Start Session* is disabled with both versions in its tooltip. *Start Session* is also disabled until `device_info` arrives. The device checks `dashboard_version` in `session_start` as well (see [Sessions and Trials](sessions-and-trials.md#session-lifecycle)).
+
+### Latest Release
+
+`main.js` requests `https://api.github.com/repos/Brain-Development-and-Disorders-Lab/bbox_controller/releases/latest` at startup and every 6 hours, and returns only the release's version, its `tag_name` without the leading `v`. `App.tsx` compares it with the dashboard's version using `semver`. GitHub's latest release excludes drafts and pre-releases. Requests have a 10 second timeout, and GitHub allows 60 an hour for each IP address.
+
+When the release is newer:
+
+* `UpdateStatus` shows *Update Available* with the release's version.
+* For a connected device with the same version as the dashboard, *Device Information* shows *Update Available*. With a version mismatch, only the mismatch is shown.
+
+A failed request is logged by the main process, and the previous result is kept. The dashboard and device work without the check.
 
 ## Devices
 

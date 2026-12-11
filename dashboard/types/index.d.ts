@@ -148,7 +148,8 @@ export type TestCommand = "test_water_delivery" | "test_input_levers" | "test_in
 export type DeviceCommand =
   // Only `test_displays` has display settings
   | { command: TestCommand; parameter: number; display_settings?: DisplaySettings }
-  | { command: "session_start"; subject: string; protocol: Protocol; display_settings: DisplaySettings }
+  // The device rejects a dashboard version that differs from its own, and records the version and commit
+  | { command: "session_start"; subject: string; protocol: Protocol; display_settings: DisplaySettings; dashboard_version: string; dashboard_commit: string }
   | { command: "session_stop" };
 
 // `failed` names files that could not be written
@@ -331,6 +332,11 @@ export type EmptyStateProps = {
   message: string;
 };
 
+// The newest release when it is newer than this dashboard, otherwise `undefined`
+export type UpdateStatusProps = {
+  updateVersion?: string;
+};
+
 export type StatusIndicatorProps = {
   status?: "good" | "neutral" | "bad";
 };
@@ -398,6 +404,13 @@ export type ProtocolLoadDialogProps = {
   onConfirm: (loaded: LoadedProtocol) => void;
 };
 
+// ----- Updates -----
+
+// The latest release on GitHub. The renderer compares it with the dashboard's version.
+export type UpdateCheckResult =
+  | { status: "checked"; latestVersion: string }
+  | { status: "error"; message: string };
+
 // ----- Preload -----
 
 // Exposed to the renderer by `preload.js`
@@ -421,6 +434,10 @@ export type DashboardAPI = {
   directoryChoose: (title: string, defaultPath: string) => Promise<string | undefined>;
   // Shows a save dialog starting in the session's folder under the data directory setting, and writes the PNG data URL
   plotSave: (sessionPath: string, fileName: string, dataUrl: string) => Promise<PlotSaveResult>;
+  // Requests the latest release from GitHub
+  updateCheck: () => Promise<UpdateCheckResult>;
+  // Opens the latest release's page in the default browser
+  releasePageOpen: () => void;
   // Subscriptions return an unsubscribe function
   onDeviceUpdate: (callback: (update: DeviceUpdate) => void) => () => void;
   onDeviceInfo: (callback: (update: { id: Device["id"]; info: DeviceInfo }) => void) => () => void;
@@ -435,4 +452,7 @@ declare global {
   interface Window {
     dashboardAPI: DashboardAPI;
   }
+
+  // Set by Vite, see `vite.config.js`
+  const __DASHBOARD_COMMIT__: string;
 }

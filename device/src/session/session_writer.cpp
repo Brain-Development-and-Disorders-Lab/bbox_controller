@@ -12,6 +12,7 @@
 #include <spdlog/spdlog.h>
 
 #include "logging.h"
+#include "version.h"
 
 namespace {
     constexpr const char* kRawCollection = "raw_task_data_00";
@@ -145,7 +146,7 @@ nlohmann::ordered_json trialsTableRow(const TrialRecord& record) {
 }
 
 bool SessionWriter::open(const std::filesystem::path& root, const std::string& subject, const Protocol& protocol,
-                         const nlohmann::json& display) {
+                         const nlohmann::json& display, const SoftwareBuild& dashboard) {
     const auto now = std::chrono::system_clock::now();
     const std::string startTime = isoTime(now);
     const std::string date = startTime.substr(0, 10);
@@ -197,6 +198,10 @@ bool SessionWriter::open(const std::filesystem::path& root, const std::string& s
         {"NREWARDS", 0},
         {"TOTAL_REWARD_VALVE_TIME", 0.0},
         {"TOTAL_WATER_DELIVERED", nullptr},  // iblrig field, the volume is not measured
+        {"DEVICE_VERSION", kDeviceVersion},
+        {"DEVICE_COMMIT", kDeviceCommit},
+        {"DASHBOARD_VERSION", dashboard.version},
+        {"DASHBOARD_COMMIT", dashboard.commit},
         {"TIMEBASE", "Seconds from SESSION_START_TIME, measured with the device's monotonic clock"},
     };
     if (!writeSettings()) {

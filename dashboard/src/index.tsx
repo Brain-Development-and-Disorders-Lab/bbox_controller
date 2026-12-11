@@ -13,9 +13,8 @@ import ReactDOM from "react-dom/client";
 // Dashboard application
 import App from "./App";
 
-// Window title includes the version
-import { version } from "../package.json";
-document.title = `Behavior Box Dashboard (v${version})`;
+// Window title
+document.title = `Behavior Box Dashboard`;
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

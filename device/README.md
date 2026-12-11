@@ -55,7 +55,7 @@ Messages appear in the terminal and in the dashboard's *Console*. Pi setup probl
 | `[Display] Failed to read the size of display N` | SDL could not report the display's size. That display is not used. Check its cable and restart the device. |
 | `[Storage] Unable to record trial N` | A trial could not be written, for example when the disk is full. The session stops and trials already written are kept. Free space. |
 | `[Storage] Unable to create`, `Unable to write session files`, or `Unable to write` a settings file | The data folder `~/bbox_data` cannot be written. Check permissions and free space. |
-| `[Networking] Invalid message for command "..."` | A message had a missing or mistyped field, `session_start` carried an invalid protocol, or `session_start` or `test_displays` carried invalid display settings. The message is dropped. The reason follows the command name. |
+| `[Networking] Invalid message for command "..."` | A message had a missing or mistyped field, `session_start` carried an invalid protocol, `session_start` or `test_displays` carried invalid display settings, or `session_start` came from a dashboard with a different version. The message is dropped. The reason follows the command name. |
 
 ## Source Layout
 
@@ -63,7 +63,7 @@ Messages appear in the terminal and in the dashboard's *Console*. Pi setup probl
 src/
 ├── main.cpp                Logging setup and command-line arguments
 ├── application.{h,cpp}     Main loop, dashboard commands, and messages to dashboards
-├── version.h               Device software version
+├── version.h               Device software version and commit
 ├── platform.h              Whether the build simulates the hardware
 ├── timing.{h,cpp}          The clock used for every recorded time, replaced in the unit tests
 ├── diagnostics/            Hardware tests requested from the dashboard

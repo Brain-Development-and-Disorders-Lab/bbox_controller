@@ -39,7 +39,9 @@ Each trial is written when it finishes, so a crash loses only the trial in progr
 
 ### Task Settings
 
-`SUBJECT_NAME`, `SESSION_DATE`, `SESSION_NUMBER`, `SESSION_START_TIME`, `SESSION_END_TIME`, `SESSION_END_STATE` (`completed` or `stopped`), `PROTOCOL_NAME`, `SESSION_DURATION_MIN`, `DISPLAY` (the [display settings](stimuli.md#recording) and patch sizes), `NTRIALS`, `NTRIALS_CORRECT`, `NREWARDS`, `TOTAL_REWARD_VALVE_TIME`, `TOTAL_WATER_DELIVERED`, `TIMEBASE`. Counts are the [session statistics](sessions-and-trials.md#statistics).
+`SUBJECT_NAME`, `SESSION_DATE`, `SESSION_NUMBER`, `SESSION_START_TIME`, `SESSION_END_TIME`, `SESSION_END_STATE` (`completed` or `stopped`), `PROTOCOL_NAME`, `SESSION_DURATION_MIN`, `DISPLAY` (the [display settings](stimuli.md#recording) and patch sizes), `NTRIALS`, `NTRIALS_CORRECT`, `NREWARDS`, `TOTAL_REWARD_VALVE_TIME`, `TOTAL_WATER_DELIVERED`, `DEVICE_VERSION`, `DEVICE_COMMIT`, `DASHBOARD_VERSION`, `DASHBOARD_COMMIT`, `TIMEBASE`. Counts are the [session statistics](sessions-and-trials.md#statistics).
+
+`DEVICE_VERSION` and `DEVICE_COMMIT` are the device software that recorded the session, and `DASHBOARD_VERSION` and `DASHBOARD_COMMIT` the dashboard that started it. The two versions are always equal (see [Versions](building-and-releasing.md#versions)). A commit is the full commit hash for release builds, and `development` for other builds. Sessions recorded by v1.4.0 and earlier do not have these fields.
 
 Water volume is not calculated. `TOTAL_WATER_DELIVERED`, `reward_amount`, and `rewardVolume` are always empty (`null` in JSON, `NaN` in the CSV).
 

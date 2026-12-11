@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, net, shell } from "electron";
 import { constants } from "fs";
 import { access, copyFile, mkdir, readdir, readFile, rename, writeFile } from "fs/promises";
 import path from "path";
 import consola from "consola";
+import semver from "semver";
 import { WebSocket } from "ws";
 import * as z from "zod";
 
@@ -601,6 +602,37 @@ ipcMain.handle("devices-save", async (event, devices) => {
     return { status: "error", message: error.message };
   }
 });
+
+// ----- Updates -----
+
+const LATEST_RELEASE_API_URL = "https://api.github.com/repos/Brain-Development-and-Disorders-Lab/bbox_controller/releases/latest";
+const LATEST_RELEASE_PAGE_URL = "https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases/latest";
+const UPDATE_CHECK_TIMEOUT_MS = 10000;
+
+// Not strict: unknown fields are ignored. Tags are `v<version>`, e.g. `v1.4.0`.
+const LatestReleaseSchema = z.object({ tag_name: z.string() });
+
+// GitHub's latest release excludes drafts and pre-releases. Requests without a token are limited to 60 an hour for each
+// IP address, shared by every dashboard behind the lab router.
+ipcMain.handle("update-check", async () => {
+  try {
+    const response = await net.fetch(LATEST_RELEASE_API_URL, {
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+      signal: AbortSignal.timeout(UPDATE_CHECK_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`GitHub responded with status ${response.status}`);
+    const parsed = LatestReleaseSchema.safeParse(await response.json());
+    const latestVersion = parsed.success ? semver.valid(semver.clean(parsed.data.tag_name)) : null;
+    if (!latestVersion) throw new Error("The latest release has no valid version");
+    return { status: "checked", latestVersion };
+  } catch (error) {
+    consola.warn(`Update check failed: ${error.message}`);
+    return { status: "error", message: error.message };
+  }
+});
+
+// The URL is fixed, nothing from the renderer or GitHub's response is opened
+ipcMain.on("release-page-open", () => shell.openExternal(LATEST_RELEASE_PAGE_URL));
 
 // ----- Window -----
 

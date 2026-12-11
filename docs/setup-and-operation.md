@@ -129,7 +129,7 @@ The boxes and the dashboard computer share one dedicated lab router. Each Pi is 
 2. Download and extract the new release as in [Install the Device](#2-install-the-device). Each version extracts to its own folder, and session data in `~/bbox_data` is not affected.
 3. Start the device from the new folder, then check the hardware again (step 7).
 
-The dashboard and device versions must match. The dashboard shows the device's version under *Device Information*.
+The dashboard and device versions must match: update both to the same release. The dashboard shows the device's version under *Device Information*, and does not start sessions while the versions differ.
 
 ## Wiring
 

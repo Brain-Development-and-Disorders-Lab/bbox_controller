@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld("dashboardAPI", {
   settingsSave: (settings) => ipcRenderer.invoke("settings-save", settings),
   directoryChoose: (title, defaultPath) => ipcRenderer.invoke("directory-choose", title, defaultPath),
   plotSave: (sessionPath, fileName, dataUrl) => ipcRenderer.invoke("plot-save", sessionPath, fileName, dataUrl),
+  updateCheck: () => ipcRenderer.invoke("update-check"),
+  releasePageOpen: () => ipcRenderer.send("release-page-open"),
   onDeviceUpdate: (callback) => subscribe("device-update", callback),
   onDeviceInfo: (callback) => subscribe("device-info", callback),
   onDeviceLog: (callback) => subscribe("device-log", callback),

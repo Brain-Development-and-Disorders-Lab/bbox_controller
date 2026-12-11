@@ -65,7 +65,7 @@ Click *New Protocol* to create a protocol, or *Edit Protocol* to change the load
 
 ### Syncing Data
 
-Click *Sync Data* while connected. Files not already in the data directory are copied to the same paths under it. Behavior is described in [Data Sync](../docs/data.md#data-sync).
+Click *Sync Data* while connected. Files not already in the data directory are copied to the same paths under it. A dialog shows the progress of each session, where the files are copied to, and a summary, and can be closed once the sync ends. Behavior is described in [Data Sync](../docs/data.md#data-sync).
 
 ### Settings
 
@@ -89,7 +89,9 @@ The devices directory can be changed only while every device is disconnected. Th
 | A session does not start | The device rejected it. The reason is in the *Console*, for example a protocol saved by a dashboard with a different protocol format version. |
 | *Edit* is disabled for a device | The device is connected. Disconnect it first. |
 | The devices directory cannot be changed | A device is connected. Disconnect every device first. |
-| *Sync Data* reports *Device stopped responding during sync* | No file arrived from the device for 30 seconds. Files already written are kept, and running *Sync Data* again copies the rest. |
+| The sync dialog shows *Device stopped responding during sync* | No message arrived from the device for 30 seconds. Files already written are kept, and running *Sync Data* again copies the rest. |
+| The sync dialog shows *Files were not written to the data directory in time* | The files were not written within 30 seconds of the device finishing. Files already written are kept, and running *Sync Data* again copies the rest. |
+| The sync dialog warns that a session is still being recorded | The device does not send the files of the session being recorded. Run *Sync Data* again once it ends. |
 | *Could not load settings* or *Could not load devices* at startup | The file was invalid. It was renamed with an `.invalid-<timestamp>` suffix in the same folder. |
 
 ## Source Layout
@@ -104,6 +106,7 @@ dashboard/
     ├── App.tsx              Device list, device information, and device tabs
     ├── components/          Interface components, one folder each
     └── lib/
+        ├── dataSync.ts      Grouping of data sync progress by session
         ├── display.ts       Display settings defaults, validation, and display sizes
         ├── protocol.ts      Protocol format, stage presets, validation, and serialization
         ├── stageSummary.ts  The read-only summary of a stage's settings

@@ -26,7 +26,7 @@ flowchart TB
   end
   Session -- "session_state, trial_record" --> Server
   Tests -- "test_state" --> Server
-  Sync -- "data_file, data_sync_complete" --> Server
+  Sync -- "data_sync_started, data_file, data_sync_complete" --> Server
   Writer --> Data[("~/bbox_data")]
   Storage --> Data
   Backend --> Pins["GPIO pins"]

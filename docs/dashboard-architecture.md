@@ -24,9 +24,12 @@ Commands from the renderer use `ipcRenderer.send` (connect, disconnect, device c
 | `device-test-state` | `test_state` |
 | `device-input-state` | `input_state` |
 | `device-session-state` | `session_state`, with `received_at` added on arrival |
+| `device-data-sync-progress` | `data_sync_started`, as `started` with the data directory, and each `data_file` once written, as `file` with its status (`written`, `skipped`, or `failed`). Only for a sync this dashboard requested. |
 | `device-trial-record` | `trial_record`, with `states`, `events`, and the trials table columns used by the statistics plots (`trialNum`, `trialType`, `intervals_0`, `intervals_1`, `response_times`, `feedbackType`, `choice`, `stimSide`, `rewardValveTime`, `interrupted`) |
 
 `main.js` ignores `input_event` messages, which the dashboard does not use. Of the `session_state` statistics, only `n_trials` is checked and forwarded. An `input_state` message with an unknown channel, or a `session_state` whose `session_path` is not `Subjects/<subject>/<date>/<number>` or empty, is dropped.
+
+`dataDirectoryOpen` opens the data directory setting in the file manager. The path is read by the main process, not passed from the renderer.
 
 `updateCheck` requests the latest release from GitHub, and `releasePageOpen` opens its page (see [Versions](#versions)).
 
@@ -42,6 +45,7 @@ The full API is typed as `DashboardAPI` in `types/index.d.ts`.
 | `DeviceEditDialog` | Add, edit, or remove a device |
 | `DisplaySettingsDialog` | Edit a device's [display settings](stimuli.md#display-settings) |
 | `SettingsDialog` | Data, protocol, and devices directories |
+| `DataSyncDialog` | Starts a data sync and shows its progress by session, the data directory, and a summary. Sessions are grouped in `src/lib/dataSync.ts`. See [Sync Dialog](data.md#sync-dialog). |
 | `DeviceTab` | Session controls, Input Status, Test Status, Session Statistics, and Console for one device. Holds the current session's trial records. |
 | `StatisticsDialog` | The eight session plots, drawn with Chart.js. Measures are computed in `src/lib/statistics.ts`. |
 | `ProtocolLoadDialog` | Read-only review of a protocol file before it is loaded |

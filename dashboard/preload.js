@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("dashboardAPI", {
   deviceDisconnect: (device) => ipcRenderer.send("device-disconnect", device),
   deviceCommand: (device, command) => ipcRenderer.send("device-command", device, command),
   deviceDataSync: (device) => ipcRenderer.invoke("device-data-sync", device),
+  dataDirectoryOpen: () => ipcRenderer.invoke("data-directory-open"),
   devicesLoad: () => ipcRenderer.invoke("devices-load"),
   devicesSave: (devices) => ipcRenderer.invoke("devices-save", devices),
   protocolOpen: () => ipcRenderer.invoke("protocol-open"),
@@ -29,4 +30,5 @@ contextBridge.exposeInMainWorld("dashboardAPI", {
   onDeviceInputState: (callback) => subscribe("device-input-state", callback),
   onDeviceSessionState: (callback) => subscribe("device-session-state", callback),
   onDeviceTrialRecord: (callback) => subscribe("device-trial-record", callback),
+  onDeviceDataSyncProgress: (callback) => subscribe("device-data-sync-progress", callback),
 });

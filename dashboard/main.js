@@ -99,6 +99,12 @@ const DeviceMessageSchema = z.discriminatedUnion("type", [
     // Seconds from the trial's start, keyed by event name
     events: z.record(z.string(), z.array(z.number())),
   }),
+  // The files the device will send for a `data_sync`, and the session it skipped because it is being recorded
+  z.object({
+    type: z.literal("data_sync_started"),
+    files: z.array(z.string()),
+    skipped_session: z.string(),
+  }),
   z.object({
     type: z.literal("data_file"),
     name: z.string().min(1),
@@ -121,6 +127,7 @@ const deviceMessageHandlers = {
   // Adds `received_at`, the arrival time in milliseconds since the epoch
   session_state: (id, { type, ...state }) => notifyDashboard("device-session-state", { id, received_at: Date.now(), ...state }),
   trial_record: (id, { type, ...record }) => notifyDashboard("device-trial-record", { id, ...record }),
+  data_sync_started: (id, started) => startDataSync(id, started),
   data_file: (id, file) => receiveDataFile(id, file),
   data_sync_complete: (id, { error }) => completeDataSync(id, error),
 };
@@ -238,8 +245,9 @@ ipcMain.on("device-command", (event, device, command) => {
 // ----- Data sync -----
 // Device files are named relative to the device data root, e.g. `Subjects/<subject>/<date>/<number>/...`.
 // They are written to the same relative paths under the data directory setting (the "sync folder").
-// The dashboard sends the files it already has under `Subjects`. The device sends each missing file, then
-// `data_sync_complete`, and keeps its own copies.
+// The dashboard sends the files it already has under `Subjects`. The device lists the missing files in
+// `data_sync_started`, sends each one, then `data_sync_complete`, and keeps its own copies. Progress is forwarded to
+// the renderer for the sync dialog.
 
 const DATA_SYNC_TIMEOUT_MS = 30000;
 
@@ -251,12 +259,13 @@ ipcMain.handle("device-data-sync", async (event, device) => {
     return { status: "error", message: "A sync is already in progress for this device" };
   }
 
-  const directory = (await loadSettings()).settings.dataDirectory;
+  let directory;
   let existing;
   try {
+    directory = (await loadSettings()).settings.dataDirectory;
     existing = await listFiles(directory);
   } catch (error) {
-    return { status: "error", message: `Could not read ${directory}: ${error.message}` };
+    return { status: "error", message: `Could not read the data directory: ${error.message}` };
   }
 
   if (!sendCommandToDevice(device.id, { command: "data_sync", exclude: existing })) {
@@ -289,10 +298,29 @@ const listFiles = async (directory) => {
     .map((entry) => path.relative(directory, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"));
 };
 
+// Sends `device-data-sync-progress` to the renderer: `started` with the files the device will send, then `file` for each
+// file once it has been written, failed, or skipped
+const sendDataSyncProgress = (id, progress) => notifyDashboard("device-data-sync-progress", { id, ...progress });
+
+const startDataSync = (id, { files, skipped_session }) => {
+  const sync = dataSyncs.get(id);
+  if (!sync) return;
+  resetDataSyncTimer(id, sync);
+  sendDataSyncProgress(id, { type: "started", directory: sync.directory, files, skippedSession: skipped_session });
+};
+
+// Records a file's result and reports it to the renderer. A write that finishes after its sync has ended is not reported.
+const addDataFileResult = (id, sync, name, write) => {
+  sync.writes.push(write.then((status) => {
+    if (dataSyncs.get(id) === sync) sendDataSyncProgress(id, { type: "file", name, status });
+    return { name, status };
+  }));
+};
+
 // Each file from the device restarts the timeout
 const resetDataSyncTimer = (id, sync) => {
   clearTimeout(sync.timer);
-  sync.timer = setTimeout(() => finishDataSync(id, { status: "error", message: "Device stopped responding during sync" }), DATA_SYNC_TIMEOUT_MS);
+  sync.timer = setTimeout(() => finishDataSync(id, { status: "error", message: "Device stopped responding during sync" }, sync), DATA_SYNC_TIMEOUT_MS);
 };
 
 // Writes inside the sync folder only, and does not overwrite existing files
@@ -308,18 +336,14 @@ const receiveDataFile = (id, { name, contents }) => {
   const relative = path.relative(sync.directory, target);
   if (relative === "" || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     consola.warn(`Ignoring data file with unsafe name from ${id}: ${name}`);
-    sync.writes.push(Promise.resolve({ name, status: "failed" }));
+    addDataFileResult(id, sync, name, Promise.resolve("failed"));
     return;
   }
 
-  sync.writes.push(
-    writeDataFile(target, contents)
-      .then((status) => ({ name, status }))
-      .catch((error) => {
-        consola.error(`Failed to write data file: ${target}`, error);
-        return { name, status: "failed" };
-      })
-  );
+  addDataFileResult(id, sync, name, writeDataFile(target, contents).catch((error) => {
+    consola.error(`Failed to write data file: ${target}`, error);
+    return "failed";
+  }));
 };
 
 // Writes `<target>.part`, then renames it to `target`. An existing file is not overwritten.
@@ -335,11 +359,13 @@ const writeDataFile = async (target, contents) => {
 const completeDataSync = async (id, error) => {
   const sync = dataSyncs.get(id);
   if (!sync) return;
+  // Writes still in progress have one more timeout period to finish
   clearTimeout(sync.timer);
+  sync.timer = setTimeout(() => finishDataSync(id, { status: "error", message: "Files were not written to the data directory in time" }, sync), DATA_SYNC_TIMEOUT_MS);
 
   const results = await Promise.all(sync.writes);
   if (error) {
-    finishDataSync(id, { status: "error", message: `Device reported: ${error}` });
+    finishDataSync(id, { status: "error", message: `Device reported: ${error}` }, sync);
     return;
   }
   finishDataSync(id, {
@@ -347,17 +373,25 @@ const completeDataSync = async (id, error) => {
     directory: sync.directory,
     written: results.filter((result) => result.status === "written").length,
     failed: results.filter((result) => result.status === "failed").map((result) => result.name),
-  });
+  }, sync);
 };
 
-const finishDataSync = (id, result) => {
-  const sync = dataSyncs.get(id);
-  if (!sync) return;
+// Ends the device's current sync, or only `sync` when given: a sync that has already ended, or been replaced by a
+// newer one, is left alone
+const finishDataSync = (id, result, sync = dataSyncs.get(id)) => {
+  if (!sync || dataSyncs.get(id) !== sync) return;
   clearTimeout(sync.timer);
   dataSyncs.delete(id);
   consola.info(`Sync from ${id} finished:`, result);
   sync.resolve(result);
 };
+
+// Opens the data directory setting in the file manager. The path is read here, not taken from the renderer.
+ipcMain.handle("data-directory-open", async () => {
+  const directory = (await loadSettings()).settings.dataDirectory;
+  const error = await shell.openPath(directory);
+  return error ? { status: "error", message: error } : { status: "opened" };
+});
 
 // ----- Protocol files -----
 

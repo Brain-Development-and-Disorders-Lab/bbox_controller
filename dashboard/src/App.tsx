@@ -6,6 +6,7 @@ import { Button, Card, Colors, Icon, OverlayToaster, Tab, Tabs, Tag, Tooltip } f
 import { Cell, Column, SelectionModes, Table } from "@blueprintjs/table";
 
 // Custom components
+import DataSyncDialog from "./components/DataSyncDialog";
 import DeviceEditDialog from "./components/DeviceEditDialog";
 import DeviceTab from "./components/DeviceTab";
 import EmptyState from "./components/EmptyState";
@@ -68,8 +69,8 @@ const App = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // Devices with a file sync in progress
-  const [syncingDeviceIds, setSyncingDeviceIds] = useState<Set<Device["id"]>>(new Set());
+  // The device whose data sync dialog is open
+  const [syncDevice, setSyncDevice] = useState<Device>();
 
   // Devices with a session running
   const [runningDeviceIds, setRunningDeviceIds] = useState<Set<Device["id"]>>(new Set());
@@ -145,24 +146,6 @@ const App = () => {
   const handleDisconnectClick = (device: Device) => {
     setDeviceStatus(device.id, "disconnecting");
     window.dashboardAPI.deviceDisconnect(device);
-  };
-
-  const handleSyncClick = async (device: Device) => {
-    setSyncingDeviceIds((current) => new Set(current).add(device.id));
-    const result = await window.dashboardAPI.deviceDataSync(device);
-    setSyncingDeviceIds((current) => {
-      const updated = new Set(current);
-      updated.delete(device.id);
-      return updated;
-    });
-
-    if (result.status === "error") {
-      showToast(toasterRef.current, "danger", `Sync Failed: ${result.message}`);
-    } else if (result.failed.length > 0) {
-      showToast(toasterRef.current, "warning", `Synced ${result.written} files, but ${result.failed.length} could not be written: ${result.failed.join(", ")}`, 8000);
-    } else {
-      showToast(toasterRef.current, "success", result.written > 0 ? `Synced ${result.written} new files to ${result.directory}` : "No new files to sync", 4000);
-    }
   };
 
   const handleDeviceEditClick = (rowIndex: number) => {
@@ -336,7 +319,7 @@ const App = () => {
                   <div style={{ display: "flex", flexDirection: "row", gap: "8px" }}>
                     <Button size={"small"} intent={"success"} icon={"play"} text={"Connect"} disabled={selectedDevice.status === "connected" || isBusy} onClick={() => handleConnectClick(selectedDevice)} />
                     <Button size={"small"} intent={"danger"} icon={"stop"} text={"Disconnect"} disabled={selectedDevice.status === "disconnected" || isBusy} onClick={() => handleDisconnectClick(selectedDevice)} />
-                    <Button size={"small"} intent={"primary"} text={"Sync Data"} icon={"refresh"} loading={syncingDeviceIds.has(selectedDevice.id)} disabled={selectedDevice.status !== "connected"} onClick={() => handleSyncClick(selectedDevice)} />
+                    <Button size={"small"} intent={"primary"} text={"Sync Data"} icon={"refresh"} disabled={selectedDevice.status !== "connected"} onClick={() => setSyncDevice(selectedDevice)} />
                   </div>
                 </>
               ) : (
@@ -353,6 +336,8 @@ const App = () => {
             onSave={onDeviceSave}
             onRemove={onDeviceRemove}
           />
+
+          {syncDevice && <DataSyncDialog device={syncDevice} onClose={() => setSyncDevice(undefined)} />}
 
           <SettingsDialog
             isOpen={isSettingsOpen}

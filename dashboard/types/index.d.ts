@@ -157,6 +157,18 @@ export type DataSyncResult =
   | { status: "synced"; directory: string; written: number; failed: string[] }
   | { status: "error"; message: string };
 
+// A received data file: `written`, `skipped` if the file already exists in the data directory, or `failed`
+export type DataFileStatus = "written" | "skipped" | "failed";
+
+// Sent while a data sync runs: `started` once the device lists the files it will send, then `file` for each file
+export type DataSyncProgress =
+  | { id: Device["id"]; type: "started"; directory: string; files: string[]; skippedSession: string }
+  | { id: Device["id"]; type: "file"; name: string; status: DataFileStatus };
+
+export type DataDirectoryOpenResult =
+  | { status: "opened" }
+  | { status: "error"; message: string };
+
 // ----- Protocols -----
 
 // What is shown at stimulus onset. The vertical bars are shown on a random display and mark the correct lever's side.
@@ -281,6 +293,12 @@ export type DeviceTabProps = {
   device: Device;
   // Called with the display settings saved in the dialog
   onDisplaySettingsSave: (settings: DisplaySettings) => void;
+};
+
+// Starts a data sync when mounted. Can be closed once the sync has finished.
+export type DataSyncDialogProps = {
+  device: Device;
+  onClose: () => void;
 };
 
 // Shown while mounted
@@ -420,6 +438,8 @@ export type DashboardAPI = {
   deviceCommand: (device: Device, command: DeviceCommand) => void;
   // Copies the device's data files that aren't already in the data directory setting
   deviceDataSync: (device: Device) => Promise<DataSyncResult>;
+  // Opens the data directory setting in the file manager
+  dataDirectoryOpen: () => Promise<DataDirectoryOpenResult>;
   // Devices persisted between launches
   devicesLoad: () => Promise<DevicesLoadResult>;
   devicesSave: (devices: StoredDevice[]) => Promise<DevicesSaveResult>;
@@ -446,6 +466,7 @@ export type DashboardAPI = {
   onDeviceInputState: (callback: (update: DeviceInputState) => void) => () => void;
   onDeviceSessionState: (callback: (update: DeviceSessionState) => void) => () => void;
   onDeviceTrialRecord: (callback: (update: DeviceTrialRecord) => void) => () => void;
+  onDeviceDataSyncProgress: (callback: (progress: DataSyncProgress) => void) => () => void;
 };
 
 declare global {

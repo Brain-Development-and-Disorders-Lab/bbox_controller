@@ -175,6 +175,7 @@ yarn install
 | `yarn electron:dev` | Opens the dashboard window using the development server, with developer tools open |
 | `yarn vite:build` | Builds the interface into `dist/` |
 | `yarn typecheck` | Type checks `src/` and `types/` with `tsc`, using `tsconfig.json` |
+| `yarn test` | Runs the tests in `tests/` with Node's built-in test runner (`node:test`). Requires Node 22.18 or later, which runs TypeScript directly. |
 | `yarn electron:build` | Builds the interface and packages the application with electron-builder into `release/` |
 
 During development, run `yarn vite:dev` and `yarn electron:dev` in separate terminals. The interface reloads when files in `src/` change. Changes to `main.js` or `preload.js` require restarting `yarn electron:dev`.

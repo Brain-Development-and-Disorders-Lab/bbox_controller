@@ -1,4 +1,4 @@
-# System Architecture
+# Architecture
 
 ## Overview
 
@@ -11,7 +11,7 @@ A session runs one protocol for one subject. A protocol is a JSON file defining 
 
 Each box is connected by Ethernet to a dedicated lab router and reached from the dashboard computer as `<hostname>.local`. See [Network](setup-and-operation.md#network).
 
-## System Context
+## Connections
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,12 @@ flowchart LR
 
 The dashboard connects to each device as a WebSocket client. The messages, connection sequence, and protocol file format are in [shared/README.md](../shared/README.md#messages).
 
-Component details are in the [documentation index](README.md#reference).
+## Applications
+
+| Page | Contents |
+| --- | --- |
+| [Device Architecture](device-architecture.md) | Device components and structure diagram, main loop, threads, timing, safety |
+| [Dashboard Architecture](dashboard-architecture.md) | Dashboard processes, IPC, connections, statistics plots, stored files |
 
 ## Limitations
 

@@ -58,16 +58,22 @@ The stimulus is shown at stimulus onset, with the go cue. Vertical bars are show
 * `both_hemispheres` also shows horizontal bars on the other display.
 * With `none`, nothing is shown and the go cue marks onset.
 
-The vertical bars' display is recorded as `stimSide`. Each display's contrast is recorded as `contrastLeft` and `contrastRight`. A trial with both hemispheres sets both. With `correct_lever`, the lever on the stimulus side is recorded as `correctChoice`. Otherwise `correctChoice` is empty.
+The vertical bars' display is recorded as `stimSide`. Each display's contrast is recorded as `contrastLeft` and `contrastRight`. A trial with both hemispheres sets both. With `correct_lever`, the lever on the stimulus side is recorded as `correctChoice`. A trial corrected for bias records its required lever as `correctChoice`, see [Bias Correction](#bias-correction). Otherwise `correctChoice` is empty.
 
 ### Phases
 
-A lick is a nose poke, and the port light is the nose light. Each phase switches the lever lights and port light to its settings when it starts. Limits of 0 are no limit.
+A lick is a nose poke, and the port light is the nose light. Each phase switches the lever lights and port light to its settings when it starts. Limits of 0 are unlimited.
 
 | Phase | State | Behavior |
 | --- | --- | --- |
-| Response | `response` | With `any_lever` or `correct_lever`. Waits up to `response_window_ms` for a lever press that began at or after the go cue, and records the choice at the time of that press (the earlier press if both levers were accepted in the same frame). A rewarded press gives reward feedback and starts reward retrieval. It clears the displays unless `keep_stimulus` is set. A press of the other lever with `correct_lever`, or no press, is an error. |
+| Response | `response` | With `any_lever` or `correct_lever`. Waits up to `response_window_ms` for a lever press that began at or after the go cue, and records the choice at the time of that press (the earlier press if both levers were accepted in the same frame). A rewarded press gives reward feedback and starts reward retrieval. It clears the displays unless `keep_stimulus` is set. A press of the other lever with `correct_lever` or in a trial corrected for bias, or no press, is an error. |
 | Reward retrieval | `reward_retrieval` | Opens the water valve for `valve_time_ms` and waits up to `retrieval_ms` for a lick that began after the reward, recorded as `rewardLick_times`. With `accept` `none` it starts at onset: the lick is the response, recorded in `response_times` with `choice` 0, and gives reward feedback, and no lick is an error. |
 | Error timeout | `error_timeout` | After an error, if `error_timeout.enabled`. Waits `duration_ms` with all outputs off and the displays blank. |
 
 An error clears the displays and gives error feedback. When reward retrieval or the error timeout ends, every output is switched off and the displays are cleared. The trial completes once the water valve has closed.
+
+### Bias Correction
+
+With `any_lever` and `response.bias_correction.enabled`, `SessionRunner` counts the left and right lever presses from the start of each training trial to the end of the interval trial after it: every press recorded in the two trials (`leftLeverPresses` and `rightLeverPresses`), in any phase. When one lever has at least `max_presses` presses and the other does not, the next training trial rewards only the opposite lever. When both levers have at least `max_presses`, or neither does, the next trial rewards either lever. The first training trial of a session is not corrected.
+
+Only that one trial is corrected. Its own presses and its interval's are counted in the same way for the trial after it. In the corrected trial, the first lever press after the go cue is the response: the required lever is rewarded, and the other lever is an error, as with `correct_lever`. The stimulus side stays random and does not depend on the required lever. The required lever is recorded as `correctChoice`, so a non-empty `correctChoice` in an `any_lever` stage marks a corrected trial. The device log names each corrected trial and the presses that caused it.

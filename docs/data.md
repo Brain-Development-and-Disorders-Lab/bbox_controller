@@ -82,7 +82,7 @@ Columns, in order. Columns ending in `_times` or numbered `intervals_` are secon
 | `trialNum` | Trial number from 0 across the session |
 | `trialType` | `training` or `interval` |
 | `stimSide` | Display of the stimulus (vertical bars), `left` or `right`. `NaN` if no stimulus was shown. |
-| `correctChoice` | The only lever press that is rewarded, -1 or 1. `NaN` unless the stage accepts only the correct lever, and for intervals. |
+| `correctChoice` | The only lever press that is rewarded, -1 or 1. Set when the stage accepts only the correct lever, and in a trial corrected for bias (see [Bias Correction](sessions-and-trials.md#bias-correction)). `NaN` otherwise, and for intervals. |
 | `valveOpen_times` | When the water valve first switched on in the trial |
 | `rewardLick_times` | The lick that ended reward retrieval |
 | `rewardValveTime` | Total seconds of valve opening requested for rewards. A pulse cut short when the trial ends is counted in full. |

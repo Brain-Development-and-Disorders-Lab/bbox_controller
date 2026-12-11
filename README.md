@@ -8,13 +8,13 @@ Software for running behavioral training sessions on a behavior box. A Raspberry
 
 ## Status
 
-Version 1.4.0. Limitations are listed in [docs/system-architecture.md](docs/system-architecture.md#limitations). The connection between the dashboard and devices has no authentication or encryption.
+Version 1.4.0. Limitations are listed in [docs/architecture.md](docs/architecture.md#limitations). The connection between the dashboard and devices has no authentication or encryption.
 
 ## Features
 
 * **Sessions:** start and stop sessions for a subject from the dashboard, with live trial counts, presses, nose pokes, rewards, and timers.
 * **Statistics:** a live dialog with eight plots of accuracy, reaction time, trial outcomes, trial rate and rewards, licks, and lever presses.
-* **Protocols:** create, edit, check, and load protocol files, each defining one stage (stimulus, correct response, reward, error timeout, and timing) run on repeat, built from presets of the four training stages.
+* **Protocols:** create, edit, check, and load protocol files, each defining one stage (stimulus, correct response, reward, error timeout, and timing) run on repeat, built from presets of the five training stages.
 * **Hardware tests:** test the water valve, lever lights, nose light, displays, levers, and nose poke from the dashboard.
 * **Monitoring:** live input and output state and the device's log for each connected device.
 * **Data:** each session is recorded on the device in the International Brain Laboratory (IBL) folder layout and trials table format, and copied to the dashboard computer with *Sync Data*.

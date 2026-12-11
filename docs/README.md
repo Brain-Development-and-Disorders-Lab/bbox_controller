@@ -21,8 +21,8 @@
 
 | Page | Contents |
 | --- | --- |
-| [System Architecture](system-architecture.md) | The two applications, how they connect, limitations |
-| [Device Architecture](device-architecture.md) | Device components, main loop, threads, timing, safety |
+| [Architecture](architecture.md) | The two applications, how they connect, limitations |
+| [Device Architecture](device-architecture.md) | Device components and structure diagram, main loop, threads, timing, safety |
 | [Dashboard Architecture](dashboard-architecture.md) | Dashboard processes, IPC, connections, statistics plots, stored files |
 | [Sessions and Trials](sessions-and-trials.md) | Session lifecycle, statistics counters, implemented trials |
 | [Stimuli](stimuli.md) | Display settings, gratings, the display test |

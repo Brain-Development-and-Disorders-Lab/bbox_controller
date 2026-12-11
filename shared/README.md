@@ -17,7 +17,7 @@ Definitions used by both the device and the dashboard.
 * Several dashboards can be connected to one device. The device accepts commands from all of them and sends every message to all of them.
 * The device drops a message that is not a JSON object and logs its size.
 * The dashboard validates device messages with Zod schemas. Unknown types and messages that fail validation are logged and dropped. Extra fields are ignored.
-* Security properties are in [Limitations](../docs/system-architecture.md#limitations).
+* Security properties are in [Limitations](../docs/architecture.md#limitations).
 
 ### Dashboard to Device
 
@@ -100,7 +100,7 @@ A protocol file is a JSON object describing a session: one stage, run as a train
 | `session_duration_min` | Session length in minutes, a positive integer |
 | `stage` | The stage. See below. |
 
-Durations are whole milliseconds. A limit of 0 is no limit.
+Durations are whole milliseconds. A limit of 0 is unlimited.
 
 ### Stage
 
@@ -110,6 +110,8 @@ Durations are whole milliseconds. A limit of 0 is no limit.
 | `response.accept` | `none` (the reward at stimulus onset, a lick is the response), `any_lever`, or `correct_lever` (the lever on the stimulus side, requires a stimulus) |
 | `response.response_window_ms` | Time allowed for a lever press, a limit. Unused when `accept` is `none`. |
 | `response.lever_lights`, `response.port_light` | Outputs on during the response phase. Unused when `accept` is `none`. |
+| `response.bias_correction.enabled` | If `true`, a lever bias is followed by a training trial that rewards only the opposite lever. Requires `accept` `any_lever`. See [Bias Correction](../docs/sessions-and-trials.md#bias-correction). |
+| `response.bias_correction.max_presses` | The number of presses of one lever, from the start of a training trial to the end of its interval, at which the next trial is corrected. At least 1. |
 | `reward.valve_time_ms` | Reward valve time: how long the water valve opens for a reward, at least 1 |
 | `reward.retrieval_ms` | Time allowed to lick after the reward, a limit |
 | `reward.keep_stimulus` | If `true`, the stimulus stays on until reward retrieval ends. Otherwise it clears at the response. No effect when `accept` is `none` or without a stimulus. |

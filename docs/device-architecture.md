@@ -1,8 +1,39 @@
 # Device Architecture
 
-The device application in `device/src/`. The source layout is in [device/README.md](../device/README.md#source-layout). Session running is in [Sessions and Trials](sessions-and-trials.md), storage in [Data](data.md), and messages in [shared/README.md](../shared/README.md#messages).
+The device application in `device/src/`. Both applications and their connection are in [Architecture](architecture.md). The source layout is in [device/README.md](../device/README.md#source-layout). Session running is in [Sessions and Trials](sessions-and-trials.md), storage in [Data](data.md), and messages in [shared/README.md](../shared/README.md#messages).
 
 ## Components
+
+```mermaid
+flowchart TB
+  Dash["Dashboard"] <-- "WebSocket" --> Server
+  subgraph App["Application"]
+    Server["DeviceServer"] --- Sink["DashboardSink"]
+    Session["SessionRunner"]
+    Tests["TestRunner"]
+    Sync["DataSync"] --> Storage["Storage"]
+    Session --> Context["TrialContext"]
+    Session --> Trial["Trial: StageTrial or IntervalTrial"]
+    Trial --> Context
+    Session --> Writer["SessionWriter"]
+    Context --> Gpio["Gpio"]
+    Context --> Displays["DisplayManager"]
+    Tests --> Gpio
+    Tests --> Displays
+    Gpio --> Backend["GpioBackend: PiGpioBackend or SimulatedGpioBackend"]
+    Sim["Simulator (simulation builds)"] --> Backend
+    Displays --> Grating["Grating, TextRenderer"]
+  end
+  Session -- "session_state, trial_record" --> Server
+  Tests -- "test_state" --> Server
+  Sync -- "data_file, data_sync_complete" --> Server
+  Writer --> Data[("~/bbox_data")]
+  Storage --> Data
+  Backend --> Pins["GPIO pins"]
+  Displays --> Screens["Displays"]
+```
+
+`Application` creates every component in the diagram except `Trial`, `TrialContext`, and `SessionWriter`, which `SessionRunner` holds. Messages to the dashboard pass through callbacks that call `DeviceServer::broadcast()`.
 
 * `Application` owns every component and runs the main loop. `main.cpp` sets up logging and parses `[port]` before creating `Application`.
 * `Gpio` is the single interface to the box's three inputs and four outputs. It debounces inputs, pulses outputs, and logs output changes with their times. It owns a `GpioBackend`: `PiGpioBackend` (Pi build, Raspberry Pi 5 only) or `SimulatedGpioBackend` (every other build, driven by `Simulator` from the keyboard). Pin numbers are in `hardware/pins.h`.

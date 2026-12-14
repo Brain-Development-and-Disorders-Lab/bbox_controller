@@ -120,7 +120,7 @@ jobs:
     name: Device (Raspberry Pi OS ${{ matrix.name }})
     needs: verify-version
     # Built natively on 64-bit ARM with `make pi-<os>`, in the image from device/docker/<os>.dockerfile. The Trixie
-    # build uses the SDL and libgpiod packages installed on the Pi, see docs/setup-and-operation.md. The Bookworm build
+    # build uses the SDL and libgpiod packages installed on the Pi, see docs/installation.md. The Bookworm build
     # includes SDL and libgpiod in lib/, and their licenses.
     runs-on: ubuntu-24.04-arm
     strategy:

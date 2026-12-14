@@ -168,7 +168,7 @@ void Application::handleMessage(const nlohmann::json& message) {
 
         if (command == "session_start") {
             // The dashboard and device are released together. Sessions run only when both are the same version.
-            // Dashboards v1.4.0 and earlier don't send their version and are rejected.
+            // A message without `dashboard_version` is rejected.
             const std::string dashboardVersion = message.value("dashboard_version", "");
             if (dashboardVersion != kDeviceVersion) {
                 throw std::invalid_argument("dashboard version " + (dashboardVersion.empty() ? "unknown" : dashboardVersion) +

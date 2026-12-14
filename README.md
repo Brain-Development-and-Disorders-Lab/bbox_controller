@@ -8,7 +8,7 @@ Software for running behavioral training sessions on a behavior box. A Raspberry
 
 ## Status
 
-Version 1.4.0. Limitations are listed in [docs/architecture.md](docs/architecture.md#limitations). The connection between the dashboard and devices has no authentication or encryption.
+Version 1.4.0. Limitations are listed in [Limitations](docs/README.md#limitations). The connection between the dashboard and devices has no authentication or encryption.
 
 ## Features
 
@@ -24,14 +24,16 @@ Version 1.4.0. Limitations are listed in [docs/architecture.md](docs/architectur
 
 | To | Read |
 | --- | --- |
-| Set up a behavior box and run sessions | [docs/setup-and-operation.md](docs/setup-and-operation.md) |
-| Use the dashboard | [dashboard/README.md](dashboard/README.md#using-the-dashboard) |
-| Add a device, configure the displays, and create a protocol | [docs/dashboard-workflows.md](docs/dashboard-workflows.md) |
-| Read the session statistics | [docs/statistics-plots.md](docs/statistics-plots.md) |
-| Find and read the session data files | [docs/data.md](docs/data.md) |
-| Try the software on a Mac without a behavior box | [Simulation mode](device/README.md#simulation-mode) |
-| Build the device or dashboard from source | [docs/building-and-releasing.md](docs/building-and-releasing.md) |
-| Technical reference | [Reference](docs/README.md#reference) |
+| Set up a behavior box and the dashboard | [Installation](docs/installation.md) |
+| Add and connect devices | [Dashboard](docs/dashboard.md) |
+| Create a protocol | [Protocols](docs/dashboard.md#protocols) |
+| Run a session | [Running a Session](docs/dashboard.md#running-a-session) |
+| Find and read the session data | [Session Data](docs/session-data.md) |
+| Try the software on a Mac without a behavior box | [Simulation Mode](docs/device.md#simulation-mode) |
+| Fix a problem | [Troubleshooting](docs/dashboard.md#troubleshooting) |
+| Build the device or dashboard from source | [Building and Releasing](docs/building-and-releasing.md) |
+
+Every page is listed in the [documentation index](docs/README.md).
 
 Ready-to-use builds are attached to each [release](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/releases):
 
@@ -52,7 +54,7 @@ Ready-to-use builds are attached to each [release](https://github.com/Brain-Deve
 bbox_controller/
 ├── dashboard/   Electron desktop application (React, TypeScript)
 ├── device/      Device application (C++17, SDL3)
-├── docs/        Setup, build, and reference documentation
+├── docs/        User and development documentation
 └── shared/      Message definitions and example protocols used by both
 ```
 

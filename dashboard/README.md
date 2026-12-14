@@ -6,13 +6,11 @@ Installers for macOS and Windows are attached to each [release](https://github.c
 
 ## Using the Dashboard
 
-The left side of the window lists devices and shows information about the selected device. The right side has a tab for each device.
+The left side of the window lists devices and shows information about the selected device. The right side has a tab for each device. [Dashboard Workflows](../docs/dashboard-workflows.md) describes adding a device, configuring the displays, and creating a stage, with screenshots.
 
 ### Devices
 
-Click *Add Device* and enter a name, a hostname or IP address, and a port. The address is shown on the device's displays. A device running on the same computer uses `localhost` and port `8765`. Address rules are in [Dashboard Architecture](../docs/dashboard-architecture.md#devices). Devices are saved in `devices.json` in the devices directory (see [Settings](#settings)) and loaded at startup.
-
-Click *Select* on a device in the list to show its information and tab. Click *Edit* to change or remove a device. A device must be disconnected to edit it.
+Click *Add Device* to add a device (see [Adding a Device](../docs/dashboard-workflows.md#adding-a-device)). Devices are saved and loaded at startup. Click *Select* on a device to show its information and tab, and *Edit* to change or remove it while it is disconnected.
 
 ### Connecting
 
@@ -25,7 +23,9 @@ Select a device and click *Connect* under *Device Information*. The icon on the 
 | Green | Connected |
 | Pulsing green | Running a session |
 
-While connected, *Device Information* shows the software version, platform (*Simulated* or *Raspberry Pi*), hostname, operating system, start time, and free storage. These are cleared on disconnect. The connection timeouts are in [Dashboard Architecture](../docs/dashboard-architecture.md#connection).
+While connected, *Device Information* shows the software version, platform (*Simulated* or *Raspberry Pi*), hostname, operating system, start time, and free storage. These are cleared on disconnect.
+
+On connecting, the device sends its recent log lines and the state and trial records of its current or last session. A dashboard that connects or reconnects during a session shows its progress, console, and plots.
 
 The dashboard's version is shown at the bottom of the device list. When a newer release is on GitHub, *Update Available* is shown beside it, and clicking it opens the release page. Update the dashboard and devices together. See [Versions](../docs/dashboard-architecture.md#versions).
 
@@ -33,39 +33,42 @@ The dashboard's version is shown at the bottom of the device list. When a newer 
 
 | Section | Description |
 | --- | --- |
-| Session controls | Subject, protocol, and the *Display Settings*, *Start Session*, and *Stop Session* buttons. *Display Settings* opens the grating size, brightness, and border for each display (see [Stimuli](../docs/stimuli.md#display-settings)). *Start Session* is enabled with a connected device of the same version as the dashboard, a loaded protocol, a non-empty subject, valid display settings, and no session running. *Stop Session* is enabled while a session runs. |
+| Session controls | Subject, protocol, and the *Display Settings*, *Start Session*, and *Stop Session* buttons. *Display Settings* sets the grating size, brightness, and border for each display (see [Configuring the Displays](../docs/dashboard-workflows.md#configuring-the-displays)). *Start Session* is enabled when the device is connected and runs the same version as the dashboard, a protocol is loaded, a subject is entered, the display settings are valid, and no session is running. *Stop Session* is enabled while a session runs. |
 | Input Status | Live state of each lever, light, nose poke, and the water valve |
-| Test Status | One row per hardware test. Output tests run for the duration entered next to them (default 1000 ms). Input tests pass when the input is triggered within 10 seconds. Indicators are orange while running, green for passed, red for failed, and blue before the first run. A test's button is disabled while that test runs, and *Test Displays* is also disabled while the display settings are invalid. |
-| Session Statistics | The number of trials, the active trial, trial and session times, and the session's folder on the device. *Statistics* opens the session's plots (see [Dashboard Architecture](../docs/dashboard-architecture.md#statistics)) and is enabled once the device has reported a session. |
+| Test Status | One row per hardware test, with a duration of 1 to 10,000 ms for output tests. Indicators are blue before the first run, orange while running, green for passed, and red for failed. *Test Displays* is disabled while the display settings are invalid. How to run the tests is in [Check the Hardware](../docs/setup-and-operation.md#7-check-the-hardware). |
+| Session Statistics | The number of trials, the active trial, trial and session times, and the session's folder on the device. *Statistics* opens the session's plots (see [Statistics Plots](../docs/statistics-plots.md)) and is enabled once the device has reported a session. |
 | Console | The last 1000 device log lines, colored by level: green for `success`, orange for `warning`, red for `error` and `critical`. Recent messages are sent when the dashboard connects. It is cleared when a new connection starts. |
 
 The subject and loaded protocol are not saved between launches.
 
 ### Running a Session
 
-1. Enter the subject.
-2. Click *Choose a protocol file...*, select a protocol, review it, and click *Confirm*. The file picker starts in the protocol directory.
-3. Click *Start Session*.
+The steps are in [Run a Session](../docs/setup-and-operation.md#8-run-a-session). The session repeats the protocol's stage, each trial followed by the inter-trial interval, and the device records each trial to its own storage as it finishes.
 
-The session repeats the protocol's stage, each trial followed by the inter-trial interval, until the session duration has passed or *Stop Session* is clicked. The device records the session to its own storage as it runs.
+### How a Session Ends
+
+| Cause | Recorded end state |
+| --- | --- |
+| The session duration passes | `completed` |
+| *Stop Session* is clicked | `stopped` |
+| `Esc` is pressed on the Pi, or the device is quit from its terminal | `stopped` |
+| A trial fails with an error. The error is shown in the *Console*. | `stopped` |
+| The device cannot write a trial, for example when its storage is full. The error is shown in the *Console*. | `stopped` |
+
+The session's files are closed and the end state is recorded as `SESSION_END_STATE` (see [Task Settings](../docs/data.md#task-settings)). The trial in progress is saved and marked as interrupted, except when the device cannot write a trial: that trial is lost, and the trials before it are kept.
+
+* If the dashboard disconnects, the session continues on the device. Reconnect to see its progress.
+* If the Pi loses power or the device crashes, the trial in progress is lost and earlier trials are kept. Outputs, including the water valve, can stay on until the device is started again or the Pi is powered off.
 
 ### Protocols
 
-Click *New Protocol* to create a protocol, or *Edit Protocol* to change the loaded one. Protocol checks, editor behavior, and saving are in [Protocols](../docs/protocols.md). The file format is in [shared/README.md](../shared/README.md#protocol-files). In the editor:
-
-* The trial's phases are listed in the order they run.
-* *Presets* fills in the stage from training stage 1 to 5, as a starting point.
-* *1 Stimulus Onset* sets the stimulus: none, a single hemisphere (vertical bars on one display), or both hemispheres (vertical bars on one display, horizontal bars on the other). The vertical bars mark the correct side. It previews every possible trial with its correct response.
-* *2 Response* sets the correct response, its response window, and the lights during the response.
-* *3a Reward* sets the reward valve time, the retrieval window, the lights during the reward, and whether the stimulus stays on.
-* *3b Error Timeout* is switched on or off with the switch in its header, and sets the timeout's duration.
-* *4 Inter-Trial Interval* sets the pause before the next trial.
+Click *New Protocol* to create a protocol, or *Edit Protocol* to change the loaded one. Each setting in the editor is described in [Creating a Stage](../docs/dashboard-workflows.md#creating-a-stage). Protocol checks, editor behavior, and saving are in [Protocols](../docs/protocols.md). The file format is in [shared/README.md](../shared/README.md#protocol-files).
 
 *Save* writes the protocol to a JSON file, by default in the protocol directory. Problems are listed in the editor.
 
 ### Syncing Data
 
-Click *Sync Data* while connected. Files not already in the data directory are copied to the same paths under it. A dialog shows the progress of each session, where the files are copied to, and a summary, and can be closed once the sync ends. Behavior is described in [Data Sync](../docs/data.md#data-sync).
+Click *Sync Data* while connected. Files not already in the data directory are copied to the same paths under it. A dialog shows the progress of each session and a summary, and *Open Folder* opens the data directory. See [Data Sync](../docs/data.md#data-sync).
 
 ### Settings
 
@@ -79,6 +82,18 @@ Click *Settings*, next to *Add Device*, to choose where the dashboard stores fil
 
 The devices directory can be changed only while every device is disconnected. The stored files are described in [Stored Files](../docs/dashboard-architecture.md#stored-files).
 
+### Notifications
+
+| Notification or console line | Meaning |
+| --- | --- |
+| *Successfully connected!* | The connection to the device opened. |
+| *Connection Error: ...* | The connection failed or was lost. See [Troubleshooting](#troubleshooting). |
+| *Could not load devices: ...* or *Could not load settings, using defaults: ...* | The file could not be read at startup. See [Troubleshooting](#troubleshooting). |
+| *Could not save devices: ...* | The device list could not be written to the devices directory. Check the folder in [Settings](#settings). |
+| *Could not save plot: ...* | The plot image could not be written to the chosen location. |
+| `----- Connected at <time> -----` in the *Console* | The connection opened. The device also sends its recent log history when it connects. |
+| `----- Disconnected at <time> -----` or `----- Connection failed at <time> -----` in the *Console* | The connection closed, or did not open. |
+
 ## Troubleshooting
 
 | Symptom | Cause |
@@ -86,7 +101,7 @@ The devices directory can be changed only while every device is disconnected. Th
 | *Connection Error* notification | The device is not running, or is not reachable at the address and port entered. The dashboard computer must be on the lab router's network. |
 | *Start Session* is disabled | A condition listed under [Device Tab](#device-tab) is not met. |
 | *Version Mismatch* under *Device Information* | The device and dashboard are different versions. Install the same release on both, see [Versions](../docs/building-and-releasing.md#versions). |
-| A session does not start | The device rejected it. The reason is in the *Console*, for example a protocol saved by a dashboard with a different protocol format version. |
+| A session does not start | The device rejected it. The reason is in the *Console*. |
 | *Edit* is disabled for a device | The device is connected. Disconnect it first. |
 | The devices directory cannot be changed | A device is connected. Disconnect every device first. |
 | The sync dialog shows *Device stopped responding during sync* | No message arrived from the device for 30 seconds. Files already written are kept, and running *Sync Data* again copies the rest. |

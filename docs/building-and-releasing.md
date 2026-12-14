@@ -198,7 +198,7 @@ Both versions must be updated for each release and equal the release tag without
 | Device | `kDeviceVersion` in `device/src/version.h` | Logged at startup, sent in `device_info`, recorded as `DEVICE_VERSION` in each session |
 | Dashboard | `version` in `dashboard/package.json` | Shown below the device list, sent in `session_start`, recorded as `DASHBOARD_VERSION` in each session, saved as `dashboard_version` in protocol files |
 
-A session runs only when the dashboard and device versions are equal. The dashboard disables *Start Session* when they differ, and the device rejects a `session_start` from a dashboard with a different version, or one that sends no version (v1.4.0 and earlier).
+A session runs only when the dashboard and device versions are equal. The dashboard disables *Start Session* when they differ, and the device rejects a `session_start` from a dashboard with a different version, or one that sends no version.
 
 The dashboard checks GitHub for the latest release at startup and every 6 hours. See [Dashboard Architecture](dashboard-architecture.md#versions).
 

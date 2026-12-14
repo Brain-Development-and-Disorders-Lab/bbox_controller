@@ -35,6 +35,7 @@ The device is started by hand from a terminal on the Pi. It does not start on bo
 
 4. Confirm the user can access the GPIO pins. `groups` must list `gpio`. The user created during setup is in this group. For any other user, run `sudo usermod -aG gpio <user>` and log in again.
 5. Confirm the GPIO chip. `gpiodetect` (from `sudo apt install gpiod`) must list `gpiochip0 [pinctrl-rp1]`.
+6. Check the date, time, and time zone with `date`. Session folders are named by the Pi's local date. Set the time zone with `sudo raspi-config`, under *Localisation Options*. The Pi sets its clock over the internet, so if the lab router has no internet access, check `date` before running sessions.
 
 ## 2. Install the Device
 
@@ -71,7 +72,7 @@ cd ~/bbox-device-<version>-pi-<os>-arm64
 
 On startup the device:
 
-1. Claims the GPIO pins. If this fails, the device exits. See [Problems](#problems).
+1. Takes control of the GPIO pins. If this fails, the device exits. See [Problems](#problems).
 2. Opens a fullscreen window on each display, showing *Waiting for connection...*, `<hostname>.local:8765`, and the Pi's IP address and port.
 
 The terminal is hidden behind the fullscreen windows. Log messages are also shown in the dashboard's *Console* once connected. Closing the terminal stops the device.
@@ -79,7 +80,7 @@ The terminal is hidden behind the fullscreen windows. Log messages are also show
 ## 6. Connect the Dashboard
 
 1. Connect the dashboard computer to the lab router's network.
-2. Open the dashboard and click *Add Device*. Enter a name, the address shown on the displays (`<hostname>.local`), and port `8765`, then click *Add*. The device is saved and only needs adding once. The IP address shown on the displays also works, but can change when the router assigns a new one.
+2. Open the dashboard and click *Add Device*. Enter a name, the address shown on the displays (`<hostname>.local`), and port `8765`, then click *Add* (see [Adding a Device](dashboard-workflows.md#adding-a-device)). The device is saved and only needs adding once.
 3. Click *Select* on the device, then *Connect* under *Device Information*. The device's tab icon turns green and the displays show *Connected to Dashboard*.
 
 One dashboard computer can connect to every box on the lab router's network at the same time, each in its own tab.
@@ -89,23 +90,23 @@ One dashboard computer can connect to every box on the lab router's network at t
 Do this after installing a box, after any wiring change, and after updating the device. All checks are on the device's tab in the dashboard.
 
 1. **Idle state.** With nothing touching the box, every row of *Input Status* is inactive. A row that is active while idle has the wrong polarity. See [Wiring](#wiring).
-2. **Water valve.** Set the duration next to *Test Water Delivery* to `100` ms and run it. Check the valve opens briefly, then increase the duration to measure flow. The valve stays open for the full duration.
-3. **Outputs.** Run *Test Lever Lights*, *Test Nose Light*, and *Test Displays*. Each switches on for the duration entered (default 1000 ms), and its indicator turns green when the duration ends. The indicator turns green whether or not the hardware responded. Watch the box to confirm each output. *Test Displays* shows a [test grating](stimuli.md#display-test) on each display, using the values in *Display Settings*.
+2. **Water valve.** Set the duration next to *Test Water Delivery* to `100` ms and run it. Check the valve opens briefly, then increase the duration to measure flow. The valve stays open for the full duration, up to 10,000 ms.
+3. **Outputs.** Run *Test Lever Lights*, *Test Nose Light*, and *Test Displays*. Each switches on for the duration entered (default 1000 ms), and its indicator turns green when the duration ends. The indicator turns green whether or not the hardware responded. Watch the box to confirm each output. *Test Displays* shows a [test grating](stimuli.md#display-test) on each display, using the values in *Display Settings* (see [Configuring the Displays](dashboard-workflows.md#configuring-the-displays)).
 4. **Inputs.** Run *Test Levers* and press each lever within 10 seconds. Run *Test IR* and break the nose poke beam within 10 seconds. Each indicator turns green when the inputs are seen, or red after 10 seconds without them. *Input Status* also shows each press as it happens.
 
 ## 8. Run a Session
 
-1. Enter the subject.
-2. Click *Choose a protocol file...*, select a protocol, check it, and click *Confirm*. Protocols are created with *New Protocol* (see [Protocols](../dashboard/README.md#protocols)).
+1. Enter the subject. It names the session's folder, so enter each subject the same way every time (see [Storage Location](data.md#storage-location)).
+2. Click *Choose a protocol file...*, select a protocol, check it, and click *Confirm*. Protocols are created with *New Protocol* (see [Creating a Stage](dashboard-workflows.md#creating-a-stage)).
 3. Click *Start Session*. The tab icon pulses green, and *Session Statistics* updates as trials run.
-4. Click *Statistics* to view the session's plots.
+4. Click *Statistics* to view the session's plots (see [Statistics Plots](statistics-plots.md)).
 5. The session ends when the session duration passes or *Stop Session* is clicked.
 
-The session is saved on the Pi one trial at a time. If the dashboard disconnects, the session continues. Reconnect to see its progress.
+The session is saved on the Pi one trial at a time, and continues if the dashboard disconnects. See [How a Session Ends](../dashboard/README.md#how-a-session-ends).
 
 ## 9. Copy the Data
 
-While connected, click *Sync Data*. Files the dashboard computer does not already have are copied into its data directory (`Documents/Behavior Box/Data` by default). Behavior is described in [Data Sync](data.md#data-sync), and the files in [Data](data.md).
+While connected, click *Sync Data*. Files the dashboard computer does not already have are copied into its data directory (`Documents/Behavior Box/Data` by default), under `Subjects/<subject>/<date>/<number>/`. See [Data Sync](data.md#data-sync). The files and their contents are described in [Data](data.md).
 
 ## 10. Shut Down
 

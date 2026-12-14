@@ -1,6 +1,6 @@
 # Data
 
-Session data recorded on the device (`device/src/session/session_writer.cpp`, `device/src/storage/`) and copied to the dashboard (`dashboard/main.js`).
+The files each session records on the device, and how *Sync Data* copies them to the dashboard computer.
 
 The device records and streams raw data only. Accuracy, reaction-time averages, and similar measures are computed by the receiver. Every trial, including intervals and interrupted trials, is recorded.
 
@@ -21,9 +21,11 @@ Subjects/<subject>/<yyyy-mm-dd>/<NNN>/
     └── _ibl_licks.table.csv
 ```
 
-* The date is the local date at session start.
+* The date is the local date on the Pi's clock when the session starts. Check the Pi's date and time zone before running sessions (see [Prepare the Pi](setup-and-operation.md#1-prepare-the-pi)).
 * `<NNN>` is one more than the highest numeric folder already present for that subject and date.
-* Control characters and the characters `\ / : * ? " < > |` in the subject are replaced with `_`. A subject of `.` or `..` is written as `_`.
+* `<subject>` is the subject entered in the dashboard. Control characters and the characters `\ / : * ? " < > |` are replaced with `_`, and a subject of `.` or `..` is written as `_`. Each spelling of a subject gets its own folder.
+
+*Sync Data* copies these folders to the same paths under the dashboard's data directory, for example `Documents/Behavior Box/Data/Subjects/<subject>/<yyyy-mm-dd>/<NNN>/`.
 
 ## Session Files
 
@@ -35,13 +37,13 @@ Subjects/<subject>/<yyyy-mm-dd>/<NNN>/
 | `_ibl_trials.table.csv` | One row per trial, flushed | One row per trial (below) |
 | `_ibl_licks.table.csv` | One row per lick, flushed with its trial | One row per lick (below) |
 
-Each trial is written when it finishes, so a crash loses only the trial in progress. Intervals are written like training trials. If a trial cannot be written, the session stops (see [Sessions and Trials](sessions-and-trials.md#session-lifecycle)). If closing the session fails, the device logs `[Storage] Session in <folder> was not saved completely`. Trials already written are kept, and the final settings may be missing. Invalid UTF-8 in the protocol, settings, and trial data JSON is replaced.
+Each trial is written when it finishes, so a crash loses only the trial in progress. Intervals are written like training trials. If a trial cannot be written, the session stops (see [Sessions and Trials](sessions-and-trials.md#session-lifecycle)). If closing the session fails, the device logs `[Storage] Session in <folder> was not saved completely`. Trials already written are kept, and the final settings may be missing.
 
 ### Task Settings
 
 `SUBJECT_NAME`, `SESSION_DATE`, `SESSION_NUMBER`, `SESSION_START_TIME`, `SESSION_END_TIME`, `SESSION_END_STATE` (`completed` or `stopped`), `PROTOCOL_NAME`, `SESSION_DURATION_MIN`, `DISPLAY` (the [display settings](stimuli.md#recording) and patch sizes), `NTRIALS`, `NTRIALS_CORRECT`, `NREWARDS`, `TOTAL_REWARD_VALVE_TIME`, `TOTAL_WATER_DELIVERED`, `DEVICE_VERSION`, `DEVICE_COMMIT`, `DASHBOARD_VERSION`, `DASHBOARD_COMMIT`, `TIMEBASE`. Counts are the [session statistics](sessions-and-trials.md#statistics).
 
-`DEVICE_VERSION` and `DEVICE_COMMIT` are the device software that recorded the session, and `DASHBOARD_VERSION` and `DASHBOARD_COMMIT` the dashboard that started it. The two versions are always equal (see [Versions](building-and-releasing.md#versions)). A commit is the full commit hash for release builds, and `development` for other builds. Sessions recorded by v1.4.0 and earlier do not have these fields.
+`DEVICE_VERSION` and `DEVICE_COMMIT` are the device software that recorded the session, and `DASHBOARD_VERSION` and `DASHBOARD_COMMIT` the dashboard that started it. The two versions are always equal (see [Versions](building-and-releasing.md#versions)). A commit is the full commit hash for release builds, and `development` for other builds.
 
 Water volume is not calculated. `TOTAL_WATER_DELIVERED`, `reward_amount`, and `rewardVolume` are always empty (`null` in JSON, `NaN` in the CSV).
 
@@ -93,8 +95,6 @@ Columns, in order. Columns ending in `_times` or numbered `intervals_` are secon
 
 Times have six decimal places. Text columns are quoted.
 
-The same row is sent to dashboards in `trial_record` messages (see [shared/README.md](../shared/README.md#device-to-dashboard)).
-
 ### Licks Table
 
 Columns: `times`, `trialNum`. One row per accepted nose poke press, in the order recorded, with `times` in seconds from session start (six decimal places) and the number of the trial it was recorded in. The rows of a trial are written when the trial is written. The file follows IBL's `licks.times` object.
@@ -105,11 +105,10 @@ Columns: `times`, `trialNum`. One row per accepted nose poke press, in the order
 * CSV times and `behavior_data`'s `Trial start timestamp` and `Trial end timestamp` are seconds from session start.
 * `States timestamps`, `Events timestamps`, and `Stimuli` times are seconds from trial start. Each state is a list of `[start, end]` pairs.
 * States are `response`, `reward_retrieval`, and `error_timeout` in training trials, and `interval` in interval trials. A training trial enters only the states its stage and outcome reach.
-* Events are named `<channel>_on` / `<channel>_off` for every input and output change, plus `go_cue` and `error_feedback`. Output changes during a trial that the trial did not make, such as with simulator keys, are recorded too.
-* Input events are timed at the edge that started the change, from the kernel's timestamp. Changes are accepted one [debounce](device-architecture.md#input-debounce) period after their last edge. A change that began just before a trial started is recorded in that trial at a negative time. Changes that began before the session started are not recorded.
-* `response_time` in the task data is measured from `goCue_times`. `response_times - stimOn_times` is measured from the cue's presentation.
-* `valveOpen_times` is the pin set time of the first water valve on change in the trial. `rewardLick_times` and every `_ibl_licks.table.csv` time are timed like other input changes.
-* Output events are timed when the pin was set. A pulse, such as the water valve, is timed at its deadline.
+* Events are named `<channel>_on` / `<channel>_off` for every input and output change, plus `go_cue` and `error_feedback`. Output changes caused by something other than the trial, such as simulator keys, are also recorded.
+* Input events, including licks, are timed at the start of the change. An input must hold its new state for 10 ms to count (see [Input Debounce](device-architecture.md#input-debounce)). A change that began just before a trial started is recorded in that trial at a negative time. Changes that began before the session started are not recorded.
+* Output events, including `valveOpen_times`, are timed when the output was switched. How events are timed is described in [Timing](device-architecture.md#timing).
+* `response_time` in the task data is measured from `goCue_times`. `response_times - stimOn_times` is measured from the cue's presentation. The dashboard's [reaction time](statistics-plots.md#definitions) is measured from trial onset (`intervals_0`), so the two differ.
 * Each `Stimuli` entry has `action` (`grating`, with the [`grating`](stimuli.md#gratings) shown, or `clear`), `display` (`left`, `right`, or `both`), `requested_time` (when the trial requested it), and `time` (when the frame showing it was presented, the latest of the displays for `both`). `time` is `null` if the stimulus was never presented, for example when it was requested in a trial's last frame or for a display that is not connected.
 * `stimOn_times` and `stimOff_times` use the presentation times. `stimOnTrigger_times` and `stimOffTrigger_times` use the request times (`requested_time` in `Stimuli`). A stimulus still showing when the trial ends sets `stimOffTrigger_times` and `stimOff_times` to the trial's end, before the clear is presented. The display's own latency is not measured.
 * A training trial with no response has `choice` 0 and `feedbackType` -1.
@@ -117,27 +116,24 @@ Columns: `times`, `trialNum`. One row per accepted nose poke press, in the order
 
 ## Data Sync
 
-1. The dashboard lists every file under `<data directory>/Subjects/`, as paths relative to the data directory.
-2. It sends `data_sync` with that list as `exclude`.
-3. The device lists every file under its data root in sorted order and skips those named in `exclude` and those inside the session being recorded (logged as `[Storage] Skipping <folder> until its session ends`). It sends `data_sync_started` listing the remaining files and the skipped session, then sends the files from the main loop, one per frame, each as a `data_file` message containing the whole file as a string, then sends `data_sync_complete`. A `data_sync` received while one is in progress restarts it with the new `exclude` list.
-4. The dashboard writes each file to the same relative path under its data directory, as `<file>.part` renamed to `<file>` once written. It rejects paths that resolve outside the data directory and never overwrites an existing file. A `.part` file left by an interrupted write is replaced by the next sync.
-5. The dashboard shows the sync in a dialog (see [Sync Dialog](#sync-dialog)).
+Click *Sync Data* while connected to a device. The device sends every file the dashboard computer does not already have, and the dashboard saves each one to the same path under its data directory.
 
-* Exclusion is by path only, so a file that has changed on the device but already exists on the dashboard is not sent again.
-* The dashboard abandons the sync if 30 seconds pass without a message from the device, if its files are not written within 30 seconds of `data_sync_complete`, or if the device disconnects. Files written after a sync is abandoned are kept but not reported.
+* Sync skips any file whose path already exists in the data directory, and never overwrites a file. A file that changed on the device after it was copied is not copied again.
+* The session being recorded is skipped. Run *Sync Data* again once it ends.
+* A sync stops if the device sends nothing for 30 seconds, if the files are not written within 30 seconds of the device finishing, or if the device disconnects. Files already written are kept, and running *Sync Data* again copies the rest.
 * Only one sync per device can run at a time.
-* `data_sync_started`, `data_file`, and `data_sync_complete` messages go to every connected dashboard, which ignore ones they did not request.
-* A file that cannot be read is logged and skipped. Bytes that are not valid UTF-8 are replaced, which affects only files placed in the data folder by other means.
-* Neither side deletes files. The device keeps every session indefinitely, and reports its free space only when a dashboard connects.
+* Neither side deletes files. The device keeps every session until it is deleted from `~/bbox_data` by hand. Its free space is shown under *Device Information* when the dashboard connects.
+
+How the device and dashboard exchange the files is described in [Dashboard Architecture](dashboard-architecture.md#data-sync).
 
 ### Sync Dialog
 
 *Sync Data* opens a dialog that starts the sync and shows:
 
 * The data directory the files are copied to, with *Open Folder* to open it in the file manager.
-* A progress bar of files received out of the files listed in `data_sync_started`.
+* A progress bar of files received out of the files the device listed.
 * Each session in the sync (`<subject>/<date>/<number>`), as *Waiting*, the number of files received, or complete. Files outside a session folder are grouped as *Other files*.
 * The session being recorded, if it was skipped.
 * When the sync ends: the number of files copied and sessions they came from, the number already in the data directory (not replaced), any files that could not be written or were listed but not received, or the reason the sync failed.
 
-The summary covers only the files in this sync. The dialog can be closed only once the sync has ended. A sync ends once its files are written after `data_sync_complete`, when it is abandoned (see above), or when the request fails, for example if the data directory cannot be read.
+The summary covers only the files in this sync. The dialog can be closed only once the sync has ended: when every file is written, when the sync stops (see above), or when it fails to start, for example if the data directory cannot be read.

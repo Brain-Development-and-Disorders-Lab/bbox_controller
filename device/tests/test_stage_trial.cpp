@@ -1,4 +1,4 @@
-// The stage's trial rules, see "Stage Trial" in docs/sessions-and-trials.md. Each test runs a session and checks the
+// The stage's trial rules, see "The Trial" in docs/dashboard.md. Each test runs a session and checks the
 // trial rows sent to the dashboard. Times are seconds from the session start.
 
 #include <doctest/doctest.h>

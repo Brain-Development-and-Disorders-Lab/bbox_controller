@@ -1,4 +1,4 @@
-// The session files, see docs/data.md
+// The session files, see docs/session-data.md
 
 #include <filesystem>
 #include <map>

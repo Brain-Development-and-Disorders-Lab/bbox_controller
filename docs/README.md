@@ -1,33 +1,48 @@
 # Documentation
 
-## Setup and Operation
-
 | Page | Contents |
 | --- | --- |
-| [Setup and Operation](setup-and-operation.md) | Preparing a Raspberry Pi 5, installing, wiring, hardware checks, running sessions, copying data, problems |
-| [dashboard/README.md](../dashboard/README.md#using-the-dashboard) | Dashboard controls, how a session ends, notifications, troubleshooting |
-| [Dashboard Workflows](dashboard-workflows.md) | Adding a device, configuring the displays, and creating a stage, with screenshots |
-| [Statistics Plots](statistics-plots.md) | Each plot in the dashboard's Statistics dialog and how it is calculated |
-| [Data](data.md) | Session data files, where they are stored, and data sync |
-| [device/README.md](../device/README.md) | Device command line, simulation mode, device messages |
-
-## Building and Developing
-
-| Page | Contents |
-| --- | --- |
+| [Installation](installation.md) | Preparing a Raspberry Pi 5, installing the device and dashboard, wiring, the lab network, updating |
+| [Dashboard](dashboard.md) | Adding and connecting devices, display settings, hardware tests, protocols, running sessions, statistics plots, copying data, troubleshooting, and the dashboard's architecture |
+| [Device](device.md) | Starting and quitting the device, the stimuli it shows, simulation mode, troubleshooting, and the device's architecture |
+| [Session Data](session-data.md) | Where session data is stored, and every file and field |
 | [Building and Releasing](building-and-releasing.md) | Platforms, building the device and dashboard, versions, checks, releases |
-| [device/README.md](../device/README.md#source-layout) | Device source layout and extension points |
-| [dashboard/README.md](../dashboard/README.md#source-layout) | Dashboard source layout and extension points |
-| [Trials](../device/src/session/trials/README.md) | Adding stage settings and trial types |
 
-## Reference
+Source layout and extension points are in [device/README.md](../device/README.md), [dashboard/README.md](../dashboard/README.md), and [Trials](../device/src/session/trials/README.md). The messages between the applications are in [shared/README.md](../shared/README.md).
 
-| Page | Contents |
-| --- | --- |
-| [Architecture](architecture.md) | The two applications, how they connect, limitations |
-| [Device Architecture](device-architecture.md) | Device components and structure diagram, main loop, threads, timing, safety |
-| [Dashboard Architecture](dashboard-architecture.md) | Dashboard processes, IPC, connections, statistics measures, data sync, stored files |
-| [Sessions and Trials](sessions-and-trials.md) | Session lifecycle, statistics counters, implemented trials |
-| [Stimuli](stimuli.md) | Display settings, gratings, the display test |
-| [Protocols](protocols.md) | Protocol validation, loading, editing, and saving |
-| [shared/README.md](../shared/README.md) | WebSocket messages and the protocol file format |
+## Overview
+
+The software is two applications:
+
+* **Device** (`device/`, C++17, SDL3): runs on the Raspberry Pi 5 in each box. It reads the box's inputs (left lever, right lever, nose poke IR beam), drives its outputs (left and right lever lights, nose light, water valve) and up to two stimulus displays, runs sessions, and records session data to local storage. On macOS it runs in simulation mode, with the keyboard standing in for the inputs.
+* **Dashboard** (`dashboard/`, Electron, React, TypeScript): connects to one or more devices over the network. It starts and stops sessions, runs hardware tests, shows live device state, logs, and session statistics, edits protocol files, and copies session data from devices.
+
+A session runs one protocol for one subject. A protocol defines one stage, the trial run on repeat with an inter-trial interval after each, and the session duration.
+
+Each box is connected by Ethernet to a dedicated lab router and reached from the dashboard computer as `<hostname>.local` (see [Network](installation.md#network)).
+
+```mermaid
+flowchart LR
+  subgraph PC["Dashboard computer"]
+    R["Renderer (React UI)"] <-- "IPC via preload.js" --> M["Electron main process"]
+    M --- F[("settings.json, devices.json, protocol files, synced data")]
+  end
+  subgraph Box["Behavior box (Raspberry Pi)"]
+    S["DeviceServer (WebSocket)"] <--> A["Application main loop"]
+    A --> G["GPIO"]
+    A --> D["Displays"]
+    A --> W[("~/bbox_data")]
+  end
+  M <-- "ws://host:8765, JSON text frames" --> S
+```
+
+The dashboard connects to each device as a WebSocket client.
+
+### Limitations
+
+* The connection between the dashboard and the device has no authentication or encryption. Any computer that can reach the device's port can connect and send any command, including starting and stopping sessions.
+* The device validates protocols less strictly than the dashboard (see [Protocol Parsing](device.md#protocol-parsing)).
+
+## Reporting a Bug
+
+Report bugs with the [bug report template](https://github.com/Brain-Development-and-Disorders-Lab/bbox_controller/issues/new?template=bug_report.md). Include the lines from the *Console*, the protocol file, and the session folder if the problem involves a session.

@@ -12,50 +12,9 @@ Build commands, dependencies, and platforms are in [Building and Releasing](../d
 ./behavior_box_device [port]
 ```
 
-Run it from the folder containing the executable and `assets/`: `dist/mac/` or `dist/pi/` after building, or the extracted release folder.
+Run it from the folder containing the executable and `assets/`: `dist/mac/` or `dist/pi/` after building, or the extracted release folder. `port` defaults to `8765`. An invalid port, or more than one argument, exits with code 1. Press `Esc` to quit, or send the process `SIGINT`, `SIGTERM`, or `SIGHUP` (see [Safety](../docs/device.md#safety)).
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `port` | `8765` | Port the device listens on for dashboard connections, 1 to 65535. An invalid port, or more than one argument, exits with code 1. |
-
-Log messages are printed to the terminal and sent to connected dashboards. Press `Esc` to quit, or send the process `SIGINT`, `SIGTERM`, or `SIGHUP`. Shutdown behavior is in [Device Architecture](../docs/device-architecture.md#safety). Installation on a Raspberry Pi 5, including wiring, is in [Setup and Operation](../docs/setup-and-operation.md).
-
-### Simulation Mode
-
-On macOS two windows stand in for the box's displays: *Behavior Box - Display 1 (L)* is the left display, and *Behavior Box - Display 2 (R)* is the right display. An orange banner marks simulation mode, and a panel on the left display shows the state of each input and output. Closing either window quits the application.
-
-![The left simulated display, showing the simulation banner, the input status panel with each channel's key, and the dashboard connection message with the device's address](device.png)
-
-Hold a key to activate the matching input or output. Simulated inputs are [debounced](../docs/device-architecture.md#input-debounce) like the box's:
-
-| Key | Channel |
-| --- | --- |
-| `1` | Left lever |
-| `2` | Right lever |
-| `Space` | Nose poke |
-| `J` | Left lever light |
-| `L` | Right lever light |
-| `K` | Nose light |
-
-The water valve has no key. It is shown in the panel when a trial or test opens it.
-
-To run a macOS release build instead of building, install SDL with `brew install sdl3 sdl3_ttf`, extract `bbox-device-<version>-mac-arm64.tar.gz`, and run `./behavior_box_device` from the extracted folder.
-
-## Troubleshooting
-
-Messages appear in the terminal and in the dashboard's *Console*. Pi setup problems (GPIO access, libraries, network) are in [docs/setup-and-operation.md](../docs/setup-and-operation.md#problems).
-
-| Message | Cause and fix |
-| --- | --- |
-| `[Networking] Failed to listen` | The port is in use, for example by another copy of the device. Stop it or choose another port. |
-| `[Display] Failed to load font` | `assets/fonts/` is not next to the executable. Run the executable from the build or release folder. |
-| `[GPIO] <input> lost N edge(s), the kernel's event buffer overflowed` | Presses or releases on that input are missing from the record. Check the input's wiring and grounding. |
-| `[GPIO] Unable to read input edges`, `[GPIO] Unable to switch ... on` or `off` | Reading or setting a GPIO line failed. Only the first failure is logged. Stop the session, restart the device, and check the water valve and lights by hand. |
-| `[Session] The water valve did not open in trial N` | Setting the valve's GPIO line failed. The reward is not counted and no valve time is recorded. Check the valve by hand with *Test Water Delivery*. |
-| `[Display] Failed to read the size of display N` | SDL could not report the display's size. That display is not used. Check its cable and restart the device. |
-| `[Storage] Unable to record trial N` | A trial could not be written, for example when the disk is full. The session stops and trials already written are kept. Free space. |
-| `[Storage] Unable to create`, `Unable to write session files`, or `Unable to write` a settings file | The data folder `~/bbox_data` cannot be written. Check permissions and free space. |
-| `[Networking] Invalid message for command "..."` | A message had a missing or mistyped field, `session_start` carried an invalid protocol, `session_start` or `test_displays` carried invalid display settings, or `session_start` came from a dashboard with a different version. The message is dropped. The reason follows the command name. |
+Using the device is described in [Installation](../docs/installation.md) and [Device](../docs/device.md), including simulation mode and troubleshooting.
 
 ## Source Layout
 
@@ -78,7 +37,7 @@ tests/                      Unit tests (doctest)
 └── support/                Stopped clock, fake GPIO backend, session harness, temporary folders
 ```
 
-The main loop and threads are described in [Device Architecture](../docs/device-architecture.md).
+The main loop and threads are described in [Architecture](../docs/device.md#architecture).
 
 ## Extending the Device
 
@@ -111,7 +70,7 @@ Inputs and outputs are listed in [src/hardware/channels.h](src/hardware/channels
 
 ### Stimuli
 
-Trials show gratings with `TrialContext::showGrating()`. See [Stimuli](../docs/stimuli.md).
+Trials show gratings with `TrialContext::showGrating()`. See [Gratings](../docs/device.md#gratings).
 
 ### Version
 

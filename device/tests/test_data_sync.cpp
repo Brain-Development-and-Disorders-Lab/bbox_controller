@@ -1,4 +1,4 @@
-// Sending stored files to the dashboard, see "Data Sync" in docs/data.md
+// Sending stored files to the dashboard, see "Copying Session Data" in docs/dashboard.md
 
 #include <filesystem>
 #include <fstream>

@@ -100,7 +100,7 @@ Bookworm does not package SDL3 or libgpiod 2. These steps build SDL3, SDL3_ttf, 
 
    ```bash
    cd ~/build-deps
-   curl -LO https://mirrors.edge.kernel.org/pub/software/libs/libgpiod/libgpiod-2.2.1.tar.xz
+   curl -LO https://cdn.kernel.org/pub/software/libs/libgpiod/libgpiod-2.2.1.tar.xz
    tar -xf libgpiod-2.2.1.tar.xz
    cd libgpiod-2.2.1
    ./configure --enable-bindings-cxx

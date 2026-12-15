@@ -41,7 +41,7 @@ RUN git clone --depth 1 --branch release-${SDL_TTF_VERSION} https://github.com/l
     && cp SDL_ttf/external/plutovg/LICENSE /usr/local/share/licenses/SDL3_ttf/plutovg-LICENSE \
     && rm -rf SDL_ttf
 
-RUN curl -fsSL https://mirrors.edge.kernel.org/pub/software/libs/libgpiod/libgpiod-${LIBGPIOD_VERSION}.tar.xz | tar -xJ \
+RUN curl -fsSL https://cdn.kernel.org/pub/software/libs/libgpiod/libgpiod-${LIBGPIOD_VERSION}.tar.xz | tar -xJ \
     && cd libgpiod-${LIBGPIOD_VERSION} \
     && ./configure --enable-bindings-cxx \
     && make -j"$(nproc)" \

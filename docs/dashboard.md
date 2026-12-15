@@ -529,7 +529,7 @@ Messages logged by the device, shown in the *Console*, are listed in [Troublesho
 
 | Message or symptom | Cause and fix |
 | --- | --- |
-| *Connection Error* notification | The device is not running, the dashboard computer is not on the lab network, or the address or port is wrong. If `<hostname>.local` does not connect, use the IP address shown on the device's displays. |
+| *Connection Error* notification | The device is not running, the dashboard computer is not on the lab network, or the address or port is wrong. If `<hostname>.local` does not connect, use the IP address shown on the device's displays. If running on MacOS, `v1.4.0` has a known issue that requires the dashboard to be launched from the Terminal (see [MacOS Installation](installation.md#macos)) |
 | *Device stopped responding* | The device stopped replying to the dashboard. Check it is running and connected to the router, then connect again. |
 | *Version Mismatch* under *Device Information* | The device and dashboard are different versions. Install the same release on both (see [Updating](installation.md#updating)). |
 | *Edit* is disabled for a device | The device is connected. Disconnect it first. |

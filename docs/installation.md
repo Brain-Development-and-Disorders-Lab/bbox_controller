@@ -71,8 +71,11 @@ Download the installer for the dashboard computer from the [releases page](https
 ### macOS
 
 1. Open the `.dmg` and drag *Behavior Box Dashboard* into *Applications*.
-2. Open the app. macOS blocks it the first time. Open *System Settings*, go to *Privacy & Security*, and click *Open Anyway*.
-3. If macOS instead says the app is damaged, run `xattr -cr "/Applications/Behavior Box Dashboard.app"` in Terminal, then open it again.
+2. Open the app. macOS blocks it the first time. If macOS instead says the app is damaged, run `xattr -cr "/Applications/Behavior Box Dashboard.app"` in Terminal, then open it again. Otherwise, open *System Settings*, go to *Privacy & Security*, and click *Open Anyway*.
+3. Click "Allow" when prompted to give permission to the application to view devices on the local network.
+
+> [!IMPORTANT]
+> Due to an issue with Electron in v1.4.0, the application cannot be launched directly from Launchpad or Spotlight after installation. It must be launched via Terminal by running: `/Applications/Behavior\ Box\ Dashboard.app/Contents/MacOS/Behavior\ Box\ Dashboard`. This will be fixed in a future release. Otherwise, the dashboard will fail to connect to devices on the same network.
 
 ### Windows
 
